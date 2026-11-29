@@ -250,6 +250,11 @@ function artBase() {
 	if (base === null) base = `${(typeof import.meta !== "undefined" && import.meta.env && import.meta.env.BASE_URL) || "/"}art/halcyon/`;
 	return base;
 }
+export function artUrl(key) {
+	const entry = MANIFEST[key];
+	return entry ? artBase() + entry.src + (entry.v ? `?v=${entry.v}` : "") : null;
+}
+export const itemArtUrl = (id) => artBase() + "items/" + encodeURIComponent(id) + ".png";
 export function loadArt(manifest = MANIFEST) {
 	if (typeof Image === "undefined") return;
 	for (const [key, entry] of Object.entries(manifest)) {
@@ -257,7 +262,7 @@ export function loadArt(manifest = MANIFEST) {
 		const img = new Image();
 		const rec = { img, entry, sheet: sheetOf(key, entry), ready: false };
 		img.onload = () => { rec.ready = true; artChanged(); };
-		img.src = artBase() + entry.src + (entry.v ? `?v=${entry.v}` : "");
+		img.src = manifest === MANIFEST ? artUrl(key) : artBase() + entry.src + (entry.v ? `?v=${entry.v}` : "");
 		loaded.set(key, rec);
 	}
 }

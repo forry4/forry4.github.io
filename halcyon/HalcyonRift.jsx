@@ -1,5 +1,4 @@
-// Halcyon Rift — the greybox (design §23): a walkable town, and the Shallows,
-// played as colored shapes.
+// Halcyon Rift — a walkable town, three rifts, and a persistent roster.
 //
 // ONE SCREEN, NEVER SCROLLED. The stage (a canvas) is the town or the dungeon; the
 // side panel beside it is the character — roster, equipment, inventory — and is on
@@ -30,7 +29,8 @@ import { createSim, step, TPS, REACH, xpProgress, WEAPONS, statsFor, enchantValu
 	STARFALL_DELAY, STARFALL_RADIUS, STARFALL_RANGE, COUNTER_WINDOW, COUNTER_GUARD, POTION_HEAL, POTION_COOLDOWN, UNIQUE, EMBER } from "./sim.js";
 import { camera, draw, drawTown, promptFor, formatRiftTime, TIER_COLORS, UNIQUE_COLOR } from "./render.js";
 import { createTown, stepTown, setTownGear, postDps, STATIONS, SPAWN, standAt, REALMS, TOWN_SIZE } from "./town.js";
-import { loadArt, setArtEnabled } from "./art.js";
+import { artUrl, itemArtUrl, MANIFEST, loadArt, setArtEnabled } from "./art.js";
+import { muteRiftSound, playRiftSound, primeRiftSound } from "./sound.js";
 import { createSceneMotion } from "./motion.js";
 import cssText from "./HalcyonRift.css?inline";
 
@@ -41,6 +41,38 @@ const ArtGallery = import.meta.env.DEV ? lazy(() => import("./ArtGallery.jsx")) 
 const styles = baseCss + lobbyCss + cssText;
 const ACCENT = { "--lby-accent": GAME_ACCENTS.halcyon };
 const STEP_MS = 1000 / TPS;
+const BOSS_ART = { shallows: "tidewarden", fracture: "breach", ashen: "pyre" };
+const BOSS_NAMES = { shallows: "the Tidewarden", fracture: "the Schism", ashen: "the Pyre" };
+const CLASS_MOVE = { ranger: "Volley", paladin: "Stillness Field", diviner: "Starfall", ninja: "Counter" };
+
+function Portrait({ art, className = "", pose = false }) {
+	const entry = MANIFEST[art];
+	if (!entry) return null;
+	const columns = entry.frames || 1;
+	const firing = pose && columns > 1 ? columns - 3 : 0;
+	return <span className={"hr-portrait " + className} aria-hidden="true" style={{
+		backgroundImage: 'url("' + artUrl(art) + '")',
+		backgroundSize: (columns * 100) + '% ' + ((entry.facings || 1) * 100) + '%',
+		backgroundPosition: (firing * 100 / Math.max(1, columns - 1)) + '% 0%',
+		aspectRatio: entry.w + ' / ' + entry.h,
+	}} />;
+}
+
+function ItemIcon({ item }) {
+	return <img className="hr-item-icon" src={itemArtUrl(item.base_id)} alt="" draggable={false} />;
+}
+
+function SlotArt({ item }) {
+	return <>
+		<ItemIcon item={item} />
+		{item.kind === "unique" ? <span className="hr-tier hr-star" aria-hidden="true">★{item.tier}</span>
+			: item.kind === "key" ? <span className="hr-tier hr-key" aria-hidden="true">⚷</span>
+			: <span className="hr-tier">{item.tier}</span>}
+		{item.slot_count > 0 && <span className="hr-dots">{"•".repeat(item.slot_count)}</span>}
+	</>;
+}
+
+const itemTierColor = (item) => item.kind === "unique" ? UNIQUE_COLOR : TIER_COLORS[item.tier];
 
 const NAMES = { shortbow: "Shortbow", longbow: "Longbow", mace: "Mace", greatsword: "Greatsword",
 	wand: "Wand", starstaff: "Starstaff", repeater: "Repeater", tidecaller: "Tidecaller",
@@ -93,16 +125,6 @@ const byEnchantOrder = (a, b) => ENCHANT_ORDER.indexOf(a.id) - ENCHANT_ORDER.ind
 const sortedEnchants = (it) => [...(it.enchants || [])].sort(byEnchantOrder);
 const SLOT_NAMES = { weapon: "Weapon", armor: "Armor", ability: "Ability", ring1: "Ring", ring2: "Ring" };
 const FAMILY = { weapon: "Weapon", armor: "Armor", ability: "Ability", ring: "Ring", key: "Key" };
-const ABBR = { shortbow: "SB", longbow: "LB", mace: "MC", greatsword: "GS", wand: "WD", starstaff: "SS",
-	repeater: "RP", tidecaller: "TC", leather_vest: "LV", volley_quiver: "VQ", plate_armor: "PA",
-	grounding_aegis: "GA", seer_robes: "SR", stillness_orb: "SO", band_of_vigor: "BV", band_of_focus: "BF",
-	kingfisher_eye: "KE", star_tome: "ST", shuriken: "SH", kunai: "KN", shadow_garb: "SG", mirror_charm: "MR",
-	dream_key: "DK", boss_rush_key: "BR",
-	ember_loop: "EL", misers_coil: "MI", leechstone: "LS", glass_ring: "GR", windrunner_cloak: "WC",
-	full_moon_mantle: "FM", thornplate: "TP", duskmail: "DM", gale_quiver: "GQ", oathhammer: "OH",
-	anchor_orb: "AO", comet_rod: "CR", echo_codex: "EC", chakram: "CK", echo_charm: "EH",
-	phoenix_feather: "PF", ash_sigil: "AS", banked_coal: "BC", emberweave: "EW", cinderguard: "CG",
-	flare_bow: "FB", censer: "CE", meteor_tome: "MT", ember_kunai: "EK" };
 const WEAPON_FEEL = { shortbow: "Fast and close: twin arrows that spread with distance.",
 	longbow: "Slow and far: one heavy arrow.",
 	mace: "Melee range: a quick, solid strike.", greatsword: "Short range: a heavy sweeping strike.",
@@ -262,7 +284,7 @@ function loadPrefs() {
 	for (const [id] of ACTIONS) if (Array.isArray(p.keys?.[id]) && p.keys[id].every((c) => typeof c === "string" && !FIXED_KEY(c))) keys[id] = p.keys[id];
 	// auto-fire is never read back: every visit starts with it off (below)
 	return { keys, calm: !!p.calm, ui: UI_SIZES.some(([v]) => v === p.ui) ? p.ui : 1,
-		artStyle: p.artStyle === "greybox" ? "greybox" : "pixel", auto: false };
+		artStyle: p.artStyle === "greybox" ? "greybox" : "pixel", muted: !!p.muted, customize: !!p.customize, auto: false };
 }
 const livePrefs = { current: loadPrefs() };
 /* AUTO-FIRE IS REMEMBERED FOR THE VISIT, NOT THE NEXT ONE (owner, 2026-11-18 and
@@ -359,6 +381,7 @@ function HalcyonGame({ authUser, onExit }) {
 	const [tip, setTip] = useState(null);             // { item, rect }
 	const [panel, setPanel] = useState(null);         // "vault" | "forge" | "dream" | null
 	const [createSlot, setCreateSlot] = useState(null);
+	const [classPick, setClassPick] = useState("ranger");
 	const [forge, setForge] = useState([]);           // the item ids picked for fusion (at most two)
 	const [forged, setForged] = useState(null);
 	const [forgeTab, setForgeTab] = useState("reroll");   // "reroll" (one item) | "fuse" (two)
@@ -395,13 +418,22 @@ function HalcyonGame({ authUser, onExit }) {
 	const [graveyard, setGraveyard] = useState(false);
 	const [settings, setSettings] = useState(false);
 	const [prefs, setPrefsState] = useState(() => livePrefs.current);
-	const setPrefs = useCallback((fn) => setPrefsState(() => {
+	const setPrefs = useCallback((fn) => {
 		// From the LIVE prefs: auto-fire changes there without a render.
 		const next = typeof fn === "function" ? fn(livePrefs.current) : fn;
 		livePrefs.current = next;
 		try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* kept for this visit only */ }
-		return next;
-	}), []);
+		setPrefsState(next);
+	}, []);
+	useEffect(() => {
+		window.addEventListener("pointerdown", primeRiftSound);
+		window.addEventListener("keydown", primeRiftSound);
+		return () => {
+			window.removeEventListener("pointerdown", primeRiftSound);
+			window.removeEventListener("keydown", primeRiftSound);
+		};
+	}, []);
+	useLayoutEffect(() => { muteRiftSound(prefs.muted); }, [prefs.muted]);
 	useLayoutEffect(() => {
 		setArtEnabled(prefs.artStyle === "pixel");
 		return () => setArtEnabled(true);
@@ -477,6 +509,10 @@ function HalcyonGame({ authUser, onExit }) {
 	const byPlace = useMemo(() => Object.fromEntries(shown.map((it) => [placeKey(it), it]).filter(([k]) => k)), [shown]);
 	const byId = useMemo(() => Object.fromEntries(shown.map((it) => [it.item_id, it])), [shown]);
 	const char = view?.characters.find((c) => c.char_id === selChar) || null;
+	const realmLocks = Object.fromEntries((view?.dungeons || []).flatMap((d) => {
+		const reason = riftShut(view, d, char);
+		return reason ? [[d.id, reason]] : [];
+	}));
 	const locked = busy;
 
 	// A picked item that has gone (fused, moved off the character) leaves the forge.
@@ -496,7 +532,7 @@ function HalcyonGame({ authUser, onExit }) {
 	};
 	const newChar = (slot, classId) => act(async () => {
 		const c = await client.createCharacter(slot, classId);
-		setCreateSlot(null);
+		setCreateSlot(null); setClassPick("ranger");
 		setSelChar(c.char_id); setPanel(null);
 		Object.assign(townRef.current.p, SPAWN);
 		setMenu(false);
@@ -504,6 +540,7 @@ function HalcyonGame({ authUser, onExit }) {
 
 	const enter = (realm, practice = false, picked = []) => {
 		if (!char) { setMenu(true); return; }
+		if (!practice && realmLocks[realm]) return;
 		// Boss Rush is picked beside the modifiers but is not one: it is the run's shape.
 		const bossRush = picked.includes(BOSS_RUSH), riftMods = picked.filter((m) => m !== BOSS_RUSH);
 		act(async () => {
@@ -973,44 +1010,53 @@ function HalcyonGame({ authUser, onExit }) {
 	}
 
 	if (menu && !run) {
+		const firstCharacter = view.characters.length === 0;
+		const activeSlot = firstCharacter ? slots[0] : createSlot;
 		return (
 			<div className="app halcyon fg-table" style={ACCENT}><style>{styles}</style>
 				{header}
 				<main className="hr-menu">
-					<h1 className="hr-menu-title">Halcyon Rift</h1>
-					<p className="hr-hint">{view.characters.length ? "Choose a character, or make a new one." : "Make a character to begin."}</p>
 					<Notices list={notices} onReport={(r) => { setReport(r); setTip(null); }} />
-					<div className="hr-menu-cards" role="group" aria-label="Characters">
-						{slots.map((s) => {
-							const c = view.characters.find((x) => x.slot === s);
-							if (!c) return (
-								<button key={s} className={"hr-menu-card hr-menu-new" + (createSlot === s ? " sel" : "")} disabled={busy}
-									onClick={() => setCreateSlot((cur) => (cur === s ? null : s))}>
-									<span className="hr-menu-plus" aria-hidden="true">+</span>
-									<span>New character</span>
-								</button>);
-							const weapon = items.find((it) => it.char_id === c.char_id && it.loc === "equipped" && it.equip_slot === "weapon");
-							return (
-								<button key={s} className={`hr-menu-card hr-class-${c.class_id}`} disabled={busy} onClick={() => chooseChar(c)}
-									aria-label={`${className(c.class_id)}, level ${c.level}`}>
-									<span className="hr-char-glyph hr-menu-glyph" aria-hidden="true" />
+					{!firstCharacter && <>
+						<h1 className="hr-menu-title">Your characters</h1>
+						<div className="hr-menu-cards" role="group" aria-label="Characters">
+							{slots.map((slot) => {
+								const c = view.characters.find((x) => x.slot === slot);
+								if (!c) return <button key={slot} className={"hr-menu-card hr-menu-new" + (activeSlot === slot ? " sel" : "")}
+									disabled={busy} onClick={() => { setClassPick("ranger"); setCreateSlot(activeSlot === slot ? null : slot); }}>
+									<span className="hr-menu-plus" aria-hidden="true">+</span> New character
+								</button>;
+								const weapon = items.find((it) => it.char_id === c.char_id && it.loc === "equipped" && it.equip_slot === "weapon");
+								return <button key={slot} className="hr-menu-card" disabled={busy} onClick={() => chooseChar(c)}
+									aria-label={className(c.class_id) + ", level " + c.level}>
+									<Portrait art={"player." + c.class_id} className="hr-roster-portrait" />
 									<span className="hr-char-name">{className(c.class_id)}</span>
 									<span className="fg-label-soft">Level {c.level}</span>
 									<XpBar levels={view.levels} xp={c.xp} />
-									<span className="hr-menu-weapon">{weapon ? nameOf(weapon) : "No weapon"}</span>
-								</button>);
-						})}
-					</div>
-					{createSlot !== null && (
-						<section className="hr-character-menu fg-panel" aria-label="New character">
-							<p className="hr-hint">Choose a class. A character keeps its class forever.</p>
-							<div className="hr-class-options">
-								{Object.entries(CLASS_INFO).map(([id, info]) => <button key={id} className={`hr-class-option hr-class-${id}`}
-									disabled={busy} onClick={() => newChar(createSlot, id)}>
-									<strong>{info.name}</strong><span>{info.description}</span>
-								</button>)}
-							</div>
-						</section>)}
+									<span className="hr-menu-weapon">{weapon && <ItemIcon item={weapon} />}{weapon ? nameOf(weapon) : "No weapon"}</span>
+								</button>;
+							})}
+						</div>
+					</>}
+					{activeSlot != null && <section className="hr-character-menu fg-panel" aria-label="New character">
+						<h2 className="hr-menu-title">Choose your character</h2>
+						<div className="hr-class-options" role="group" aria-label="Classes">
+							{Object.entries(CLASS_INFO).map(([id, info]) => <button key={id} className={"hr-class-option hr-class-" + id}
+								aria-pressed={classPick === id} disabled={busy} onClick={() => setClassPick(id)}>
+								<Portrait art={"player." + id} className="hr-class-portrait" /><strong>{info.name}</strong>
+							</button>)}
+						</div>
+						<div className="hr-class-preview">
+							<Portrait art={"player." + classPick} pose />
+							<div><h3>{CLASS_MOVE[classPick]}</h3><p>{CLASS_INFO[classPick].description}</p></div>
+						</div>
+						<div className="hr-actions hr-create-actions">
+							<button className="btn btn-gold" disabled={busy} onClick={() => newChar(activeSlot, classPick)}>
+								Create {className(classPick)}
+							</button>
+							<span>A character keeps its class permanently.</span>
+						</div>
+					</section>}
 					<div className="hr-menu-foot">
 						<button className="btn btn-ghost btn-sm" onClick={() => setSettings(true)}>Settings</button>
 						{view.best_level > 0 && <span className="hr-best">Best level reached: <strong>{view.best_level}</strong></span>}
@@ -1039,7 +1085,7 @@ function HalcyonGame({ authUser, onExit }) {
 						{run
 							? <Dungeon run={run} client={client} onEnd={endRun} notify={notify} tips={slotCtx} onDeeper={setDeeper} />
 							: <Town st={townRef.current} notes={townNotes} ready={!!char && !busy} gear={equipped} level={char?.level || 1}
-								classId={char?.class_id || "ranger"} floor={townFloor} floorAt={floorAt.current}
+								classId={char?.class_id || "ranger"} realmLocks={realmLocks} floor={townFloor} floorAt={floorAt.current}
 								onUse={use} onNear={setNear} onLift={liftFromFloor} />}
 
 						<button className="hr-menu-btn" onClick={(e) => { e.currentTarget.blur(); setGameMenu((m) => !m); }}
@@ -1121,7 +1167,7 @@ function HalcyonGame({ authUser, onExit }) {
 										<p className="hr-hint">Click an item in your bag or equipment. Click its lines to keep them:
 											each kept line doubles the price. Special lines (✦) are always kept.</p>
 										{fa ? <div className="hr-forge-card hr-reroll-card">
-											<span className="hr-forge-glyph">{ABBR[fa.base_id] || "?"}</span>
+											<span className="hr-forge-glyph"><ItemIcon item={fa} /></span>
 											<strong>{nameOf(fa)}</strong>
 											<Dots n={fa.slot_count} />
 											<ul className="hr-reroll-lines">
@@ -1154,7 +1200,7 @@ function HalcyonGame({ authUser, onExit }) {
 											<span className="hr-plus" aria-hidden="true">=</span>
 											<div className={"hr-forge-card hr-forge-out" + (fusable ? " ready" : "")}>
 												{fusable ? <>
-													<span className="hr-forge-glyph">{ABBR[fa.base_id]}<b>?</b></span>
+													<span className="hr-forge-glyph"><ItemIcon item={fa} /><b>?</b></span>
 													<strong>{nameOf({ ...fa, tier: Math.max(fa.tier, fb.tier) })}</strong>
 													<span className="hr-forge-slots">At least {Math.min(fa.slot_count, fb.slot_count)} slot{Math.min(fa.slot_count, fb.slot_count) === 1 ? "" : "s"}</span>
 													<ul className="hr-forge-odds">
@@ -1185,32 +1231,39 @@ function HalcyonGame({ authUser, onExit }) {
 								</Overlay>);
 							return (
 								<Overlay title={d?.name || "Rift"} onClose={() => setPanel(null)} className="hr-rift-panel">
-									<p className="hr-hint">Add modifiers for a harder rift and better loot: up to {cap} to start. Each level deeper adds one more.</p>
-									<div className="hr-mods" role="group" aria-label="Rift modifiers">
-										{(view.rift_mods || []).map((m) => {
-											const on = mods.includes(m.id);
-											return <button key={m.id} className={"hr-mod" + (on ? " on" : "")} aria-pressed={on} disabled={!on && r >= cap}
-												onClick={() => setMods((cur) => (on ? cur.filter((x) => x !== m.id) : [...cur, m.id]))}>
-												<strong>{m.name || m.id}</strong><span>{m.text}</span></button>;
-										})}
+									<div className={"hr-rift-preview realm-" + realm}>
+										<Portrait art={"enemy." + BOSS_ART[realm]} />
+										<div><strong>{d?.boss_name}</strong>
+											<p>{mods.length ? mods.map((id) => id === BOSS_RUSH ? "Boss Rush" :
+												(view.rift_mods || []).find((m) => m.id === id)?.name || id).join(" · ") : "Standard run"}</p>
+										</div>
 									</div>
-									{(() => {
-										const keys = carried("boss_rush_key"), on = mods.includes(BOSS_RUSH);
-										return keys > 0 || on ? <button className={"hr-mod hr-mod-rush" + (on ? " on" : "")} aria-pressed={on}
-											onClick={() => setMods((cur) => (on ? cur.filter((x) => x !== BOSS_RUSH) : [...cur, BOSS_RUSH]))}>
-											<strong>{view.boss_rush?.name || "Boss Rush"} <small>· {keys} key{keys === 1 ? "" : "s"} in your bag</small></strong>
-											<span>{view.boss_rush?.text}</span></button>
-											: <p className="hr-hint">With a Boss Rush key in your bag you can skip straight to each level's boss.</p>;
-									})()}
-									<dl className="hr-mod-sum">
-										<div><dt>Loot</dt><dd>{plus(Math.min(rule.cap, rule.per_mod * r))}</dd></div>
-										<div><dt>XP</dt><dd>{plus(rule.xp_per_mod * r)}</dd></div>
-									</dl>
-									<div className="hr-actions">
+									<div className="hr-rift-commit">
 										<button className="btn btn-gold" disabled={!char || busy}
-											onClick={() => enterRef.current(realm, false, mods)}>Enter the rift</button>
-										{r > 0 && <button className="btn btn-ghost" onClick={() => setMods([])}>Clear</button>}
+											onClick={() => enterRef.current(realm, false, mods)}>Enter {d?.name?.replace(/^The /, "the ")}</button>
+										<dl className="hr-mod-sum">
+											<div><dt>Loot</dt><dd>{plus(Math.min(rule.cap, rule.per_mod * r))}</dd></div>
+											<div><dt>XP</dt><dd>{plus(rule.xp_per_mod * r)}</dd></div>
+										</dl>
 									</div>
+									<button className="btn btn-ghost btn-sm hr-customize" aria-expanded={prefs.customize}
+										onClick={() => setPrefs((p) => ({ ...p, customize: !p.customize }))}>Customize run</button>
+									{prefs.customize && <div className="hr-rift-custom">
+										<p className="hr-hint">Choose up to {cap} modifiers. Each deeper level adds one.</p>
+										<div className="hr-mods" role="group" aria-label="Rift modifiers">
+											{(view.rift_mods || []).map((m) => {
+												const on = mods.includes(m.id);
+												return <button key={m.id} className={"hr-mod" + (on ? " on" : "")} aria-pressed={on} disabled={!on && r >= cap}
+													onClick={() => setMods((cur) => on ? cur.filter((id) => id !== m.id) : [...cur, m.id])}>
+													<strong>{m.name || m.id}</strong><span>{m.text}</span></button>;
+											})}
+										</div>
+										{carried("boss_rush_key") > 0 && <button className={"hr-mod hr-mod-rush" + (mods.includes(BOSS_RUSH) ? " on" : "")}
+											aria-pressed={mods.includes(BOSS_RUSH)} onClick={() => setMods((cur) =>
+												cur.includes(BOSS_RUSH) ? cur.filter((id) => id !== BOSS_RUSH) : [...cur, BOSS_RUSH])}>
+											<strong>Boss Rush · {carried("boss_rush_key")} in bag</strong><span>{view.boss_rush?.text}</span></button>}
+										{mods.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => setMods([])}>Clear selection</button>}
+									</div>}
 								</Overlay>);
 						})()}
 
@@ -1241,6 +1294,7 @@ function HalcyonGame({ authUser, onExit }) {
 				<aside className="hr-side fg-panel" aria-label="Your character">
 					<div className="hr-who">
 						{char ? <>
+							<Portrait art={"player." + char.class_id} className="hr-side-portrait" />
 							<span className="hr-char-name">{className(char.class_id)}</span>
 							{run ? <LiveHero levels={view.levels} read={() => run.ctl.st?.hero} />
 								: <><span className="fg-label-soft">Level {char.level}</span>
@@ -1273,7 +1327,7 @@ function HalcyonGame({ authUser, onExit }) {
 						onDragOver={(e) => { if (drag && !locked) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }}
 						onDrop={(e) => { e.preventDefault(); if (!locked) slotCtx.dropAt({ kind: "trash" }); setDrag(null); }}>
 						{run?.practice ? "Swap gear any time · nothing can be dropped in a Dream Rift"
-							: `Drag here or onto the stage, or point and press ${keysOf("drop")}, to drop an item. It lies there until you leave ${run ? "the rift" : "town"}.`}
+							: `Drop on ground · ${keysOf("drop")}`}
 					</div>
 				</aside>
 			</main>
@@ -1293,6 +1347,7 @@ function Slot({ label, item, target, locked, ctx, num: n = null, dim = false }) 
 		<button className={"hr-slot" + (item ? ` has fam-${fam}` : "") + (item && item.item_id === ctx.picked ? " sel" : "") + (dim ? " dim" : "")
 			+ (item?.kind === "unique" ? " unique" : "") + (forged ? " forging" : "") + (item && item.item_id === ctx.flash ? " flash" : "")
 			+ (ok === true ? " ok" : ok === false ? " no" : "") + (item && item.item_id === ctx.drag ? " dragging" : "")}
+			style={item ? { "--hr-tier": itemTierColor(item) } : undefined}
 			aria-label={name} aria-pressed={forged || undefined} disabled={!target && !item}
 			draggable={!!item && !locked && (!item.fresh || ctx.inRun)}
 			onDragStart={(e) => { e.dataTransfer.setData("text/plain", item.item_id); e.dataTransfer.effectAllowed = "move"; ctx.startDrag(item); }}
@@ -1308,11 +1363,7 @@ function Slot({ label, item, target, locked, ctx, num: n = null, dim = false }) 
 			onContextMenu={(e) => { e.preventDefault(); if (item && target && ctx.lock) ctx.lock(item); }}>
 			{n && <span className="hr-num" aria-hidden="true">{n}</span>}
 			{item?.locked && <span className="hr-lock" aria-hidden="true">🔒︎</span>}
-			{item ? <><span className="hr-abbr">{ABBR[item.base_id] || "?"}</span>
-				{item.kind === "unique" ? <span className="hr-tier hr-star" aria-hidden="true">★{item.tier}</span>
-					: item.kind === "key" ? <span className="hr-tier hr-key" aria-hidden="true">⚷</span>
-					: <span className="hr-tier">{item.tier}</span>}
-				{item.slot_count > 0 && <span className="hr-dots">{"•".repeat(item.slot_count)}</span>}</>
+			{item ? <SlotArt item={item} />
 				: label && <span className="hr-slot-label">{label}</span>}
 		</button>
 	);
@@ -1349,7 +1400,7 @@ function TipCard({ it, bases, ap, lit = false, equipped = false, kicker = null, 
 	return (
 		<div className={"hr-tip-card fg-panel" + (it.kind === "unique" ? " unique" : "") + (lit ? " fg-lit" : "")}>
 			{(equipped || kicker) && <p className="hr-tip-kicker">{equipped ? "Equipped" : kicker}</p>}
-			<h3 className="fg-label">{it.locked && <span className="hr-lock-mark" aria-label="Locked">🔒︎ </span>}{nameOf(it)}</h3>
+			<h3 className="fg-label hr-tip-title"><ItemIcon item={it} />{it.locked && <span className="hr-lock-mark" aria-label="Locked">🔒︎ </span>}{nameOf(it)}</h3>
 			<p className="fg-label-soft">{it.kind === "key" ? "Key" : it.kind === "unique" ? `Unique ${(FAMILY[fam] || "item").toLowerCase()} · Tier ${it.tier}` : `${FAMILY[fam] || ""} · Tier ${it.tier}`}
 			</p>
 			{fam && fam !== "key" && (classId && !classOk(cls, classId)
@@ -1387,7 +1438,7 @@ function ForgeCard({ item, label, onClear }) {
 	if (!item) return <div className="hr-forge-card empty"><span className="hr-hint">{label}</span></div>;
 	return (
 		<button className={"hr-forge-card" + (item.kind === "unique" ? " unique" : "")} onClick={onClear} title="Click to put it back">
-			<span className="hr-forge-glyph">{ABBR[item.base_id] || "?"}</span>
+			<span className="hr-forge-glyph"><ItemIcon item={item} /></span>
 			<strong>{nameOf(item)}</strong>
 			<Dots n={item.slot_count} />
 			<ul className="hr-forge-ench">{sortedEnchants(item).map((e, i) => <li key={i}>{enchantLine(e)}</li>)}</ul>
@@ -1409,7 +1460,7 @@ function ForgeReveal({ forged, where, onAgain, onDone }) {
 				{[a, b].map((x, i) => <span key={i} className="hr-reveal-used">{nameOf(x)}</span>)}
 			</div>
 			<div className={"hr-forge-card hr-reveal-card" + (item.kind === "unique" ? " unique" : "")}>
-				<span className="hr-forge-glyph">{ABBR[item.base_id] || "?"}</span>
+				<span className="hr-forge-glyph"><ItemIcon item={item} /></span>
 				<strong>{nameOf(item)}</strong>
 				<Dots n={after} lit={Math.max(0, gained)} />
 				{gained > 0
@@ -1454,10 +1505,10 @@ const ATTACK_NAMES = { touch: "charge", spit: "spit", bolt: "bolt", ring: "ring 
 	fan: "fan of shots", nova: "nova", burst: "dying burst", mortar: "mortar", fire: "burning ground",
 	cross: "cross of shots", pair: "pair of shots", fault: "fault line", shatter: "shatter shard", tear: "tear", blink: "ring", crack: "opening crack",
 	bomb: "firebomb", flame: "cross of fire", eruption: "vent eruption", vent: "vent fire" };
-function causeOf(hit) {
+function causeOf(hit, realm) {
 	if (!hit || !hit.src) return "Fell in the rift";
 	const [who, how] = hit.src.split(":");
-	return `Slain by ${ENEMY_NAMES[who] || "an enemy"}’s ${ATTACK_NAMES[how] || "attack"}`;
+	return `Slain by ${(who === "boss" ? BOSS_NAMES[realm] : ENEMY_NAMES[who]) || ENEMY_NAMES[who] || "an enemy"}’s ${ATTACK_NAMES[how] || "attack"}`;
 }
 
 /* THE RUN REPORT. A death shows it at once (owner's ask, 2026-11-18): what killed you,
@@ -1471,6 +1522,11 @@ function RunReport({ r, equip, ctx, onDone, doneLabel = null, overlay = false })
 	const bag = r.items.filter((it) => it.loc === "inventory").sort((a, b) => a.slot_index - b.slot_index);
 	const found = r.items.filter((it) => it.fresh);
 	const hit = r.lastHit;
+	const attacker = hit?.src?.split(":")[0];
+	const killer = attacker === "boss" ? BOSS_ART[r.realm] : attacker;
+	const highlights = lost ? r.items : found;
+	const standout = [...highlights].sort((a, b) =>
+		Number(b.kind === "unique") - Number(a.kind === "unique") || (b.tier ?? -1) - (a.tier ?? -1) || b.slot_count - a.slot_count)[0];
 	const btn = useRef(null);
 	useEffect(() => { btn.current?.focus(); }, []);
 	const kicker = dead ? (r.practice ? "Dream Rift failed" : "Fallen")
@@ -1478,9 +1534,19 @@ function RunReport({ r, equip, ctx, onDone, doneLabel = null, overlay = false })
 	return (
 		<section className={"hr-death fg-panel" + (dead ? "" : " hr-report-won") + (overlay ? " hr-report-overlay" : "")}
 			role="dialog" aria-labelledby="hr-death-title">
-			<p className="hr-death-kicker">{kicker}</p>
-			<h1 id="hr-death-title" className="hr-death-title">{className(r.classId)} · Level {r.level}</h1>
-			{dead && <p className="hr-death-cause">{causeOf(hit)}{hit && hit.dmg > 0 && <small> · the last hit dealt {Math.round(hit.dmg * 10) / 10}</small>}</p>}
+			<div className="hr-report-hero">
+				<Portrait art={"player." + r.classId} />
+				<div><p className="hr-death-kicker">{kicker}</p>
+					<h1 id="hr-death-title" className="hr-death-title">{className(r.classId)} · Level {r.level}</h1></div>
+			</div>
+			{dead && <div className="hr-report-feature">
+				{killer && <Portrait art={"enemy." + killer} />}
+				<p className="hr-death-cause">{causeOf(hit, r.realm)}{hit && hit.dmg > 0 && <small> · Final hit {Math.round(hit.dmg * 10) / 10}</small>}</p>
+			</div>}
+			{standout && !r.practice && <div className="hr-report-feature hr-report-item">
+				<ItemIcon item={standout} />
+				<div><small>{lost ? "Most notable item lost" : "Best find brought back"}</small><br /><strong>{nameOf(standout)}</strong></div>
+			</div>}
 			<dl className="hr-death-facts">
 				<div><dt>Rift</dt><dd>{r.practice ? "Dream: " : ""}{r.dungeonName}{r.depth > 1 ? `, level ${r.depth}` : ""}</dd></div>
 				<div><dt>Modifiers</dt><dd>{r.mods?.length ? r.mods.map((m) => m[0].toUpperCase() + m.slice(1)).join(", ") : "None"}</dd></div>
@@ -1519,7 +1585,8 @@ function reportOfFallen(c) {
 	const d = c.death_summary;
 	if (!d) return null;
 	return { status: "dead", practice: false, classId: c.class_id, level: c.level, diedAt: c.died_at,
-		lastHit: d.src ? { src: d.src, dmg: d.hit || 0 } : null, dungeonName: d.dungeon_name, depth: d.depth || 1, mods: d.mods || [],
+		lastHit: d.src ? { src: d.src, dmg: d.hit || 0 } : null, realm: d.dungeon_id || REALMS.find((r) => r.name === d.dungeon_name)?.id,
+		dungeonName: d.dungeon_name, depth: d.depth || 1, mods: d.mods || [],
 		ticks: d.ticks ?? null, kills: d.kills ?? null, taken: d.taken ?? null,
 		items: (d.items || []).map((it, i) => ({ ...it, item_id: `grave:${c.char_id}:${i}`, fresh: it.origin_run_id === d.run_id })) };
 }
@@ -1533,8 +1600,9 @@ function Graveyard({ fallen, count, onOpen, onClose }) {
 					const d = c.death_summary;
 					return <li key={c.char_id}>
 						<button className={`hr-grave hr-class-${c.class_id}`} onClick={() => onOpen(c)} disabled={!d}>
+							<Portrait art={"player." + c.class_id} className="hr-grave-portrait" />
 							<strong>{className(c.class_id)} · Level {c.level}</strong>
-							<span>{d ? `${causeOf(d.src ? { src: d.src } : null)} in ${d.dungeon_name}${d.depth > 1 ? `, level ${d.depth}` : ""}` : "Fell before the graveyard kept records"}</span>
+							<span className="hr-grave-cause">{d ? `${causeOf(d.src ? { src: d.src } : null, d.dungeon_id)} in ${d.dungeon_name}${d.depth > 1 ? `, level ${d.depth}` : ""}` : "Fell before the graveyard kept records"}</span>
 							{c.died_at && <small>{new Date(c.died_at * 1000).toLocaleDateString()}</small>}
 						</button></li>;
 				})}
@@ -1582,6 +1650,8 @@ function Settings({ prefs, setPrefs, onClose }) {
 				{UI_SIZES.map(([v, label]) => <button key={v} className={"hr-size" + (prefs.ui === v ? " on" : "")} aria-pressed={prefs.ui === v}
 					onClick={() => setPrefs((p) => ({ ...p, ui: v }))}>{label}</button>)}
 			</div>
+			<label className="hr-check"><input type="checkbox" checked={!prefs.muted}
+				onChange={(e) => setPrefs((p) => ({ ...p, muted: !e.target.checked }))} /> Sound effects</label>
 			<h3 className="fg-label">Keys</h3>
 			<p className="hr-hint">Click a key, then press the new one. Escape, the arrow keys and 1 – 8 stay as they are.</p>
 			<dl className="hr-binds">
@@ -1596,7 +1666,6 @@ function Settings({ prefs, setPrefs, onClose }) {
 				<button className="btn btn-ghost" onClick={() => setPrefs((p) => ({ ...p, keys: { ...DEFAULT_KEYS } }))}>Reset keys</button>
 				<button className="btn btn-gold" onClick={onClose}>Done</button>
 			</div>
-			<p className="hr-hint">Sound settings arrive with the sound.</p>
 		</Overlay>
 	);
 }
@@ -1801,7 +1870,7 @@ function Notices({ list, onReport }) {
 							title="Open this run's summary">{n.text}<span className="hr-notice-more">Summary ›</span></button> : n.text}</li>)}</ol>
 				: <div className="hr-notice-live" role="status" aria-live="polite">
 					{live.slice(-5).map((n) => <div key={n.id} className={"hr-notice tone-" + n.tone}
-						style={{ animationDelay: `${Math.min(0, n.at - Date.now())}ms` }}>{n.text}</div>)}</div>}
+						style={{ animationDelay: `${Math.min(0, n.at - Date.now())}ms` }}>{n.item && <ItemIcon item={n.item} />}{n.text}</div>)}</div>}
 		</div>
 	);
 }
@@ -1820,10 +1889,10 @@ function fitCanvas(cv) {
 // ── the town ────────────────────────────────────────────────────────────────
 /* The plaza, walked at the same fixed 60 Hz step as the fight and drawn between
  * ticks the same way. `st` lives in the page, so the town keeps where you stood. */
-function Town({ st, notes, ready, onUse, onNear, onLift, gear, level, classId, floor = [], floorAt }) {
+function Town({ st, notes, ready, onUse, onNear, onLift, gear, level, classId, realmLocks, floor = [], floorAt }) {
 	const canvasRef = useRef(null);
 	const cb = useRef(null);
-	cb.current = { ready, onUse, onNear, onLift };
+	cb.current = { ready, onUse, onNear, onLift, realmLocks };
 	// The town's ground as the plaza draws it: each item where it was put down (one
 	// whose spot this page never saw lies by the spawn).
 	st.floor = floor.map((it) => ({ key: it.item_id, ...(floorAt.get(it.item_id) || { x: SPAWN.x + 0.8, y: SPAWN.y + 0.6 }),
@@ -1837,7 +1906,7 @@ function Town({ st, notes, ready, onUse, onNear, onLift, gear, level, classId, f
 		const keys = new Set();
 		const mouse = { x: 0, y: 0, down: false, over: false };
 		const motion = createSceneMotion(st), reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-		let px = 32, raf = 0, prev = null, lastNear, ability = false, cam = { ox: 0, oy: 0 };
+		let px = 32, raf = 0, prev = null, lastNear, lastShot, lastHit, ability = false, cam = { ox: 0, oy: 0 };
 		// The whole plaza is always in view: where everything is should never be a search.
 		const fit = () => {
 			px = fitCanvas(cv);
@@ -1854,6 +1923,9 @@ function Town({ st, notes, ready, onUse, onNear, onLift, gear, level, classId, f
 			stepTown(st, { mx: Math.sign(mx), my: Math.sign(my), ax: (mouse.x - cam.ox) / px - st.p.x,
 				ay: (mouse.y - cam.oy) / px - st.p.y, fire: mouse.down || livePrefs.current.auto, ability });
 			motion.advance();
+			if (st.p.shotPose?.tick !== lastShot) { lastShot = st.p.shotPose?.tick; playRiftSound("shot"); }
+			const hit = Math.max(0, ...st.posts.map((post) => post.hits.at(-1)?.t || 0));
+			if (hit && hit !== lastHit) { lastHit = hit; playRiftSound("hit"); }
 			ability = false;
 			if (st.near !== lastNear) { lastNear = st.near; cb.current.onNear(st.near); }
 		};
@@ -1873,8 +1945,11 @@ function Town({ st, notes, ready, onUse, onNear, onLift, gear, level, classId, f
 				auto: livePrefs.current.auto, aiming: mouse.down || livePrefs.current.auto, motion, frameTick: st.tick + a,
 				calm: livePrefs.current.calm || reduced.matches,
 				aim: mouse.over ? { x: (mouse.x - cam.ox) / px - pp.x, y: (mouse.y - cam.oy) / px - pp.y } : null,
-				prompt: st.nearFloor ? `E — Pick up ${st.floor.find((f) => f.key === st.nearFloor)?.name || "it"}`
-					: promptFor(station, !["portal", "dream"].includes(station?.kind) || cb.current.ready) });
+				realmLocks: cb.current.realmLocks,
+				prompt: st.nearFloor ? keysOf("interact") + " · Pick up " + (st.floor.find((f) => f.key === st.nearFloor)?.name || "item")
+					: cb.current.realmLocks[station?.realm] || promptFor(station, cb.current.ready, keysOf("interact"))
+						|| (st.posts.some((post) => Math.hypot(post.x - st.p.x, post.y - st.p.y) < 2.1)
+							? "Mouse · Fire     " + keysOf("ability") + " · Ability" : null) });
 			raf = requestAnimationFrame(frame);
 		};
 		raf = requestAnimationFrame(frame);
@@ -2044,9 +2119,10 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 			if (ev.type === "level") note(`Level ${ev.level}!`, "good");
 			if (ev.type === "phoenix") note("The Phoenix Feather caught you at 1 HP.", "good");
 			if (ev.type === "kill") ctl.kills = (ctl.kills || 0) + 1;
-			if (ev.type === "damage") ctl.taken = (ctl.taken || 0) + ev.amount;
+			if (ev.type === "damage") { ctl.taken = (ctl.taken || 0) + ev.amount; playRiftSound("hurt"); }
 			if (ev.type === "deeper") { onDeeperRef.current?.({ offers: st.offers, from: st.depth, mods: run.dungeon.mods || [] }); return; }
 			if (ev.type === "cleared") {
+				playRiftSound("clear");
 				const time = st.bossTimeTicks != null ? ` ${formatRiftTime(st.bossTimeTicks)}` : "";
 				// The log keeps this line; once the run is over, clicking it opens the run's summary.
 				notifyRef.current(`${run.practice ? "Dream Rift" : run.dungeon.name}${st.depth > 1 ? ` level ${st.depth}` : ""} cleared!${time}${ev.xp > 0 ? ` +${ev.xp} XP` : ""}`,
@@ -2064,7 +2140,8 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 				const it = ctl.floor.get(ev.key), slot = ctl.lift(ev.key);
 				if (slot === undefined) return;
 				client.report({ type: "pickup_item", ...(it.fresh ? { drop: it.drop } : { item: it.item_id }), slot });
-				if (it.kind === "unique") note(`Picked up ${nameOf(it)}`, "unique");
+				playRiftSound(it.kind === "unique" ? "unique" : "pickup");
+				if (it.kind === "unique") notifyRef.current("Picked up " + nameOf(it), "unique", { item: it });
 				return;
 			}
 			if (ev.local) return;
@@ -2073,7 +2150,12 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 				const slot = ctl.take(ev.drop, d);
 				if (slot === undefined) return;            // input() never takes into a full bag
 				client.report({ ...ev, slot });
-				if (run.bases[d.base_id]?.kind === "unique") note(`Picked up ${nameOf({ ...d, kind: "unique" })}`, "unique");
+				const kind = run.bases[d.base_id]?.kind;
+				playRiftSound(kind === "unique" ? "unique" : "pickup");
+				if (kind === "unique") {
+					const item = { ...d, kind };
+					notifyRef.current("Picked up " + nameOf(item), "unique", { item });
+				}
 				return;
 			}
 			client.report(ev.type === "kill" && ev.enemy === run.dungeon.boss
@@ -2081,6 +2163,7 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 		};
 
 		const finish = (status) => {
+			if (status === "recalled") playRiftSound("recall");
 			ended = true;
 			endedAt = performance.now();
 			ctl.ended = true;
@@ -2097,6 +2180,7 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 		};
 
 		const tick = () => {
+			const sealed = st.sealed;
 			prev = new WeakMap();
 			prev.set(st.p, [st.p.x, st.p.y]);
 			for (const e of st.enemies) if (e.hp > 0) prev.set(e, [e.x, e.y]);
@@ -2106,6 +2190,9 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 			ctl.gear = null;
 			step(st, gear ? { ...(drive ? drive(st) : input()), gear } : drive ? drive(st) : input());
 			motion.advance();
+			if (st.p.shotPose?.tick === st.tick) playRiftSound("shot");
+			if (st.damageNumbers.some((num) => num.foe && num.until === st.tick + 36)) playRiftSound("hit");
+			if (st.sealed !== sealed) playRiftSound("gate");
 
 			for (const ev of st.events) handle(ev);
 			if (st.status === "dead" || st.status === "recalled" || st.status === "complete") {
@@ -2211,23 +2298,20 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 					<header className="hr-loot-hd">
 						<h2 className="fg-label">Loot</h2>
 						<button className="btn btn-ghost btn-sm hr-loot-all" onClick={(e) => { lootApi.current?.takeAll(); e.currentTarget.blur(); }}
-							title="Take everything here (G)">Take all</button>
+							title={"Take everything here (" + keysOf("takeAll") + ")"}>Take all</button>
 					</header>
 					<div className="hr-loot-grid">
 						{loot.map((e) => {
 							const it = e.item, fam = run.bases[it.base_id]?.slot;
 							return <button key={e.key} className={`hr-slot has fam-${fam}` + (it.kind === "unique" ? " unique" : "")}
-								aria-label={`Take ${nameOf(it)}`}
+								style={{ "--hr-tier": itemTierColor(it) }} aria-label={`Take ${nameOf(it)}`}
 								onClick={(ev) => { lootApi.current?.take(e); tips.hideTip(); ev.currentTarget.blur(); }}
 								onMouseEnter={(ev) => tips.showTip(it, ev.currentTarget)} onMouseLeave={tips.hideTip}>
-								<span className="hr-abbr">{ABBR[it.base_id] || "?"}</span>
-								{it.kind === "unique" ? <span className="hr-tier hr-star" aria-hidden="true">★{it.tier}</span>
-									: it.kind === "key" ? <span className="hr-tier hr-key" aria-hidden="true">⚷</span> : <span className="hr-tier">{it.tier}</span>}
-								{it.slot_count > 0 && <span className="hr-dots">{"•".repeat(it.slot_count)}</span>}
+								<SlotArt item={it} />
 							</button>;
 						})}
 					</div>
-					<p className="hr-loot-keys">Click to take · <kbd>E</kbd> the first · <kbd>G</kbd> all</p>
+					<p className="hr-loot-keys">Click to take · <kbd>{keysOf("interact")}</kbd> the first · <kbd>{keysOf("takeAll")}</kbd> all</p>
 				</section>)}
 			{hover && (
 				<div className="hr-bag-tip fg-panel" role="tooltip" style={{ left: hover.x + 14, top: hover.y + 14 }}>

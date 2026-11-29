@@ -38,6 +38,7 @@ test("every thing the game draws has a slot", () => {
 });
 
 test("the manifest matches the files on disk", () => {
+	assert.deepEqual(Object.keys(MANIFEST).sort(), Object.keys(SLOTS).sort());
 	assert.deepEqual(checkManifest(MANIFEST, pngSize), []);
 });
 

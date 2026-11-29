@@ -22,10 +22,10 @@ export const ART = {
 			"h": 21
 		},
 		"enemy.tidewarden": {
-			"src": "enemy.tidewarden.png",
-			"v": 1795148709787,
+			"src": "enemy.tidewarden.polish.png",
 			"w": 48,
-			"h": 43
+			"h": 43,
+			"frames": 2
 		},
 		"player.diviner": {
 			"src": "player.diviner.v3.png",
@@ -36,24 +36,24 @@ export const ART = {
 			"facings": 3
 		},
 		"player.ninja": {
-			"src": "player.ninja.v2.png",
-			"v": 116081737898216,
+			"src": "player.ninja.polish.png",
 			"w": 28,
 			"h": 24,
+			"frames": 9,
 			"facings": 3
 		},
 		"player.paladin": {
-			"src": "player.paladin.v2.png",
-			"v": 22626917788106,
+			"src": "player.paladin.polish.png",
 			"w": 28,
 			"h": 24,
+			"frames": 9,
 			"facings": 3
 		},
 		"player.ranger": {
-			"src": "player.ranger.v2.png",
-			"v": 188231740384566,
+			"src": "player.ranger.polish.png",
 			"w": 28,
 			"h": 24,
+			"frames": 9,
 			"facings": 3
 		},
 		"shot.enemy": {
@@ -79,34 +79,32 @@ export const ART = {
 			]
 		},
 		"tile.shallows.floor": {
-			"src": "tile.shallows.floor.png",
-			"v": 1795148708798,
+			"src": "tile.shallows.floor.polish.png",
 			"w": 17,
-			"h": 17
+			"h": 17,
+			"variants": 6
 		},
 		"tile.shallows.rock": {
-			"src": "tile.shallows.rock.png",
-			"v": 1795148708961,
+			"src": "tile.shallows.rock.polish.png",
 			"w": 17,
-			"h": 17
+			"h": 17,
+			"variants": 3
 		},
 		"tile.shallows.wall": {
-			"src": "tile.shallows.wall.png",
-			"v": 1795148708891,
+			"src": "tile.shallows.wall.polish.png",
 			"w": 17,
 			"h": 17
 		},
 		"tile.shallows.wallTop": {
-			"src": "tile.shallows.wallTop.png",
-			"v": 1795148708926,
+			"src": "tile.shallows.wallTop.polish.png",
 			"w": 17,
 			"h": 17
 		},
 		"tile.shallows.water": {
-			"src": "tile.shallows.water.png",
-			"v": 1795148708829,
+			"src": "tile.shallows.water.polish.png",
 			"w": 17,
-			"h": 17
+			"h": 17,
+			"variants": 3
 		},
 		"tile.town.floor": {
 			"src": "tile.town.floor.v2.png",
@@ -346,14 +344,14 @@ export const ART = {
 			"h": 20
 		},
 		"enemy.breach": {
-			"src": "enemy.breach.v2.png",
-			"v": 30534212588505,
+			"src": "enemy.breach.polish.png",
 			"w": 47,
 			"h": 42,
 			"anchor": [
 				0.5,
 				0.56
-			]
+			],
+			"frames": 2
 		},
 		"deco.fracture.light": {
 			"src": "deco.fracture.light.v2.png",
@@ -396,6 +394,89 @@ export const ART = {
 			"v": 548175761257,
 			"w": 17,
 			"h": 17
+		},
+		"deco.shallows.light": {
+			"src": "deco.shallows.light.polish.png",
+			"w": 17,
+			"h": 17
+		},
+		"deco.shallows.hang": {
+			"src": "deco.shallows.hang.polish.png",
+			"w": 17,
+			"h": 17
+		},
+		"deco.shallows.growth": {
+			"src": "deco.shallows.growth.polish.png",
+			"w": 17,
+			"h": 17
+		},
+		"deco.shallows.scatter": {
+			"src": "deco.shallows.scatter.polish.png",
+			"w": 17,
+			"h": 17
+		},
+		"tile.ashen.wall": {
+			"src": "tile.ashen.wall.polish.png",
+			"w": 17,
+			"h": 17
+		},
+		"tile.ashen.wallTop": {
+			"src": "tile.ashen.wallTop.polish.png",
+			"w": 17,
+			"h": 17
+		},
+		"tile.ashen.rock": {
+			"src": "tile.ashen.rock.polish.png",
+			"w": 17,
+			"h": 17,
+			"variants": 3
+		},
+		"deco.ashen.light": {
+			"src": "deco.ashen.light.polish.png",
+			"w": 17,
+			"h": 17
+		},
+		"deco.ashen.hang": {
+			"src": "deco.ashen.hang.polish.png",
+			"w": 17,
+			"h": 17
+		},
+		"deco.ashen.growth": {
+			"src": "deco.ashen.growth.polish.png",
+			"w": 17,
+			"h": 17
+		},
+		"deco.ashen.scatter": {
+			"src": "deco.ashen.scatter.polish.png",
+			"w": 17,
+			"h": 17
+		},
+		"tile.ashen.floor": {
+			"src": "tile.ashen.floor.polish.png",
+			"w": 17,
+			"h": 17,
+			"variants": 5
+		},
+		"enemy.cinder": {
+			"src": "enemy.cinder.polish.png",
+			"w": 26,
+			"h": 24
+		},
+		"enemy.kiln": {
+			"src": "enemy.kiln.polish.png",
+			"w": 26,
+			"h": 24
+		},
+		"enemy.smolder": {
+			"src": "enemy.smolder.polish.png",
+			"w": 26,
+			"h": 24
+		},
+		"enemy.pyre": {
+			"src": "enemy.pyre.polish.png",
+			"w": 32,
+			"h": 32,
+			"frames": 2
 		}
 	}
 };

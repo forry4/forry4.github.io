@@ -35,9 +35,9 @@ export const COLORS = {
 	cinder: "#ffb347", kiln: "#c8553d", smolder: "#6b5a50", smolderLit: "#ff7a2e", pyre: "#ff6a2a", ash: "#8a7d72",
 	enemyShot: "#ff5a4a", enemyShotHeavy: "#ff3d8b", tele: "rgba(255,90,74,.55)",
 	heal: "#6fd36a", bag: "#e9c25a", portal: "#9fe7ff", dream: "#b9a7ff", deeper: "#ff9f5a",
-	veil: "rgba(214,58,90,.22)", veilEdge: "rgba(255,138,150,.55)", bars: "#2a2f2d", barsLit: "#d63a5a", ward: "#cfe3ff",
+	veil: "rgba(214,58,90,.22)", veilEdge: "rgba(255,138,150,.55)", bars: "#2a2f2d", ward: "#cfe3ff",
 	paladin: "#f1c46b", diviner: "#c4a5ff", ninja: "#8fd6a4", shield: "rgba(241,196,107,.72)",
-	slow: "rgba(241,196,107,.16)", star: "#ffe9a6", damage: "#ff9b8d",
+	slow: "rgba(241,196,107,.16)", damage: "#ff9b8d",
 	hp: "#e2564e", hudBack: "rgba(16,18,20,.72)",
 	// The town: cool flagstone, so the safe place never reads like a dungeon floor.
 	stone: "#56605c", stoneDark: "#515b57", townWall: "#2e3836", townWallTop: "#3c4845",
@@ -86,7 +86,7 @@ function drawMapLive(g, st, ox, oy, px, width, height, pal, tick, calm) {
 		const row = st.tiles[y], Y = Math.floor(oy + y * px);
 		for (let x = view.x0; x <= view.x1; x++) {
 			const seed = x * 7 + y * 13;
-			if (row[x] !== "~" || seed % 3 !== 0) continue;
+			if (row[x] !== "~" || seed % 5 !== 0) continue;
 			const t = calm ? 0.42 : ((tick + seed * 11) % 84) / 84;
 			pixel(g, Math.floor(ox + x * px) + px * (0.12 + t * 0.57), Y + px * 0.38, px,
 				"rgba(181,231,239," + (0.42 * Math.sin(Math.PI * t)).toFixed(3) + ")", 3);
@@ -104,7 +104,8 @@ function drawMapStill(g, st, ox, oy, px, width, height, pal) {
 		const row = st.tiles[y], below = y + 1 < st.h ? st.tiles[y + 1] : null;
 		const Y = Math.floor(oy + y * px), TH = Math.floor(oy + (y + 1) * px) - Y;
 		for (let x = x0; x <= x1; x++) {
-			const t = row[x], X = Math.floor(ox + x * px), TW = Math.floor(ox + (x + 1) * px) - X, seed = x * 7 + y * 13;
+			const t = row[x], X = Math.floor(ox + x * px), TW = Math.floor(ox + (x + 1) * px) - X;
+			const seed = Math.floor(noise(x, y) * 65536);
 			if (t === "#") {
 				if (townMasonry) { g.fillStyle = pal.deep; g.fillRect(X, Y, TW, TH); continue; }
 				if (deepWall(st, x, y)) { g.fillStyle = pal.deep; g.fillRect(X, Y, P, P); continue; }
@@ -122,11 +123,19 @@ function drawMapStill(g, st, ox, oy, px, width, height, pal) {
 				}
 			} else {
 				// The Fracture's broad flagstones span a 2×2 repeat.
-				const floorSeed = pal === FRACTURE ? (x % 2) + 2 * (y % 2) : seed;
+				const edge = row[x - 1] !== "." || row[x + 1] !== "." || st.tiles[y - 1]?.[x] !== "." || below?.[x] !== ".";
+				const floorSeed = pal === FRACTURE ? (x % 2) + 2 * (y % 2) : pal === SHALLOWS && !edge ? 0 : seed;
 				if (!drawTile(g, t0 + "floor", X, Y, TW, TH, floorSeed)) { g.fillStyle = (x + y) % 2 ? pal.floorA : pal.floorB; g.fillRect(X, Y, P, P); }
-				if (t === "o" && !drawTile(g, t0 + "rock", X, Y, TW, TH, seed)) {
-					g.fillStyle = COLORS.rock; g.fillRect(X + px * 0.06, Y + px * 0.12, px * 0.88, px * 0.84);
-					g.fillStyle = COLORS.rockTop; g.fillRect(X + px * 0.06, Y + px * 0.12, px * 0.88, px * 0.22);
+				if (t === "o") {
+					if (pal === SHALLOWS && sprite(t0 + "rock")) {
+						const left = row[x - 1] === "o" ? 0 : 2, right = row[x + 1] === "o" ? 16 : 14;
+						const top = st.tiles[y - 1]?.[x] === "o" ? 0 : 5, bottom = below?.[x] === "o" ? 16 : 15;
+						pixelSpace(g, X, Y, px)(left, top, right - left, bottom - top, "#958774");
+					}
+					if (!drawTile(g, t0 + "rock", X, Y, TW, TH, seed)) {
+						g.fillStyle = COLORS.rock; g.fillRect(X + px * 0.06, Y + px * 0.12, px * 0.88, px * 0.84);
+						g.fillStyle = COLORS.rockTop; g.fillRect(X + px * 0.06, Y + px * 0.12, px * 0.88, px * 0.22);
+					}
 				}
 			}
 		}
@@ -135,6 +144,27 @@ function drawMapStill(g, st, ox, oy, px, width, height, pal) {
 	drawEdges(g, st, ox, oy, px, { x0, x1, y0, y1 }, fractureMasonry, townMasonry);
 	if (townMasonry) drawTownWalls(g, st, ox, oy, px);
 	if (fractureMasonry) drawFractureSupports(g, st, ox, oy, px, { x0, x1, y0, y1 });
+	if (pal === SHALLOWS && sprite("tile.shallows.floor")) drawShallowsBanks(g, st, ox, oy, px, x0, x1, y0, y1);
+}
+
+function drawShallowsBanks(g, st, ox, oy, px, x0, x1, y0, y1) {
+	const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+	for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+		if (st.tiles[y][x] !== "~") continue;
+		const land = (dx, dy) => st.tiles[y + dy]?.[x + dx] === ".";
+		const X = ox + x * px, Y = oy + y * px;
+		const rect = pixelSpace(g, X, Y, px);
+		// A shallow band traces the collision edge. Stepped sand rounds its wet corners.
+		if (land(0, -1)) rect(0, 0, 16, 2, "#7f8e78");
+		if (land(0, 1)) rect(0, 14, 16, 2, "#85947c");
+		if (land(-1, 0)) rect(0, 0, 2, 16, "#7f8e78");
+		if (land(1, 0)) rect(14, 0, 2, 16, "#85947c");
+		for (const [dx, dy] of corners) {
+			if (!land(dx, 0) || !land(0, dy)) continue;
+			rect(dx < 0 ? 0 : 12, dy < 0 ? 0 : 15, 4, 1, "#ab9b7c");
+			rect(dx < 0 ? 0 : 14, dy < 0 ? 1 : 14, 2, 1, "#ab9b7c");
+		}
+	}
 }
 
 /* DECORATIONS (art.js DECO_PARTS): where each goes is worked out once per map, from
@@ -463,8 +493,15 @@ function drawDoors(g, st, ox, oy, px, motion, tick, calm) {
 			g.restore();
 		} else {
 			g.fillStyle = COLORS.bars; g.fillRect(X, Y, W, height);
-			g.fillStyle = COLORS.barsLit;
-			for (let k = 0; k < 4; k++) g.fillRect(X + px * (0.12 + k * 0.24), Y, Math.max(2, px * 0.08), height);
+			const coastal = st.dungeonId === "shallows";
+			const rail = coastal ? "#aa9b76" : "#735851";
+			const ix = Math.max(2, Math.round(W * 0.08));
+			g.fillStyle = rail;
+			g.fillRect(X + ix, Y, ix, height); g.fillRect(X + W - ix * 2, Y, ix, height);
+			for (let y = Y + ix; y < Y + height; y += Math.max(4, Math.round(px * 0.48))) {
+				g.fillStyle = rail; g.fillRect(X + ix, y, W - ix * 2, Math.min(ix, Y + height - y));
+				g.fillStyle = "#e88776"; g.fillRect(X + Math.floor(W / 2) - ix, y, ix * 2, Math.min(2, Y + height - y));
+			}
 		}
 	});
 }
@@ -494,6 +531,50 @@ function orbit(g, X, Y, px, tick, color) {
 function shadow(g, X, Y, px, r = 0.36) {
 	g.beginPath(); g.ellipse(X, Y + px * 0.2, px * r, px * r * 0.34, 0, 0, 2 * Math.PI);
 	g.fillStyle = "rgba(13,9,17,.32)"; g.fill();
+}
+
+const ARENA_INK = {
+	shallows: ["#7c82776c", "#c9c5a288", "#6b8b8277"],
+	fracture: ["#2019278a", "#66567599", "#87709a80"],
+	ashen: ["#241c2199", "#88614c99", "#a7684780"],
+};
+
+function drawArenaMark(g, boss, sx, sy, px, realm) {
+	if (!boss) return;
+	const X = sx(boss.homeX), Y = sy(boss.homeY), [shade, rim, inlay] = ARENA_INK[realm] || ARENA_INK.shallows;
+	if (X < -3 * px || X > g.canvas.width + 3 * px || Y < -3 * px || Y > g.canvas.height + 3 * px) return;
+	g.fillStyle = shade;
+	g.strokeStyle = rim;
+	g.lineWidth = px * 0.065;
+	g.beginPath(); g.ellipse(X, Y, 2.45 * px, 1.9 * px, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+	g.strokeStyle = inlay;
+	g.beginPath(); g.ellipse(X, Y, 2.21 * px, 1.67 * px, 0, 0, Math.PI * 2); g.stroke();
+	const rect = pixelSpace(g, X, Y, px);
+	if (realm === "shallows") {
+		for (const i of [-2, -1, 0, 1, 2]) rect(i * 10 - 1, -12 + Math.abs(i) * 3, 2, 24 - Math.abs(i) * 5, inlay);
+	} else if (realm === "fracture") {
+		g.beginPath(); g.moveTo(X - 1.7 * px, Y + px * 0.3); g.lineTo(X - px * 0.5, Y - px * 0.4);
+		g.lineTo(X + px * 0.1, Y + px * 0.35); g.lineTo(X + px * 1.75, Y - px * 0.3); g.stroke();
+	} else {
+		for (const i of [-2, -1, 0, 1, 2]) rect(i * 10 - 2, -12, 4, 24, inlay);
+	}
+}
+
+function drawRiftExit(g, X, Y, px, deeper, tick, calm) {
+	const rect = pixelSpace(g, X, Y, px);
+	shadow(g, X, Y + px * 0.12, px, 0.56);
+	if (deeper) {
+		rect(-10, -7, 20, 16, "#271d24");
+		rect(-8, -6, 16, 13, "#82644b");
+		rect(-6, -5, 12, 11, "#3d292c");
+		for (let i = 0; i < 4; i++) rect(-5 + i, -4 + i * 3, 10 - i * 2, 2, ["#f6c373", "#d78b51", "#9b5b41", "#61363b"][i]);
+		return;
+	}
+	rect(-10, -11, 20, 18, "#172331"); rect(-7, -15, 14, 24, "#172331");
+	rect(-9, -9, 18, 16, "#91bcca"); rect(-6, -13, 12, 21, "#91bcca");
+	rect(-6, -8, 12, 14, "#345985"); rect(-4, -10, 8, 17, "#538db0");
+	rect(-3, -6, 6, 11, "#8dc9df"); rect(-9, 7, 18, 2, "#446676");
+	if (!calm) orbit(g, X, Y - px * 0.22, px, tick, "#c7faff");
 }
 
 function arrivalLift(motion, item, tick, px) {
@@ -529,9 +610,10 @@ export function draw(g, st, { width, height, px, aim, notes = [], at = here, bag
 	const pal = PALETTES[st.dungeonId] || SHALLOWS;
 	g.fillStyle = pal.deep; g.fillRect(0, 0, width, height);
 	drawMapCached(g, st, ox, oy, px, width, height, pal, frameTick, calm);
+	drawArenaMark(g, st.enemies.find((e) => e.type === "boss"), sx, sy, px, pal.id);
 	drawCracks(g, st, ox, oy, px, calm);
 	drawDoors(g, st, ox, oy, px, motion, frameTick, calm);
-	drawHazards(g, st, sx, sy, px, calm);
+	drawHazards(g, st, sx, sy, px, calm, motion);
 	drawAbilityFx(g, st, sx, sy, px, pp, calm);
 	if (st.shield) {
 		circle(g, sx(st.shield.x), sy(st.shield.y), px * st.shield.r, COLORS.shield);
@@ -550,15 +632,24 @@ export function draw(g, st, { width, height, px, aim, notes = [], at = here, bag
 		const Y = ground - (calm ? 0 : arrivalLift(motion, b, frameTick, px));
 		shadow(g, X, ground - px * 0.14, px, 0.27);
 		const col = best.unique ? UNIQUE_COLOR : TIER_COLORS[best.tier] || COLORS.bag;
+		const glint = best.unique && !calm ? 1 - clamp01((motion?.age(b, frameTick) ?? 40) / 35) : 0;
 		if (best.unique) {
-			const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(st.tick / 10);
-			circle(g, X, Y, px * (0.48 + 0.08 * pulse), "rgba(255,216,94,.28)");
+			circle(g, X, Y, px * 0.48, "rgba(255,216,94,.22)");
 		} else if (best.tier >= 3) circle(g, X, Y, px * 0.42, col + "33");
 		if (drawSprite(g, "town.bag", X, Y, px)) {
-			pixel(g, X - px * 0.11, Y + px * 0.1, px, col, 4);
+			const clasp = pixelSpace(g, X, Y, px);
+			if (best.unique) {
+				clasp(-2, 1, 4, 3, "#623f28"); clasp(-1, 1, 2, 2, "#ffe393");
+			} else clasp(-2, 2, 4, 1, col);
 		} else {
 			g.fillStyle = col; g.fillRect(X - px * 0.22, Y - px * 0.18, px * 0.44, px * 0.38);
 			g.fillStyle = "rgba(20,16,10,.55)"; g.fillRect(X - px * 0.22, Y - px * 0.06, px * 0.44, px * 0.05);
+		}
+		if (glint > 0) {
+			const rect = pixelSpace(g, X + px * 0.22, Y - px * 0.29, px);
+			g.save(); g.globalAlpha *= glint;
+			rect(-4, -1, 9, 2, "#ffda87"); rect(-1, -4, 2, 9, "#ffda87"); rect(-1, -1, 2, 2, "#fff5c9");
+			g.restore();
 		}
 	}
 	for (const f of st.floor || []) {                 // what the player put down: pale, a bundle
@@ -566,31 +657,27 @@ export function draw(g, st, { width, height, px, aim, notes = [], at = here, bag
 		g.fillStyle = "#c9cfd6"; g.fillRect(X - px * 0.18, Y - px * 0.16, px * 0.36, px * 0.32);
 		g.fillStyle = "#6c747d"; g.fillRect(X - px * 0.18, Y - px * 0.04, px * 0.36, px * 0.05);
 	}
-	if (st.portal) {
-		const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(frameTick / 9);
-		circle(g, sx(st.portal.x), sy(st.portal.y), px * (0.55 + 0.1 * pulse), "rgba(159,231,255,.35)");
-		circle(g, sx(st.portal.x), sy(st.portal.y), px * 0.32, COLORS.portal);
-		if (!calm) orbit(g, sx(st.portal.x), sy(st.portal.y), px, frameTick, "#c7faff");
-	}
-	if (st.deeper) {                                  // the way deeper: ember orange, a dark heart
-		const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(frameTick / 7);
-		circle(g, sx(st.deeper.x), sy(st.deeper.y), px * (0.58 + 0.12 * pulse), "rgba(255,159,90,.32)");
-		circle(g, sx(st.deeper.x), sy(st.deeper.y), px * 0.34, COLORS.deeper);
-		circle(g, sx(st.deeper.x), sy(st.deeper.y), px * 0.14, "#3a1a10");
-		if (!calm) orbit(g, sx(st.deeper.x), sy(st.deeper.y), px, frameTick, "#ffc278");
-	}
+	if (st.portal) drawRiftExit(g, sx(st.portal.x), sy(st.portal.y), px, false, frameTick, calm);
+	if (st.deeper) drawRiftExit(g, sx(st.deeper.x), sy(st.deeper.y), px, true, frameTick, calm);
 
 	for (const e of st.enemies) {
 		const body = motion?.body(e);
 		if (e.dormant) continue;
 		if (e.hp <= 0) {
 			const age = frameTick - (body?.defeatedAt ?? -Infinity);
-			if (!calm && age >= 0 && age < DEFEAT_TICKS) {
-				const t = age / DEFEAT_TICKS;
+			const boss = e.type === "boss";
+			const duration = boss ? 48 : DEFEAT_TICKS;
+			if (age >= 0 && age < duration && (!calm || boss)) {
+				const t = age / duration, X = sx(e.x), Y = sy(e.y);
 				g.save(); g.globalAlpha *= 1 - t;
-				drawEnemyBody(g, st, e, sx(e.x), sy(e.y) + px * t * 0.14, px,
-					COLORS[e.form || e.type] || COLORS.boss, true, body?.facing, null, frameTick, t);
+				drawEnemyBody(g, st, e, X, Y + px * t * 0.32, px,
+					COLORS[e.form || e.type] || COLORS.boss, true, body?.facing, null, frameTick, calm ? 0 : t);
 				g.restore();
+				if (boss && !calm) {
+					g.strokeStyle = "rgba(243,218,168," + ((1 - t) * 0.52) + ")";
+					g.lineWidth = Math.max(2, px * 0.05);
+					g.beginPath(); g.ellipse(X, Y, px * (0.6 + t * 1.7), px * (0.26 + t * 0.9), 0, 0, Math.PI * 2); g.stroke();
+				}
 			}
 			continue;
 		}
@@ -604,20 +691,21 @@ export function draw(g, st, { width, height, px, aim, notes = [], at = here, bag
 			g.setLineDash?.([]);
 		}
 		// Telegraphs: what is about to fire says so, and says where.
-		if (e.tele > 0 && e.active) {
+		if (e.tele > 0 && e.active && e.phase !== 0) {
 			g.strokeStyle = COLORS.tele; g.lineWidth = Math.max(1, px * 0.05);
+			g.setLineDash([px * 0.22, px * 0.13]);
 			if (e.toX || e.toY) {                         // a blink: where it will land
 				const k = 1 - e.tele / 40;
 				g.strokeStyle = COLORS[e.form || e.type] || COLORS.tele;
 				g.setLineDash?.([px * 0.18, px * 0.14]);
 				g.beginPath(); g.arc(sx(e.toX), sy(e.toY), r * (1.4 - 0.4 * Math.min(1, k)), 0, Math.PI * 2); g.stroke();
-				g.setLineDash?.([]);
 			} else if (e.type === "shooter" || e.type === "splitter") {
 				g.beginPath(); g.moveTo(X, Y); g.lineTo(sx(pp.x), sy(pp.y)); g.stroke();
 			} else {
 				const grow = e.type === "boss" && e.phase === 0 ? 1.6 : 1 + (1 - e.tele / 50) * 0.8;
 				g.beginPath(); g.arc(X, Y, r * grow + px * 0.2, 0, Math.PI * 2); g.stroke();
 			}
+			g.setLineDash([]);
 		}
 		if (e.burnUntil > st.tick) {                      // burning (the Ember Loop): an orange ring
 			g.strokeStyle = "#ff8a3c"; g.lineWidth = Math.max(1, px * 0.06);
@@ -643,6 +731,14 @@ export function draw(g, st, { width, height, px, aim, notes = [], at = here, bag
 	if (p.hp > 0) drawPlayerBars(g, st, width / 2, height / 2, px);
 
 	drawShots(g, st.bullets, sx, sy, px, at, calm, frameTick, { launch, flatLaunch: st.classId === "diviner" });
+	if (!calm) {
+		for (const hit of st.damageNumbers || []) {
+			const age = frameTick - (hit.until - 36);
+			if (hit.foe && age >= 0 && age < 7) {
+				drawSprite(g, "shot.impact", sx(hit.x), sy(hit.y + 0.26), px, { size: 0.8, alpha: 1 - age / 7 });
+			}
+		}
+	}
 	drawDamageNumbers(g, st.damageNumbers || [], sx, sy, px, st.tick);
 	const hudScale = Math.max(18, Math.floor(Math.min(height / 12, width / 16)));
 	drawRiftStatus(g, st, width, hudScale, ui, keys.potion, auto);
@@ -663,8 +759,16 @@ export function drawEnemyBody(g, st, e, X, Y, px, col, calm = false, facing = nu
 	const lift = calm ? 0 : hover ? 0.10 + 0.065 * Math.sin((tick + (e.homeX || 0) * 31) / 13) : step * 0.075;
 	const squash = 1 + release * 0.08 - windup * 0.12 - defeat * 0.68;
 	const stretch = 1 - release * 0.065 + windup * 0.07 + defeat * 0.13;
-	const opt = { facing, tick, stretch, squash };
+	const bossShift = e.type === "boss" && e.active && e.hp > 0 && e.phase !== 1;
+	const frame = e.type === "boss" && sprite(key)?.sheet.frames === 2 ? Number(bossShift) : null;
+	const opt = { facing, tick, stretch: stretch + (bossShift ? 0.045 : 0), squash, frame,
+		size: kind === "pyre" ? 1.55 : 1 };
 	if (!defeat) shadow(g, X, Y, px, e.r * 0.92);
+	if (bossShift && e.phase === 0) {
+		g.strokeStyle = "#e0f5fa9c";
+		g.lineWidth = Math.max(1, px * 0.045);
+		g.beginPath(); g.ellipse(X, Y + px * 0.26, r * 1.18, r * 0.58, 0, 0, Math.PI * 2); g.stroke();
+	}
 	Y -= lift * px;
 	if (drawSprite(g, key, X, Y, px, opt)) {
 		if (e.flash > 0) {
@@ -743,9 +847,11 @@ function drawBossBar(g, st, { width, ui, name }) {
 	g.textAlign = "left";
 	g.fillStyle = "rgba(10,12,14,.78)"; g.fillRect(X - 3, Y - 3, W + 6, H + 6);
 	g.fillStyle = "#3a1f24"; g.fillRect(X, Y, W, H);
-	g.fillStyle = COLORS.boss; g.fillRect(X, Y, W * (b.hp / b.maxHp), H);
+	g.fillStyle = b.phase === 0 ? "#93c2c7" : COLORS.boss; g.fillRect(X, Y, W * (b.hp / b.maxHp), H);
 	if (b.phase === 1) { g.fillStyle = "rgba(255,240,235,.8)"; g.fillRect(X + W / 2 - 1, Y - 2, 2, H + 4); }
-	if (b.ward > 0) {
+	if (b.phase === 0) {
+		label(g, "Phase change · Invulnerable", width / 2, Y + H + 13 * ui, 30 * ui, "#e0f5fa");
+	} else if (b.ward > 0) {
 		g.font = `${Math.round(11 * ui)}px "Crimson Pro", Georgia, serif`;
 		g.fillStyle = COLORS.ward; g.textAlign = "right";
 		g.fillText(`Warded ×${b.ward}`, X + W, Y + H + 10 * ui);
@@ -817,7 +923,11 @@ function drawMinimap(g, st, { width, ui, dpr, bagBest, mods = [], player = st.p 
 
 /* The boss's mortar: burning ground (a flickering orange pool that fades in its last
  * second), and each shell's landing spot, ringed red and filling as it comes. */
-function drawHazards(g, st, sx, sy, px, calm) {
+function drawHazards(g, st, sx, sy, px, calm, motion) {
+	for (const spot of motion?.scorch() || []) {
+		const fade = (1 - (st.tick - spot.at) / 35) * 0.38;
+		circle(g, sx(spot.x), sy(spot.y), px * spot.r * 0.94, "rgba(41,29,36," + fade + ")");
+	}
 	for (const f of st.embers || []) {                // the player's own fire: pale blue, white at heart
 		const left = f.until - st.tick, fade = Math.min(1, left / TPS);
 		const flick = calm ? 1 : 0.85 + 0.15 * Math.sin((st.tick + f.y * 7) * 0.35);
@@ -827,16 +937,23 @@ function drawHazards(g, st, sx, sy, px, calm) {
 	for (const f of st.fires || []) {
 		const left = f.until - st.tick, fade = Math.min(1, left / TPS);
 		const flick = calm ? 1 : 0.85 + 0.15 * Math.sin((st.tick + f.x * 7) * 0.35);
-		circle(g, sx(f.x), sy(f.y), px * f.r, `rgba(255,112,40,${(0.34 * fade * flick).toFixed(3)})`);
-		circle(g, sx(f.x), sy(f.y), px * f.r * 0.6, `rgba(255,190,80,${(0.22 * fade * flick).toFixed(3)})`);
+		const X = sx(f.x), Y = sy(f.y), r = px * f.r;
+		circle(g, X, Y, r, "rgba(215,85,44," + (0.12 + 0.32 * fade * flick) + ")");
+		circle(g, X, Y, r * 0.52, "rgba(255,182,83," + (0.26 * fade * flick) + ")");
+		g.strokeStyle = "#bd513c"; g.lineWidth = Math.max(2, px * 0.06);
+		g.beginPath(); g.arc(X, Y, r, 0, Math.PI * 2); g.stroke();
 		if (!calm && fade > 0.3) ember(g, sx(f.x), sy(f.y), px, st.tick + Math.floor(f.x * 17), "#ffad56");
 	}
-	const lw = Math.max(1.5, px * 0.07);
+	const lw = Math.max(2, px * 0.07);
 	for (const m of st.mortars || []) {
 		const k = Math.min(1, Math.max(0, 1 - (m.at - st.tick) / (m.d || MORTAR.delay)));
 		const vent = m.src === VENT.impact;
-		g.strokeStyle = vent ? "#ffc261" : "#ff5a3c"; g.lineWidth = lw;
+		g.strokeStyle = "#512a30"; g.lineWidth = lw + Math.max(2, px * 0.05);
 		g.beginPath(); g.arc(sx(m.x), sy(m.y), px * m.r, 0, Math.PI * 2); g.stroke();
+		g.strokeStyle = vent ? "#ffc261" : "#ff795e"; g.lineWidth = lw;
+		g.setLineDash([px * (0.18 + k * 0.3), px * (0.19 - k * 0.12)]);
+		g.beginPath(); g.arc(sx(m.x), sy(m.y), px * m.r, 0, Math.PI * 2); g.stroke();
+		g.setLineDash([]);
 		circle(g, sx(m.x), sy(m.y), px * m.r * k, vent ? "rgba(255,164,58,.32)" : "rgba(255,90,60,.3)");
 	}
 }
@@ -855,9 +972,17 @@ function drawAbilityFx(g, st, sx, sy, px, pp, calm) {
 	}
 	for (const f of st.starfalls || []) {
 		const k = Math.min(1, Math.max(0, 1 - (f.at - st.tick) / STARFALL_DELAY));
-		g.strokeStyle = COLORS.star; g.lineWidth = lw;
-		g.beginPath(); g.arc(sx(f.x), sy(f.y), px * f.r, 0, Math.PI * 2); g.stroke();
-		circle(g, sx(f.x), sy(f.y), px * f.r * k, "rgba(255,233,166,.28)");
+		const X = sx(f.x), Y = sy(f.y), radius = px * f.r;
+		g.lineWidth = lw;
+		g.beginPath();
+		for (let i = 0; i < 8; i++) {
+			const a = (i - 2) * Math.PI / 4, r = radius * (i % 2 ? 0.48 : 1);
+			g[i ? "lineTo" : "moveTo"](X + Math.cos(a) * r, Y + Math.sin(a) * r);
+		}
+		g.closePath();
+		g.fillStyle = "rgba(109,190,235," + (0.08 + k * 0.20) + ")"; g.fill();
+		g.strokeStyle = "#bceaf9"; g.stroke();
+		circle(g, X, Y, radius * 0.14 * k, "#e0f7ff");
 		if (!calm && k > 0.45) {
 			drawSprite(g, "shot.bolt", sx(f.x), sy(f.y) - px * (1 - k) * 3.2, px, { rot: Math.PI / 2, size: 1.1 });
 		}
@@ -972,18 +1097,23 @@ export function drawPlayer(g, p, PX, PY, px, aim, classId = "ranger", calm = fal
 	const cursor = aim && Math.hypot(aim.x, aim.y) > 0.16 ? aim : null;
 	const walking = motion?.pace > 0.15;
 	const key = "player." + classId;
-	const sheet = classId === "diviner" ? sprite(key)?.sheet : null;
-	const diviner = sheet?.frames === 6;
-	const release = diviner && attacking && !calm;
-	const direction = (release && shot) || (aiming && cursor) || (casting && cast) || (attacking && shot)
+	const sheet = sprite(key)?.sheet;
+	const diviner = classId === "diviner" && sheet?.frames === 6;
+	const posed = classId !== "diviner" && sheet?.frames === 9;
+	const pose = shotAge >= 0 && shotAge < 9 ? shot : casting ? cast : null;
+	const poseAge = pose === shot ? shotAge : castAge;
+	const release = !calm && (diviner && attacking || posed && !!pose && poseAge < 4);
+	const windingUp = aiming && p.fireCd > 0 && p.fireCd <= 5;
+	const direction = (release && (diviner ? shot : pose)) || (aiming && cursor) || (casting && cast) || (attacking && shot)
 		|| (walking ? motion.facing : cursor || motion?.facing);
 	const facing = spriteFacing(direction, motion?.shownFacing ?? motion?.facing);
 	if (motion) motion.shownFacing = facing;
 	const charge = !calm && casting ? Math.sin(Math.PI * castAge / 15) : 0;
 	const defeat = !calm && motion?.defeatedAt != null ? clamp01((tick - motion.defeatedAt) / DEFEAT_TICKS) : 0;
-	// Sheet columns: stand, left step, right step, then those same poses firing.
+	// Each pose has all three steps. The longer sheets also have a recovery pose.
 	const step = stride >= 0.5 ? 1 : stride <= -0.5 ? 2 : 0;
-	const opt = { facing, tick, stride, frame: diviner ? step + (release ? 3 : 0) : null,
+	const column = diviner ? (release ? 3 : 0) : !calm && (pose || windingUp) ? (release ? 6 : 3) : 0;
+	const opt = { facing, tick, stride, frame: diviner || posed ? step + column : null,
 		stretch: 1 + defeat * 0.12, squash: 1 - defeat * 0.63 };
 	const color = COLORS[classId] || COLORS.player;
 	shadow(g, PX, PY, px);
@@ -993,7 +1123,7 @@ export function drawPlayer(g, p, PX, PY, px, aim, classId = "ranger", calm = fal
 		g.beginPath(); g.arc(PX, PY, px * (0.48 + 0.3 * castAge / 15), 0, Math.PI * 2); g.stroke();
 		g.restore();
 	}
-	if (!calm && attacking && !release) {
+	if (!calm && attacking && (!release || shot.look === "slash")) {
 		g.save(); g.globalAlpha *= (1 - shotAge / 5) * 0.72;
 		if (shot.look === "slash") {
 			const a = Math.atan2(shot.y, shot.x);
@@ -1014,14 +1144,17 @@ export function drawPlayer(g, p, PX, PY, px, aim, classId = "ranger", calm = fal
 		}
 		if (release) {
 			const { w, h, anchor } = sheet, scale = px / artPx();
-			const [staffX, staffY] = facing?.x ? [24.5, 10.5] : facing?.y < 0 ? [5.5, 8.5] : [21.5, 10.5];
-			const x = Math.round(PX) + (staffX - w * anchor[0]) * scale * (facing?.x < 0 ? -1 : 1);
-			const y = Math.round(PY) + (staffY - h * anchor[1]) * scale;
+			const points = diviner ? [[21.5, 10.5], [24.5, 10.5], [5.5, 8.5]]
+				: classId === "ranger" ? [[20, 22], [26, 11], [5, 2]]
+				: classId === "paladin" ? [[20, 21], [25, 10], [5, 4]] : [[18, 21], [24, 11], [8, 6]];
+			const [tipX, tipY] = points[facing?.x ? 1 : facing?.y < 0 ? 2 : 0];
+			const x = Math.round(PX) + (tipX - w * anchor[0]) * scale * (facing?.x < 0 ? -1 : 1);
+			const y = Math.round(PY) + (tipY - h * anchor[1]) * scale;
 			g.save();
-			g.globalAlpha *= 1 - shotAge / 5;
+			g.globalAlpha *= 1 - (diviner ? shotAge : poseAge) / 5;
 			pixel(g, x - scale, y - scale, px, "#e5ffff", 3);
 			g.restore();
-			return { x, y, tick: shot.tick };
+			return { x, y, tick: (diviner ? shot : pose).tick };
 		}
 		return null;
 	}
@@ -1083,6 +1216,19 @@ function drawTownCourt(g, st, ox, oy, px, tick, calm) {
 	court(-4, 111, 8, 14, "#5e4b60");
 	court(-2, 114, 4, 8, "#867076");
 
+	const shallows = st.stations.find((s) => s.realm === "shallows");
+	if (shallows) {
+		const path = at(shallows.x, shallows.y);
+		path(-15, 1, 30, 10, "#615668");
+		path(-12, 3, 24, 4, "#786878");
+		for (const [x, y] of [[52, 71], [34, 65], [17, 57], [6, 46], [0, 33], [0, 20]]) {
+			path(x - 5, y - 2, 10, 5, "#615666");
+			path(x - 4, y - 3, 8, 5, "#82716b");
+			path(x - 3, y - 3, 6, 1, "#a18a70");
+			path(x - 2, y - 2, 4, 2, "#93816e");
+		}
+	}
+
 	if (sprite("deco.town.light")) {
 		for (const x of [4.4, 17.6]) {
 			const X = ox + x * px, Y = oy + px * 0.55, phase = tick + x * 13;
@@ -1117,7 +1263,7 @@ function drawTownCourt(g, st, ox, oy, px, tick, calm) {
 }
 
 export function drawTown(g, st, { width, height, px, at = here, notes = [], prompt = null, aim = null,
-	dps = () => 0, auto = false, aiming = false, calm = false, motion = null, frameTick = st.tick }) {
+	dps = () => 0, auto = false, aiming = false, calm = false, motion = null, frameTick = st.tick, realmLocks = {} }) {
 	const pp = at(st.p);
 	const { ox, oy } = camera(st, width, height, px, pp);
 	const sx = (x) => ox + x * px, sy = (y) => oy + y * px;
@@ -1138,13 +1284,14 @@ export function drawTown(g, st, { width, height, px, at = here, notes = [], prom
 
 	for (const s of st.stations) {
 		const X = sx(s.x), Y = sy(s.y), lit = st.near === s.id;
+		const locked = Boolean(realmLocks[s.realm]);
 		const gate = s.kind === "portal" || s.kind === "dream";
 		const key = "town." + (s.kind === "portal" ? s.realm : s.kind);
 		const phase = frameTick + s.x * 21, pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(phase / 14);
 		if (sprite(key)) {
 			if (lit) circle(g, X, Y + px * 0.28, px * ((gate ? 0.94 : 1.15) + 0.045 * pulse), "rgba(205,198,251,.30)");
-			drawSprite(g, key, X, Y, px, { tick: frameTick });
-			if (!calm && gate) orbit(g, X, Y - px * 0.21, px, phase, s.realm === "ashen" ? "#ffc278" : "#c3ecff");
+			drawSprite(g, key, X, Y, px, { tick: frameTick, alpha: locked ? 0.53 : 1 });
+			if (!calm && gate && !locked) orbit(g, X, Y - px * 0.21, px, phase, s.realm === "ashen" ? "#ffc278" : "#c3ecff");
 			if (!calm && s.kind === "forge") ember(g, X, Y - px * 0.16, px, phase, "#ffc278");
 			if (!calm && lit && s.kind === "vault" && phase % 80 < 10) pixel(g, X, Y + px * 0.1, px, "#ffe6ac");
 		} else if (gate) {
@@ -1169,8 +1316,13 @@ export function drawTown(g, st, { width, height, px, at = here, notes = [], prom
 				g.fillStyle = "#33373c"; g.fillRect(X - W / 2, Y - H / 2, W, H * 0.22);
 			}
 		}
+		if (locked) {
+			const lock = pixelSpace(g, X, Y + px * 0.6, px);
+			lock(-4, -4, 8, 8, "#26202e"); lock(-2, -3, 4, 4, "#baa688");
+			lock(-1, -2, 2, 3, "#26202e"); lock(-3, 0, 6, 3, "#baa688"); lock(0, 1, 1, 1, "#574b50");
+		}
 		label(g, s.label, X, Y - (gate ? px * 1.25 : s.hh * px + px * 0.42), px,
-			lit ? "#ffffff" : "#e6e1f7");
+			lit ? "#ffffff" : locked ? "#bdb3c9" : "#e6e1f7");
 	}
 
 	// What the player put down here: a small bag in its color, ringed while in reach.
@@ -1214,21 +1366,21 @@ export function drawTown(g, st, { width, height, px, at = here, notes = [], prom
 
 	if (prompt) {
 		g.font = `${Math.round(Math.max(14, px * 0.42))}px "Crimson Pro", Georgia, serif`;
-		const w = g.measureText(prompt).width + 32, Y = height - Math.max(28, px * 0.9);
+		const w = Math.min(width - 12, g.measureText(prompt).width + 32), Y = height - Math.max(28, px * 0.9);
 		g.fillStyle = "rgba(16,18,20,.78)"; g.fillRect(width / 2 - w / 2, Y - 17, w, 34);
 		g.fillStyle = "#f4efe4"; g.textAlign = "center"; g.textBaseline = "middle";
-		g.fillText(prompt, width / 2, Y + 1);
+		g.fillText(prompt, width / 2, Y + 1, w - 12);
 		g.textAlign = "left";
 	}
 	drawNotes(g, auto ? [...notes, { text: "Auto-fire", color: "#e9c25a" }] : notes, width, height, px);
 }
 
 /* What the prompt for a station says, given whether it can be used now. */
-export function promptFor(station, ready = true) {
+export function promptFor(station, ready = true, bind = "E") {
 	if (!station) return null;
-	if (station.kind === "portal") return ready ? `E — Enter ${station.label}` : "Make a character to enter";
-	if (station.kind === "dream") return ready ? `E — ${PROMPT.dream}` : "Make a character to practice";
-	return `E — ${PROMPT[station.kind]}`;
+	if (station.kind === "portal") return ready ? bind + " · Enter " + station.label : "Make a character to enter";
+	if (station.kind === "dream" && !ready) return "Make a character to practice";
+	return bind + " · " + PROMPT[station.kind];
 }
 
 function drawPlayerBars(g, st, x, y, px) {

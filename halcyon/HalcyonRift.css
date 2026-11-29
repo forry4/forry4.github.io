@@ -9,7 +9,7 @@
    in the side panel must be paid for in --slot's formula, or it pushes the
    inventory out of the panel — `halcyonPlay` measures that at several sizes. */
 .halcyon{
-  --g-ground:#0d1418;
+  --g-ground:#191622;
   --g-accent:#9d8ff2;
   --g-ink:#120f22;
   --g-label:#cdc6fb;
@@ -78,9 +78,6 @@
 .hr-class-paladin strong{color:#f1c46b}
 .hr-class-diviner strong{color:#c4a5ff}
 .hr-class-ninja strong{color:#8fd6a4}
-.hr-menu-card.hr-class-paladin .hr-menu-glyph{background:#f1c46b;box-shadow:inset 0 0 0 9px #805d24}
-.hr-menu-card.hr-class-diviner .hr-menu-glyph{background:#c4a5ff;box-shadow:inset 0 0 0 9px #5b4384}
-.hr-menu-card.hr-class-ninja .hr-menu-glyph{background:#8fd6a4;box-shadow:inset 0 0 0 9px #2f6b45}
 .hr-menu-new.sel{border-color:var(--g-accent);border-style:solid;color:var(--text)}
 .hr-menu .hr-character-menu{width:min(740px,100%);padding:12px 14px;display:grid;gap:8px}
 
@@ -101,7 +98,6 @@
 .hr-menu-card .hr-xp{flex-basis:auto;width:80%}
 .hr-menu-new{border-style:dashed;color:var(--text-soft)}
 .hr-menu-plus{font-size:2rem;line-height:1}
-.hr-menu-glyph{width:34px;height:34px;box-shadow:inset 0 0 0 9px #1d5f6a}
 .hr-menu-weapon{font-size:.8rem;color:var(--text-soft)}
 .hr-cleared{animation:hr-cleared 2.6s ease-out forwards}
 @keyframes hr-cleared{0%{opacity:0;transform:translate(-50%,-40%)}12%{opacity:1;transform:translate(-50%,-50%)}75%{opacity:1}100%{opacity:0}}
@@ -109,7 +105,6 @@
 /* ── the side panel: the character, on screen the whole time ──────────────── */
 .hr-side{min-height:0;overflow:hidden;padding:14px;display:flex;flex-direction:column;gap:8px}
 .hr-side h2{margin:2px 0 0}
-.hr-char-glyph{width:15px;height:15px;border-radius:50%;background:#7fe3f0;box-shadow:inset 0 0 0 4px #1d5f6a}
 .hr-who{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:8px;row-gap:5px;min-height:34px}
 .hr-char-name{font-family:"Cinzel",serif;font-size:.95rem}
 .hr-xp{flex-basis:100%;display:block;height:4px;border-radius:2px;overflow:hidden;
@@ -164,7 +159,6 @@
    looks like a unique. */
 .hr-slot.unique{background:linear-gradient(150deg,#7a5a1c,#3b2a0c 70%);border-color:#e9c25a;
   box-shadow:0 0 8px rgba(233,194,90,.35), inset 0 0 0 1px rgba(255,230,160,.35)}
-.hr-slot.unique .hr-abbr{color:#ffe7a6}
 .hr-star{color:#ffd85e}
 .hr-slot.forging{outline:3px solid var(--g-accent);outline-offset:1px;
   box-shadow:0 0 0 5px color-mix(in srgb,var(--g-accent) 30%,transparent)}
@@ -173,7 +167,6 @@
 .hr-slot.ok{outline:2px dashed color-mix(in srgb,var(--g-accent) 80%,transparent);outline-offset:-3px}
 .hr-slot.no{opacity:.35}
 .hr-slot.dragging{opacity:.4}
-.hr-abbr{font-family:"Cinzel",serif;font-size:clamp(.62rem, calc(var(--slot) * .2), .82rem);letter-spacing:.04em}
 .hr-tier{position:absolute;top:2px;right:4px;font-size:.66rem;opacity:.85}
 .hr-dots{position:absolute;bottom:1px;left:0;right:0;text-align:center;font-size:.62rem;line-height:1;color:#e9c25a}
 .hr-slot-label{font-size:.62rem;color:var(--text-soft)}
@@ -438,3 +431,101 @@ button.hr-forge-card:hover{border-color:#f08a80}
   background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.14)}
 .hr-size.on{color:#f4efe4;border-color:var(--g-accent);background:color-mix(in srgb,var(--g-accent) 16%,transparent)}
 .hr-run-mods dt{color:#f6c2bc}
+
+/* Slate frames connect the roster, town panels and equipment without text over texture. */
+.halcyon{
+  --hr-recess:#181820;
+  --hr-brass:#cfb483;
+}
+.hr-menu{
+  background:radial-gradient(ellipse at 50% 42%,#373044 0,transparent 63%),
+    repeating-linear-gradient(0deg,transparent 0 55px,#0b0b1490 55px 56px),
+    repeating-linear-gradient(90deg,#17151f 0 55px,#0b0b14 55px 56px);
+  justify-content:safe center;overflow:auto;
+}
+.hr-menu .hr-character-menu{gap:16px;padding:clamp(12px,3vw,26px)}
+.hr-menu-title{
+  color:#ebe3f8;font-size:clamp(1.35rem,3vw,2.15rem);letter-spacing:.04em;
+}
+.hr-class-options{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.hr-class-option,.hr-menu-card{
+  background:var(--hr-recess);border:1px solid #4a4254;border-radius:5px;
+  box-shadow:inset 0 0 0 2px #100e17;
+}
+.hr-class-option{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  min-height:0;padding:8px 4px;text-align:center;
+}
+.hr-class-option strong{font-size:clamp(.67rem,2.3vw,.94rem);margin:0}
+.hr-class-option[aria-pressed="true"],.hr-menu-card.sel{
+  background:#302636;border-color:var(--hr-brass);
+  box-shadow:inset 0 -2px #a18457;
+}
+.hr-class-preview{
+  display:flex;align-items:center;gap:12px;min-height:68px;padding:7px 12px;
+  background:var(--hr-recess);border:1px solid #40364a;border-radius:5px;
+}
+.hr-class-preview h3{margin:0 0 3px;color:var(--hr-brass);font-size:1rem}
+.hr-class-preview p,.hr-create-actions>span,.hr-rift-preview p{margin:0;color:var(--text-soft);font-size:.87rem}
+.hr-create-actions{align-items:center}
+.hr-portrait{display:inline-block;flex:none;width:56px;background-repeat:no-repeat;image-rendering:pixelated}
+.hr-class-portrait,.hr-roster-portrait{width:clamp(40px,9vw,84px)}
+.hr-menu-weapon{display:flex;align-items:center;justify-content:center;gap:4px}
+.hr-menu-weapon .hr-item-icon{width:22px}
+.hr-item-icon{width:32px;aspect-ratio:1;object-fit:contain;image-rendering:pixelated;pointer-events:none;flex:none}
+.hr-side-portrait{width:28px;margin:-5px 0 -3px;align-self:center}
+.hr-side .hr-who{align-items:center}
+.hr-slot{background:#1e1b26;border-color:#444052;border-radius:5px;box-shadow:inset 0 2px 0 #100f18}
+.hr-slot.has{
+  background:radial-gradient(ellipse at center,color-mix(in srgb,var(--fam,#68627b) 33%,#211c29),#1b1923 85%);
+  border-color:color-mix(in srgb,var(--hr-tier,#8f809f) 52%,#3c3446);
+}
+.hr-slot.unique{
+  background:radial-gradient(ellipse at center,#5a3f24,#241d24 85%);border-color:#c39852;
+  box-shadow:inset 0 1px 0 #e0b77670;
+}
+.hr-slot .hr-item-icon{width:72%;max-width:48px}
+.hr-tier{color:var(--hr-tier,#eee4e7);opacity:1;font-weight:700;line-height:1}
+.hr-forge-glyph .hr-item-icon{width:76%}
+.hr-tip-title,.hr-notice.tone-unique{display:flex;align-items:center;gap:6px}
+.hr-notice .hr-item-icon{width:23px}
+.hr-ground{color:#b9afc0;background:#1d1a24}
+.hr-playing:has(.hr-slot.dragging) .hr-ground{
+  border-color:var(--hr-brass);color:#f1d9aa;background:#3c3030;
+}
+.hr-rift-preview{
+  --realm-glow:#a48d5c;display:flex;align-items:center;gap:16px;padding:7px 16px;
+  background:radial-gradient(ellipse at left,color-mix(in srgb,var(--realm-glow) 38%,#1b1b25),#1b1b25 67%);
+  border:1px solid color-mix(in srgb,var(--realm-glow) 58%,#28202b);border-radius:5px;
+}
+.hr-rift-preview.realm-fracture{--realm-glow:#9e7abf}
+.hr-rift-preview.realm-ashen{--realm-glow:#c57952}
+.hr-rift-preview .hr-portrait{width:clamp(48px,10vw,96px)}
+.hr-rift-preview strong{font-family:Cinzel,serif;font-size:1.1rem;color:#f3e7d9}
+.hr-rift-commit{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hr-rift-commit .hr-mod-sum{display:flex;gap:14px}
+.hr-customize{align-self:flex-start}
+.hr-rift-custom{min-height:0;overflow:auto;display:grid;gap:8px;padding:2px}
+.hr-rift-custom>.btn{justify-self:start}
+.hr-view:has(> .hr-overlay) > .hr-menu-btn{z-index:1}
+.hr-report-hero,.hr-report-feature{display:flex;align-items:center;gap:12px}
+.hr-report-feature{padding:6px 10px;background:var(--hr-recess);border-radius:4px;border:1px solid #4a4051}
+.hr-report-feature .hr-portrait{width:44px}
+.hr-report-item{color:#efd399}
+.hr-grave{grid-template-columns:38px minmax(0,1fr) auto}
+.hr-grave .hr-grave-portrait{width:36px;grid-column:1;grid-row:1 / span 2;align-self:center}
+.hr-grave strong,.hr-grave .hr-grave-cause{grid-column:2}
+.hr-grave small{grid-column:3}
+.hr-death-page{height:100dvh;min-height:0;overflow:auto}
+
+@media(max-width:760px){
+  .hr-rift-custom .hr-mods{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hr-class-option strong{overflow-wrap:anywhere}
+  .hr-menu .hr-character-menu{gap:10px}
+  .hr-side-portrait{width:24px}
+}
+@media(max-height:680px){
+  .hr-menu .hr-character-menu{gap:9px;padding:12px}
+  .hr-menu-card{min-height:100px;padding:8px}
+  .hr-class-portrait,.hr-roster-portrait{width:clamp(37px,7vw,57px)}
+}

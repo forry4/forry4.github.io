@@ -192,18 +192,18 @@ test("a unique-laden run plays the same twice", () => {
 	assert.equal(go(), go());
 });
 
-test("every item base has a name and a slot abbreviation on the page", () => {
+test("every item base has a name and a square pixel icon", () => {
 	const py = readFileSync(new URL("../../../halcyon/content.py", import.meta.url), "utf8");
 	const jsx = readFileSync(new URL("../../../halcyon/HalcyonRift.jsx", import.meta.url), "utf8");
 	const ids = [...py.matchAll(/^ {4}"([a-z_]+)":\s*\{"slot"/gm)].map((m) => m[1]);
 	assert.ok(ids.length >= 39, `found ${ids.length} bases`);
 	const block = (name) => jsx.slice(jsx.indexOf(`const ${name} = {`), jsx.indexOf("};", jsx.indexOf(`const ${name} = {`)));
-	const names = block("NAMES"), abbr = block("ABBR");
-	const codes = [...abbr.matchAll(/[a-z_]+: "([A-Z]{2})"/g)].map((m) => m[1]);
-	assert.equal(new Set(codes).size, codes.length, "abbreviations are unique");
+	const names = block("NAMES");
 	for (const id of ids) {
 		const at = new RegExp(`(^|[^a-z_])${id}: "`);
 		assert.ok(at.test(names), `${id} has no name`);
-		assert.ok(at.test(abbr), `${id} has no abbreviation`);
+		const icon = readFileSync(new URL(`../../public/art/halcyon/items/${id}.png`, import.meta.url));
+		assert.equal(icon.readUInt32BE(16), 24, id);
+		assert.equal(icon.readUInt32BE(20), 24, id);
 	}
 });

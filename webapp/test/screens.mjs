@@ -10998,13 +10998,13 @@ try {
 		check("the main menu remembers Greybox after a reload", await greybox.getAttribute("aria-pressed") === "true");
 		await page.keyboard.press("Escape");
 		await settings.waitFor({ state: "hidden" });
-		check("the menu offers four character slots, all empty for a new guest",
-			await page.locator(".hr-menu-card").count() === 4 && await page.locator(".hr-menu-new").count() === 4);
-		await page.locator(".hr-menu-new").first().click().catch(() => {});
 		const classMenu = await page.waitForSelector(".hr-menu .hr-character-menu", { timeout: 5_000 }).then(() => true).catch(() => false);
-		check("an empty slot opens the class choice on the menu, all four classes offered",
-			classMenu && await page.locator(".hr-class-option").count() === 4);
-		await page.locator(".hr-class-option.hr-class-ranger").click().catch(() => {});
+		check("a new guest sees four illustrated classes immediately",
+			classMenu && await page.locator(".hr-class-option .hr-portrait").count() === 4);
+		await page.locator(".hr-class-option.hr-class-diviner").click();
+		check("the create action follows the selected class", await page.getByRole("button", { name: "Create Diviner" }).count() === 1);
+		await page.locator(".hr-class-option.hr-class-ranger").click();
+		await page.getByRole("button", { name: "Create Ranger" }).click();
 		const town = await page.waitForSelector(".halcyon .hr-main .hr-canvas", { timeout: 15_000 }).then(() => true).catch(() => false);
 		check("making a Ranger goes straight to the town, the inventory beside the stage and no vault until it is opened",
 			town && await page.locator(".hr-side .hr-grid-inv .hr-slot").count() === 16 && await page.locator(".hr-grid-vault").count() === 0);
@@ -11029,6 +11029,8 @@ try {
 		const geared = await page.waitForFunction(() => document.querySelectorAll(".hr-equip .hr-slot.has").length === 3,
 			null, { timeout: 15_000 }).then(() => true).catch(() => false);
 		check("the character menu makes a Ranger wearing its three starter items", geared);
+		check("each starter item has its own loaded icon", await page.locator(".hr-equip .hr-item-icon")
+			.evaluateAll((icons) => new Set(icons.filter((img) => img.complete && img.naturalWidth).map((img) => img.src)).size === 3));
 		const meter = await page.locator(".hr-who .hr-xp").first()
 			.evaluate((m) => [m.getAttribute("aria-valuenow"), m.getAttribute("aria-valuemax")]).catch(() => null);
 		check("its XP toward level 2 is shown, off the server's level table",
@@ -11137,7 +11139,12 @@ try {
 		check("walking to the Shallows' portal", await walkTo("realm:shallows", ["KeyW"]));
 		await page.keyboard.press("KeyE");
 		const riftPanel = await page.waitForSelector(".hr-rift-panel", { timeout: 5_000 }).then(() => true).catch(() => false);
-		check("E at the portal opens its modifiers (the one pool of twelve)", riftPanel && await page.locator(".hr-rift-panel .hr-mod").count() === 12);
+		check("E at the portal shows the boss and a direct entry action",
+			riftPanel && await page.locator(".hr-rift-preview .hr-portrait").count() === 1
+			&& await page.getByRole("button", { name: "Enter the Shallows" }).count() === 1
+			&& await page.locator(".hr-rift-panel .hr-mod").count() === 0);
+		await page.getByRole("button", { name: "Customize run" }).click();
+		check("customizing the run opens the full pool of twelve modifiers", await page.locator(".hr-rift-panel .hr-mod").count() === 12);
 		const lootRow = () => page.locator(".hr-mod-sum div").first().textContent().catch(() => "");
 		const before = await lootRow();
 		await page.locator(".hr-rift-panel .hr-mod").first().click();

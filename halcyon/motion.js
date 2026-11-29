@@ -20,6 +20,8 @@ export function spriteFacing(direction, previous = null) {
 export function createSceneMotion(st) {
 	const bodies = new WeakMap(), arrivals = new WeakMap(), doors = new Map();
 	let sealed = st.sealed;
+	let fires = new Set(st.fires || []);
+	let scorch = [];
 	const record = (body) => {
 		let m = bodies.get(body);
 		if (!m) {
@@ -45,6 +47,14 @@ export function createSceneMotion(st) {
 		for (const e of st.enemies || []) {
 			if (e.hp > 0 || bodies.get(e)?.defeatedAt === null) record(e);
 		}
+		if (fires.size || st.fires?.length || scorch.length) {
+			const active = new Set(st.fires);
+			scorch = scorch.filter((spot) => st.tick - spot.at < 35);
+			for (const fire of fires) {
+				if (!active.has(fire)) scorch.push({ x: fire.x, y: fire.y, r: fire.r, at: st.tick });
+			}
+			fires = active;
+		}
 		if (st.sealed !== sealed) {
 			if (sealed >= 0) doors.set(sealed, { at: st.tick, opening: true });
 			if (st.sealed >= 0) doors.set(st.sealed, { at: st.tick, opening: false });
@@ -55,6 +65,7 @@ export function createSceneMotion(st) {
 	return {
 		advance,
 		body: (obj) => bodies.get(obj),
+		scorch: () => scorch,
 		age(obj, tick) {
 			if (!arrivals.has(obj)) arrivals.set(obj, tick);
 			return tick - arrivals.get(obj);
