@@ -49,6 +49,18 @@ ENTRANCE = [
     "..........",
 ]
 
+SHALLOWS_ENTRANCE = [
+    "~~~~~~~~..",
+    "~~~~~~....",
+    "~~~~......",
+    "~~~.......",
+    "~~....S...",
+    "~~~.......",
+    "~~~~......",
+    "~~~~~~....",
+    "~~~~~~~~..",
+]
+
 COMBAT = [
     [
         "................",
@@ -81,9 +93,9 @@ COMBAT = [
         "..oo..........oo..",
         "..oo...E.E....oo..",
         "..................",
-        "......~~~~~~......",
+        ".......~~~~.......",
         ".E....~~~~~~....E.",
-        "......~~~~~~......",
+        ".......~~~~.......",
         "..................",
         "..oo......E...oo..",
         "..oo....E.....oo..",
@@ -111,15 +123,16 @@ COMBAT = [
         "..~~....E..E....~~..",
         "..~~............~~..",
         "....................",
-        "........oooo.E......",
+        "........ooo..E......",
         "................E...",
         "....................",
     ],
 ]
+SHALLOWS_FEATURES = ("Tide Pools", "Salt Flats", "Tidal Basin", "Split Channel", "Broken Jetty")
 
 BOSS_ROOM = [
     "......................",
-    "......................",
+    ".......~~....~~.......",
     "...oo............oo...",
     "...oo............oo...",
     "......................",
@@ -131,7 +144,7 @@ BOSS_ROOM = [
     "......................",
     "...oo............oo...",
     "...oo............oo...",
-    "......................",
+    ".......~~....~~.......",
     "......................",
 ]
 
@@ -539,8 +552,11 @@ def generate(dungeon_id: str, seed: str | None = None, class_id: str = "ranger",
     combat = rng.sample(spec["combat"], spec["combat_rooms"] if level == 1 else DEEP_ROOMS)
     if boss_rush:
         combat = []
-    rooms = [("entrance", ENTRANCE)] + [("combat", t) for t in combat] + [("boss", spec["boss_room"])]
-    rooms = [(k, _mirror(t) if rng.random() < 0.5 else list(t)) for k, t in rooms]
+    shore = dungeon_id == "shallows"
+    rooms = [("entrance", SHALLOWS_ENTRANCE if shore else ENTRANCE)]
+    rooms += [("combat", t) for t in combat] + [("boss", spec["boss_room"])]
+    features = (["Landfall"] + [SHALLOWS_FEATURES[COMBAT.index(t)] for t in combat] + ["Tidewarden's Court"]) if shore else []
+    rooms = [(k, _mirror(t) if rng.random() < 0.5 and not (shore and k == "entrance") else list(t)) for k, t in rooms]
     rooms = [(k, _add_dodge_space(t) if k != "entrance" else t) for k, t in rooms]
 
     height = max(len(t) for _, t in rooms) + 2
@@ -601,6 +617,8 @@ def generate(dungeon_id: str, seed: str | None = None, class_id: str = "ranger",
                 for cx in range(x + w + 1, x + w + 2 + CORRIDOR + 1):
                     grid[mid + dy][cx] = "."
         room_spans.append({"kind": kind, "x0": x + 1, "x1": x + 1 + w})
+        if shore:
+            room_spans[-1]["feature"] = features[n]
         x += w + 2 + CORRIDOR
 
     drops, n_drop = {}, 0

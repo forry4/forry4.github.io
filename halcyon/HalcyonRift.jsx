@@ -20,7 +20,7 @@
 // Route: /halcyon. No room segment — there is nothing to share a link to.
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { baseCss } from "../shared/theme.js";
-import { lobbyCss, LobbyHeader, LobbyUser, LobbyLoading } from "../shared/lobby.jsx";
+import { lobbyCss, LobbyHeader, LobbyUser, LobbyLoading, RulesModal, RulesSection, RulesDefs } from "../shared/lobby.jsx";
 import { GAME_ACCENTS } from "../shared/accents.js";
 import { useNoContextMenu } from "../shared/useNoContextMenu.js";
 import { makeClient } from "./client.js";
@@ -44,6 +44,11 @@ const STEP_MS = 1000 / TPS;
 const BOSS_ART = { shallows: "tidewarden", fracture: "breach", ashen: "pyre" };
 const BOSS_NAMES = { shallows: "the Tidewarden", fracture: "the Schism", ashen: "the Pyre" };
 const CLASS_MOVE = { ranger: "Volley", paladin: "Stillness Field", diviner: "Starfall", ninja: "Counter" };
+const RIFT_BRIEF = {
+	shallows: { difficulty: "First rift", danger: "Crossfires over tidal pools. The Tidewarden marks the ground before its mortar lands.", reward: "T2 gear and a chance at Shallows uniques", sample: "tidecaller" },
+	fracture: { difficulty: "Advanced", danger: "Cracks open underfoot. The Schism cuts across the arena with fault lines.", reward: "T4 gear and a chance at Fracture uniques", sample: "oathhammer" },
+	ashen: { difficulty: "Expert", danger: "Vents flare from below. The Pyre leaves burning ground behind its attacks.", reward: "T5 gear and a chance at Ashen uniques", sample: "phoenix_feather" },
+};
 
 function Portrait({ art, className = "", pose = false }) {
 	const entry = MANIFEST[art];
@@ -138,6 +143,17 @@ const WEAPON_FEEL = { shortbow: "Fast and close: twin arrows that spread with di
 	chakram: "Flies out, turns back half way, and cuts through everything both ways.",
 	flare_bow: "A steady bow whose every fourth shot is a flare that sets the ground burning.",
 	ember_kunai: "A kunai that sticks where it hits and bursts a second later." };
+const ITEM_FEEL = {
+	...WEAPON_FEEL,
+	anchor_orb: "Plant a wider, stronger field where you cast it. It stays as you move.",
+	echo_codex: "Starfall lands twice at the same spot and costs more MP.",
+	echo_charm: "A successful Counter sends blades outward.",
+	gale_quiver: "Volley becomes one piercing wind blade.",
+	grounding_aegis: "Put down a ward that catches incoming shots.",
+	stillness_orb: "Carry a field that slows and damages nearby enemies.",
+	star_tome: "Call a delayed strike to the aimed spot within range.",
+	mirror_charm: "Catch an incoming hit and empower your next attack.",
+};
 /* Every item but a key says its tier; a UNIQUE is tiered too since 2026-11-19 (owner's
  * call), and is marked by its gold, not by a missing tier. */
 const nameOf = (it) => (it.kind === "key" ? NAMES[it.base_id] || it.base_id : `${NAMES[it.base_id] || it.base_id} · T${it.tier}`);
@@ -283,7 +299,7 @@ function loadPrefs() {
 	const keys = { ...DEFAULT_KEYS };
 	for (const [id] of ACTIONS) if (Array.isArray(p.keys?.[id]) && p.keys[id].every((c) => typeof c === "string" && !FIXED_KEY(c))) keys[id] = p.keys[id];
 	// auto-fire is never read back: every visit starts with it off (below)
-	return { keys, calm: !!p.calm, ui: UI_SIZES.some(([v]) => v === p.ui) ? p.ui : 1,
+	return { keys, calm: !!p.calm, wide: !!p.wide, ui: UI_SIZES.some(([v]) => v === p.ui) ? p.ui : 1,
 		artStyle: p.artStyle === "greybox" ? "greybox" : "pixel", muted: !!p.muted, customize: !!p.customize, auto: false };
 }
 const livePrefs = { current: loadPrefs() };
@@ -309,6 +325,28 @@ const keysOf = (id) => (livePrefs.current.keys[id] || []).map(keyLabel).join(" �
 const ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 const MOVE = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const dirOf = (code) => ARROWS[code] || MOVE[actionOf(code)] || null;
+const editing = (e) => e.target?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable=false])");
+const activating = (e) => (e.code === "Space" || e.code === "Enter") &&
+	e.target?.closest?.("button, a[href], summary, [role=button], [role=tab]");
+const systemChord = (e) => e.metaKey || e.ctrlKey || e.altKey;
+const TRIP_STEPS = ["practice", "enter", "dodge", "upgrade", "return", "vault", "forge"];
+
+function useFirstTrip(owner) {
+	const key = `halcyon.firstTrip.v1:${owner}`;
+	const [saved, setSaved] = useState(() => {
+		try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch { return {}; }
+	});
+	const current = useRef(saved);
+	const update = useCallback((id) => {
+		const before = current.current;
+		if (id !== "reset" && (before.hidden || before[id])) return;
+		const next = id === "reset" ? {} : { ...before, [id]: true };
+		current.current = next;
+		setSaved(next);
+		try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* this visit */ }
+	}, [key]);
+	return [saved, update];
+}
 
 /* The run's own model of the character's bag and equipment, owned OUTSIDE React so
  * the fight's loop can ask it synchronously (is there room? which slot does this
@@ -316,6 +354,7 @@ const dirOf = (code) => ARROWS[code] || MOVE[actionOf(code)] || null;
  * page's state for drawing; `gear` is the equipment the fight takes on its next tick. */
 function runControl(mine, charId, view, setRunItems) {
 	const ctl = {
+		charId,
 		items: mine.map((it) => ({ ...it })),
 		gear: null,
 		floor: new Map(),              // key -> the item, for what the player put down
@@ -370,6 +409,12 @@ export default function HalcyonRift(props) {
 }
 
 function HalcyonGame({ authUser, onExit }) {
+	const [trip, markTrip] = useFirstTrip(authUser?.id ?? authUser?.name ?? "guest");
+	const [rules, setRules] = useState(false);
+	const [entryStatus, setEntryStatus] = useState(null);
+	const [returning, setReturning] = useState(null);
+	const [deeperError, setDeeperError] = useState("");
+	const entering = useRef(false);
 	useEffect(() => { loadArt(); }, []);
 	const client = useMemo(() => makeClient(authUser), [authUser?.id, authUser?.session_token]); // eslint-disable-line react-hooks/exhaustive-deps
 	const [view, setView] = useState(null);
@@ -513,7 +558,7 @@ function HalcyonGame({ authUser, onExit }) {
 		const reason = riftShut(view, d, char);
 		return reason ? [[d.id, reason]] : [];
 	}));
-	const locked = busy;
+	const locked = busy || !!returning?.saving;
 
 	// A picked item that has gone (fused, moved off the character) leaves the forge.
 	useEffect(() => { setForge((f) => (f.every((id) => byId[id]) ? f : f.filter((id) => byId[id]))); }, [byId]);
@@ -540,12 +585,16 @@ function HalcyonGame({ authUser, onExit }) {
 
 	const enter = (realm, practice = false, picked = []) => {
 		if (!char) { setMenu(true); return; }
-		if (!practice && realmLocks[realm]) return;
+		if (entering.current || (!practice && realmLocks[realm])) return;
 		// Boss Rush is picked beside the modifiers but is not one: it is the run's shape.
 		const bossRush = picked.includes(BOSS_RUSH), riftMods = picked.filter((m) => m !== BOSS_RUSH);
-		act(async () => {
+		entering.current = true;
+		const station = practice ? "dream" : "realm:" + realm;
+		setEntryStatus({ station, text: client.pendingRun() ? "Saving your last trip…" : "Opening the rift…", waiting: true });
+		act(async () => { try {
 			await client.flush();
 			if (client.pendingRun()) throw new Error("Your last run is still being saved. Try again in a moment.");
+			setEntryStatus({ station, text: "Opening the rift…", waiting: true });
 			const { run_id, dungeon, class_id, spent = [] } = await client.startRun(char.char_id, realm, practice, riftMods, bossRush);
 			client.beginRun(run_id);
 			// The keys the server spent on the way in are gone from the bag.
@@ -554,11 +603,18 @@ function HalcyonGame({ authUser, onExit }) {
 			const ctl = runControl(items.filter((it) => onChar(it, char.char_id) && !spent.includes(it.item_id)), char.char_id, view, setRunItems);
 			setPanel(null); setTip(null); setPicked(null);
 			setRunItems(ctl.items);
+			setEntryStatus(null);
+			setReturning(null);
+			setDeeperError("");
+			if (!practice) markTrip("enter");
 			setRun({ run_id, dungeon, gear: ctl.equipped(), ctl, realm, bases: view.bases, practice,
+				alreadyCleared: (char.cleared || []).includes(realm),
 				modInfo: Object.fromEntries((view.rift_mods || []).map((m) => [m.id, m])), bossRush: view.boss_rush,
 				class_id: class_id || char.class_id,
 				hero: { level: char.level, xp: char.xp, levels: view.levels, class_id: class_id || char.class_id, practice } });
-		});
+		} catch (e) {
+			setEntryStatus({ station, text: e.message || "Could not open the rift.", waiting: false });
+		} finally { entering.current = false; } });
 	};
 	const enterRef = useRef(enter);
 	enterRef.current = enter;
@@ -571,10 +627,10 @@ function HalcyonGame({ authUser, onExit }) {
 		// A portal opens its modifiers first; Enter (or E again) goes in.
 		if (station.kind === "portal") {
 			if (panelRef.current === station.id) enterRef.current(station.realm, false, modsRef.current);
-			else setPanel(station.id);
+			else { setEntryStatus(null); setPanel(station.id); }
 			return;
 		}
-		if (station.kind === "dream") { setPanel("dream"); setForged(null); return; }
+		if (station.kind === "dream") { setEntryStatus(null); setPanel("dream"); setForged(null); return; }
 		setPanel((p) => (p === station.kind ? null : station.kind));
 		setForged(null);
 	}, []);
@@ -586,6 +642,7 @@ function HalcyonGame({ authUser, onExit }) {
 		const r = run, from = deeper?.from;
 		if (!r || descending || from == null) return;
 		setDescending(true);
+		setDeeperError("");
 		try {
 			await client.flush();
 			if (client.pendingRun()) throw new Error("The fight is still being saved. Try again in a moment.");
@@ -599,29 +656,55 @@ function HalcyonGame({ authUser, onExit }) {
 				hero: { ...r.hero, level: st.hero.level, xp: st.hero.xp },
 				carry: { hp: st.p.hp, low: st.p.low, mp: st.p.mp } });
 		} catch (e) {
-			setError(e.message || "Could not go deeper.");
+			setDeeperError(e.message || "Could not go deeper.");
 		} finally {
 			setDescending(false);
 		}
 	};
 
+	const saveReturn = useCallback(async (outcome, eligible) => {
+		const v = await refresh();
+		const saving = !v || !!client.pendingRun();
+		if (!saving || outcome.practice || outcome.status === "dead") setRunItems((cur) => (cur === outcome.items ? null : cur));
+		setReturning((r) => r?.outcome === outcome ? {
+			...r, saving, finds: !saving ? v.items.filter((it) => it.origin_run_id === outcome.runId) : null,
+			unlock: eligible && v?.characters.find((c) => c.char_id === outcome.charId)?.cleared?.includes(outcome.realm)
+				? v.dungeons.find((d) => d.requires === outcome.realm)?.name : null,
+		} : r);
+	}, [refresh, client]);
+	useEffect(() => {
+		if (!returning?.saving) return undefined;
+		const retry = setTimeout(() => saveReturn(returning.outcome, returning.eligible), 3500);
+		return () => clearTimeout(retry);
+	}, [returning, saveReturn]);
+	useEffect(() => {
+		if (!returning || returning.saving) return undefined;
+		const timer = setTimeout(() => setReturning(null), 12000);
+		return () => clearTimeout(timer);
+	}, [returning]);
+	const hadClear = run?.alreadyCleared;
 	const endRun = useCallback((outcome) => {
 		const t = townRef.current;
 		Object.assign(t.p, standAt(`realm:${outcome.realm}`));    // back out of the portal you took
 		setRun(null); setDeeper(null);
+		setGameMenu(false); setSettings(false);
 		setPicked(null); setDrag(null); setTip(null);
 		const said = outcome.status === "dead" ? null : outcomeNotice(outcome);   // a death has its own screen
-		if (said) notify(...said, { runId: outcome.runId });
+		if (said) notify(...said, { runId: outcome.runId, report: outcome });
+		if (outcome.status !== "dead" && !outcome.practice) {
+			markTrip("return");
+			setReturning({ outcome, saving: true, unlock: null, eligible: !hadClear });
+		}
 		// The run's lines in the log (its clears, its return) now open its summary.
-		if (outcome.status !== "dead") setTimeout(() => setNotices((l) => l.map((n) => (n.runId === outcome.runId ? { ...n, report: outcome } : n))), 0);
+		if (outcome.status !== "dead") setNotices((l) => l.map((n) => n.runId === outcome.runId ? { ...n, report: outcome } : n));
 		// The XP the fight already showed stays on screen until the server's copy lands.
 		if (outcome.status !== "dead" && !outcome.practice) setView((v) => v && ({ ...v, characters: v.characters.map((c) =>
 			c.char_id === selChar ? { ...c, xp: Math.max(c.xp, outcome.heroXp), level: Math.max(c.level, outcome.level) } : c) }));
 		if (outcome.status === "dead") setFallen(outcome);        // the death screen; it goes on to the menu
 		if (toMenuAfterRun.current) { toMenuAfterRun.current = false; setMenu(true); }
 		// The town's copy replaces the run's once it has landed — unless a new run began meanwhile.
-		refresh().then(() => setRunItems((cur) => (cur === outcome.items ? null : cur)));
-	}, [refresh, selChar, notify]);
+		saveReturn(outcome, !hadClear);
+	}, [saveReturn, selChar, notify, markTrip, hadClear]);
 
 	// A town move lands on the page in the same frame: the item and whatever it
 	// swaps with change places, each one version on (the server bumps both by one,
@@ -633,7 +716,11 @@ function HalcyonGame({ authUser, onExit }) {
 		for (const [id, to, version] of moves) {
 			movesOut.current += 1;
 			moveChain.current = moveChain.current
-				.then(() => (failed ? null : client.move(id, to, version)))
+				.then(async () => {
+					if (failed) return;
+					await client.move(id, to, version);
+					if (to[0] === "vault") markTrip("vault");
+				})
 				.catch((e) => { failed = true; const m = e.message || "That did not work."; setError(m[0].toUpperCase() + m.slice(1)); })
 				.then(async () => {
 					if ((movesOut.current -= 1) > 0) return;
@@ -683,7 +770,7 @@ function HalcyonGame({ authUser, onExit }) {
 		sendMoves(moves);
 	};
 	const sortBag = () => {
-		if (!char || busy) return;
+		if (!char || locked) return;
 		const bag = [...Array(view.limits.inventory).keys()].map(invItem).filter(Boolean);
 		if (run) {
 			const plan = sortPlan(bag, view.limits.inventory);
@@ -697,22 +784,22 @@ function HalcyonGame({ authUser, onExit }) {
 		sortPlaces(bag, view.limits.inventory, (i) => at.inv(char.char_id, i), "bag");
 	};
 	const sortVault = () => {
-		if (busy || run) return;
+		if (locked || run) return;
 		sortPlaces(items.filter((it) => it.loc === "vault"), view.limits.vault, (i) => at.vault(i), "vault");
 	};
 
 	/* LOCK (design §19.1): right-click an item. It changes nothing about where the
 	 * item is, so the page shows it at once and the server is told behind it. */
 	const toggleLock = (it) => {
-		if (!it || it.fresh && !run) return;
-		const locked = !it.locked, flip = (x) => (x.item_id === it.item_id ? { ...x, locked } : x);
+		if (locked || !it || it.fresh && !run) return;
+		const nextLock = !it.locked, flip = (x) => (x.item_id === it.item_id ? { ...x, locked: nextLock } : x);
 		setView((v) => ({ ...v, items: v.items.map(flip) }));
 		if (run) { run.ctl.items = run.ctl.items.map(flip); setRunItems(run.ctl.items); }
-		setTip((t) => (t && t.item.item_id === it.item_id ? { ...t, item: { ...t.item, locked } } : t));
+		setTip((t) => (t && t.item.item_id === it.item_id ? { ...t, item: { ...t.item, locked: nextLock } } : t));
 		// An item found this run has no id on the server yet: its lock rides the run's
 		// events, naming the drop, and lands with the pickup before it.
-		if (it.fresh) client.report({ type: "lock", drop: it.drop, locked });
-		else client.lock(it.item_id, locked).catch((e) => { setError(e.message || "Could not lock that."); refresh(); });
+		if (it.fresh) client.report({ type: "lock", drop: it.drop, locked: nextLock });
+		else client.lock(it.item_id, nextLock).catch((e) => { setError(e.message || "Could not lock that."); refresh(); });
 	};
 
 	// ── moving items: drag and drop, or click one and then click where it goes ──
@@ -811,7 +898,7 @@ function HalcyonGame({ authUser, onExit }) {
 		return firstFreePlace();
 	};
 	const quick = (it) => {
-		if (!it || busy || panel === "forge") return;
+		if (!it || locked || panel === "forge") return;
 		const to = quickTo(it);
 		if (to) placeAt({ kind: "place", to }, it);
 	};
@@ -833,7 +920,7 @@ function HalcyonGame({ authUser, onExit }) {
 	};
 	useEffect(() => {
 		const onKey = (e) => {
-			if (e.code !== "Escape" || e.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || "")) return;
+			if (e.defaultPrevented || e.code !== "Escape" || e.repeat || editing(e)) return;
 			e.preventDefault();
 			escRef.current();
 		};
@@ -858,7 +945,7 @@ function HalcyonGame({ authUser, onExit }) {
 	const dropKeyRef = useRef(null);
 	dropKeyRef.current = () => {
 		const it = tipRef.current?.item;
-		if (!it || busy || it.fresh && !run || String(it.item_id).startsWith("drop:") && !run) return;
+		if (!it || locked || it.fresh && !run || String(it.item_id).startsWith("drop:") && !run) return;
 		const mine = run ? run.ctl.items.some((x) => x.item_id === it.item_id) : items.some((x) => x.item_id === it.item_id && x.loc !== "ground");
 		if (!mine) return;
 		setTip(null);
@@ -866,7 +953,7 @@ function HalcyonGame({ authUser, onExit }) {
 	};
 	useEffect(() => {
 		const onKey = (e) => {
-			if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || "")) return;
+			if (e.defaultPrevented || e.repeat || systemChord(e) || editing(e) || activating(e) || e.target?.closest?.(".rl-panel")) return;
 			if (actionOf(e.code) === "drop") { e.preventDefault(); dropKeyRef.current(); }
 		};
 		window.addEventListener("keydown", onKey);
@@ -875,7 +962,7 @@ function HalcyonGame({ authUser, onExit }) {
 	// The number keys 1-8 put the matching bag slot's item on (in town and in a run).
 	useEffect(() => {
 		const onKey = (e) => {
-			if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || "")) return;
+			if (e.defaultPrevented || e.repeat || systemChord(e) || editing(e) || e.target?.closest?.(".rl-panel")) return;
 			const m = /^(?:Digit|Numpad)([1-8])$/.exec(e.code);
 			if (m) { e.preventDefault(); quickRef.current(Number(m[1]) - 1); }
 		};
@@ -886,6 +973,8 @@ function HalcyonGame({ authUser, onExit }) {
 	const forgePick = (it) => {
 		if (it.locked && !forge.includes(it.item_id)) { notify(`${nameOf(it)} is locked. Right-click it to unlock.`, "bad"); return; }
 		if (it.kind === "key") { notify("Keys cannot be forged.", "bad"); return; }
+		if (!forge.includes(it.item_id)) markTrip("forge");
+		setTip(null);
 		if (forged) setForged(null);
 		const most = forgeTab === "fuse" ? 2 : 1;
 		setForge((f) => (f.includes(it.item_id) ? f.filter((id) => id !== it.item_id) : [...f, it.item_id].slice(-most)));
@@ -909,7 +998,7 @@ function HalcyonGame({ authUser, onExit }) {
 			if (it && it.item_id === held.item_id) { setPicked(null); return; }
 			placeAt(target, held);
 		},
-		showTip: (it, el, canLock) => { if (!drag) setTip({ item: it, rect: el.getBoundingClientRect(), canLock }); },
+		showTip: (it, el, canLock) => { if (!drag && panel !== "forge") setTip({ item: it, rect: el.getBoundingClientRect(), canLock }); },
 		lock: toggleLock,
 		hideTip: () => setTip(null),
 	};
@@ -965,7 +1054,7 @@ function HalcyonGame({ authUser, onExit }) {
 	const townFloor = char ? items.filter((it) => onTownFloor(it, char.char_id)) : [];
 	const liftFromFloor = (itemId) => {
 		const it = items.find((x) => x.item_id === itemId);
-		if (!it || !char || busy) return;
+		if (!it || !char || locked) return;
 		const free = [...Array(view.limits.inventory).keys()].find((i) => !byPlace[keyOf(at.inv(char.char_id, i))]);
 		if (free === undefined) { notify("Your bag is full.", "bad"); return; }
 		floorAt.current.delete(itemId);
@@ -984,7 +1073,8 @@ function HalcyonGame({ authUser, onExit }) {
 		return q.split(/\s+/).every((w) => words.includes(w));
 	};
 	const equipped = char ? view.limits.equip.map((s) => byPlace[keyOf(at.eq(char.char_id, s))]).filter(Boolean) : [];
-	const stats = char ? statsFor(equipped, char.level, char.class_id) : null;
+	const liveLevel = run?.ctl.st?.hero.level ?? char?.level;
+	const stats = char ? statsFor(equipped, liveLevel, char.class_id) : null;
 	// What a hovered item is set beside: what is worn in its slot (both rings for a ring).
 	const compareFor = (it) => {
 		if (!char || !it || it.loc === "equipped" || String(it.item_id).startsWith("grave:")) return [];
@@ -995,6 +1085,9 @@ function HalcyonGame({ authUser, onExit }) {
 		<div className="hr-report-scrim">
 			<RunReport r={report} equip={view.limits.equip} ctx={{ ...slotCtx, lock: null }} overlay doneLabel="Close" onDone={() => { setReport(null); setTip(null); }} />
 		</div>);
+	const rulesView = rules && <RiftRules onClose={() => setRules(false)} onFirstTrip={() => { markTrip("reset"); setRules(false); }} />;
+	const settingsView = settings && <Settings prefs={prefs} setPrefs={setPrefs}
+		onClose={() => setSettings(false)} onFirstTrip={() => { markTrip("reset"); setSettings(false); setGameMenu(false); }} />;
 
 	if (fallen && !run && !report) {
 		const gear = fallen.items.filter((it) => it.loc === "equipped");
@@ -1058,15 +1151,18 @@ function HalcyonGame({ authUser, onExit }) {
 						</div>
 					</section>}
 					<div className="hr-menu-foot">
+						<button className="btn btn-ghost btn-sm" onClick={() => setRules(true)}>How to play</button>
 						<button className="btn btn-ghost btn-sm" onClick={() => setSettings(true)}>Settings</button>
 						{view.best_level > 0 && <span className="hr-best">Best level reached: <strong>{view.best_level}</strong></span>}
 						{(view.fallen_count ?? view.fallen.length) > 0 && <button className="btn btn-ghost btn-sm" onClick={() => setGraveyard(true)}>
 							Graveyard ({view.fallen_count ?? view.fallen.length})</button>}
 					</div>
+					<p className="hr-desktop-note">Halcyon Rift plays with a keyboard and mouse.</p>
 					{graveyard && <Graveyard fallen={view.fallen} count={view.fallen_count ?? view.fallen.length}
 						onOpen={(c) => { const r = reportOfFallen(c); if (r) { setReport(r); setGraveyard(false); } }}
 						onClose={() => setGraveyard(false)} />}
-					{settings && <Settings prefs={prefs} setPrefs={setPrefs} onClose={() => setSettings(false)} />}
+					{settingsView}
+					{rulesView}
 					{reportView}
 				</main>
 				{tip && <ItemTip tip={{ ...tip, canLock: false }} bases={view.bases} ap={0} />}
@@ -1083,10 +1179,11 @@ function HalcyonGame({ authUser, onExit }) {
 					onDrop={(e) => { if (drag && !busy && !e.defaultPrevented) { e.preventDefault(); slotCtx.dropAt({ kind: "trash" }); setDrag(null); } }}>
 					<div className="hr-view">
 						{run
-							? <Dungeon run={run} client={client} onEnd={endRun} notify={notify} tips={slotCtx} onDeeper={setDeeper} />
+							? <Dungeon run={run} client={client} onEnd={endRun} notify={notify} tips={slotCtx} prefs={prefs}
+								onDeeper={setDeeper} guideDodge={!trip.hidden && !trip.dodge} markTrip={markTrip} />
 							: <Town st={townRef.current} notes={townNotes} ready={!!char && !busy} gear={equipped} level={char?.level || 1}
 								classId={char?.class_id || "ranger"} realmLocks={realmLocks} floor={townFloor} floorAt={floorAt.current}
-								onUse={use} onNear={setNear} onLift={liftFromFloor} />}
+								onUse={use} onNear={setNear} onLift={liftFromFloor} onPractice={() => markTrip("practice")} />}
 
 						<button className="hr-menu-btn" onClick={(e) => { e.currentTarget.blur(); setGameMenu((m) => !m); }}
 							aria-expanded={gameMenu} title="Menu (Esc)"><span aria-hidden="true">☰</span> Menu <kbd>Esc</kbd></button>
@@ -1110,17 +1207,25 @@ function HalcyonGame({ authUser, onExit }) {
 										<div><dt>XP</dt><dd>{plus(rule.xp_per_mod * r)}</dd></div>
 									</dl>
 									{descending && <p className="hr-hint" role="status">Descending…</p>}
+									{deeperError && <p className="hr-travel-status failed" role="alert">{deeperError} Pick a modifier to retry.</p>}
 								</Overlay>);
 						})()}
 						{gameMenu && !settings && <GameMenu inRun={!!run} practice={!!run?.practice} mods={runModRows(run)}
 							onSettings={() => setSettings(true)}
+							onRules={() => { setGameMenu(false); setRules(true); }}
 							onResume={() => setGameMenu(false)}
 							onRecall={() => { setGameMenu(false); run.ctl.recall = true; }}
 							onMainMenu={toMainMenu} />}
-						{settings && <Settings prefs={prefs} setPrefs={setPrefs} onClose={() => setSettings(false)} />}
+						{settingsView}
+						{rulesView}
 						{reportView}
 
 						<Notices list={notices} onReport={(r) => { setReport(r); setTip(null); }} />
+						{!run && !panel && !gameMenu && !settings && !report && returning && <ReturnReceipt data={returning}
+							onClose={() => setReturning(null)} onOpen={() => setReport(returning.outcome)}
+							onRetry={() => saveReturn(returning.outcome, returning.eligible)} />}
+						{!panel && !gameMenu && !settings && !report && !rules && <FirstTrip trip={trip} run={run}
+							returning={returning} onHide={() => markTrip("hidden")} />}
 
 						{vaultOpen && (
 							<Overlay title="Vault" onClose={() => setPanel(null)} className="hr-vault">
@@ -1164,19 +1269,26 @@ function HalcyonGame({ authUser, onExit }) {
 										<span className="hr-shards" aria-label="Your shards">◈ {shards} shards</span>
 									</div>
 									{forgeTab === "reroll" ? <>
-										<p className="hr-hint">Click an item in your bag or equipment. Click its lines to keep them:
-											each kept line doubles the price. Special lines (✦) are always kept.</p>
+										{!fa && <p className="hr-hint">Select an item in your bag or equipment to inspect its enchantments.</p>}
 										{fa ? <div className="hr-forge-card hr-reroll-card">
-											<span className="hr-forge-glyph"><ItemIcon item={fa} /></span>
-											<strong>{nameOf(fa)}</strong>
-											<Dots n={fa.slot_count} />
+											<div className="hr-forge-inspect">
+												<span className="hr-forge-glyph"><ItemIcon item={fa} /></span>
+												<div><strong>{nameOf(fa)}</strong>
+													{(ITEM_FEEL[fa.base_id] || uniqueLines(fa)[0]) && <p>{ITEM_FEEL[fa.base_id] || uniqueLines(fa)[0]}</p>}
+													<Dots n={fa.slot_count} />
+												</div>
+											</div>
+											<p className="hr-hint">{fa.enchants?.length
+												? `${fa.enchants.length - kept.size} reroll · ${kept.size} kept. Click a line to keep it and double the cost.`
+												: "Break this item down for shards."}</p>
 											<ul className="hr-reroll-lines">
 												{(fa.enchants || []).map((e, i) => {
 													const special = isSpecial(e.id), on = kept.has(i);
 													return <li key={i}><button className={"hr-line" + (on ? " kept" : "") + (special ? " special" : "")}
 														disabled={special} aria-pressed={on}
 														onClick={() => setKeep((k) => (k.includes(i) ? k.filter((x) => x !== i) : [...k, i]))}>
-														<i aria-hidden="true">{special ? "✦" : on ? "🔒︎" : "○"}</i>{lineText(e)}</button></li>;
+														<i aria-hidden="true">{special ? "✦" : on ? "◆" : "○"}</i>{lineText(e)}
+														<small>{special ? "Fixed" : on ? "Kept" : "Rerolls"}</small></button></li>;
 												})}
 												{!fa.enchants?.length && <li className="hr-hint">No enchantment slots: nothing to reroll</li>}
 											</ul>
@@ -1184,7 +1296,7 @@ function HalcyonGame({ authUser, onExit }) {
 										</div> : <div className="hr-forge-card empty"><span className="hr-hint">Pick an item</span></div>}
 										<div className="hr-actions hr-forge-go">
 											<button className="btn btn-gold" disabled={!canReroll || locked} onClick={reroll}>
-												Reroll{fa ? ` · ${rerollCost} shards` : ""}</button>
+												Reroll{fa && fa.enchants?.length > kept.size ? ` · ${rerollCost} shards` : ""}</button>
 											<button className="btn btn-outline" disabled={!fa || locked} onClick={breakDown}>
 												{breaking ? `Click again: break it down for ${salvageValue}` : fa ? `Break down · +${salvageValue} shards` : "Break down"}</button>
 										</div>
@@ -1222,30 +1334,29 @@ function HalcyonGame({ authUser, onExit }) {
 
 						{panel?.startsWith?.("realm:") && !run && (() => {
 							const realm = panel.slice(6), d = (view.dungeons || []).find((x) => x.id === realm);
+							const brief = RIFT_BRIEF[realm];
 							const r = mods.filter((m) => m !== BOSS_RUSH).length, rule = lootRule(view), cap = rule.start_mods;
 							const plus = (x) => `+${Math.round(x * 100)}%`;
 							const shut = riftShut(view, d, char);
 							if (shut) return (
 								<Overlay title={d?.name || "Rift"} onClose={() => setPanel(null)} className="hr-rift-panel hr-rift-shut">
+									<RiftBrief brief={brief} realm={realm} boss={d?.boss_name} />
 									<p className="hr-hint">{shut}</p>
 								</Overlay>);
 							return (
 								<Overlay title={d?.name || "Rift"} onClose={() => setPanel(null)} className="hr-rift-panel">
-									<div className={"hr-rift-preview realm-" + realm}>
-										<Portrait art={"enemy." + BOSS_ART[realm]} />
-										<div><strong>{d?.boss_name}</strong>
-											<p>{mods.length ? mods.map((id) => id === BOSS_RUSH ? "Boss Rush" :
-												(view.rift_mods || []).find((m) => m.id === id)?.name || id).join(" · ") : "Standard run"}</p>
-										</div>
-									</div>
+									<RiftBrief brief={brief} realm={realm} boss={d?.boss_name} />
 									<div className="hr-rift-commit">
 										<button className="btn btn-gold" disabled={!char || busy}
-											onClick={() => enterRef.current(realm, false, mods)}>Enter {d?.name?.replace(/^The /, "the ")}</button>
+											onClick={() => enterRef.current(realm, false, mods)}>{entryStatus?.waiting ? "Opening…" : <>Enter {d?.name?.replace(/^The /, "the ")}</>}</button>
 										<dl className="hr-mod-sum">
 											<div><dt>Loot</dt><dd>{plus(Math.min(rule.cap, rule.per_mod * r))}</dd></div>
 											<div><dt>XP</dt><dd>{plus(rule.xp_per_mod * r)}</dd></div>
 										</dl>
 									</div>
+									{entryStatus?.station === panel && <TravelStatus status={entryStatus} />}
+									{mods.length > 0 && <p className="hr-hint">{mods.map((id) => id === BOSS_RUSH ? "Boss Rush" :
+										(view.rift_mods || []).find((m) => m.id === id)?.name || id).join(" · ")}</p>}
 									<button className="btn btn-ghost btn-sm hr-customize" aria-expanded={prefs.customize}
 										onClick={() => setPrefs((p) => ({ ...p, customize: !p.customize }))}>Customize run</button>
 									{prefs.customize && <div className="hr-rift-custom">
@@ -1282,10 +1393,11 @@ function HalcyonGame({ authUser, onExit }) {
 												<span>{formatRiftTime(t.time_ticks)}</span><small>{t.practice ? "Dream" : "Rift"}</small>
 											</li>)}</ol>}
 											<button className="btn btn-gold" disabled={!char || busy || !carried("dream_key") || !!shut}
-												onClick={() => { setPanel(null); enterRef.current(d.id, true); }}>Practice</button>
+												onClick={() => enterRef.current(d.id, true)}>Practice</button>
 										</article>;
 									})}
 								</div>
+								{entryStatus?.station === "dream" && <TravelStatus status={entryStatus} />}
 							</Overlay>)}
 
 					</div>
@@ -1331,7 +1443,8 @@ function HalcyonGame({ authUser, onExit }) {
 					</div>
 				</aside>
 			</main>
-			{tip && <ItemTip tip={tip} bases={view.bases} ap={stats?.ap || 0} compare={compareFor(tip.item)} classId={char?.class_id} />}
+			{tip && <ItemTip tip={tip} bases={view.bases} ap={stats?.ap || 0} compare={compareFor(tip.item)}
+				classId={char?.class_id} gear={equipped} level={liveLevel} />}
 		</div>
 	);
 }
@@ -1372,7 +1485,7 @@ function Slot({ label, item, target, locked, ctx, num: n = null, dim = false }) 
 /* What an item is, beside the slot under the pointer — kept inside the window. With
  * `compare` (what is equipped in that slot: both rings for a ring), the cards stand
  * SIDE BY SIDE (owner's ask, 2026-11-18: not stat deltas), every stat in one order. */
-function ItemTip({ tip, bases, ap = 0, compare = [], classId = null }) {
+function ItemTip({ tip, bases, ap = 0, compare = [], classId = null, gear = [], level = 1 }) {
 	const ref = useRef(null);
 	const [pos, setPos] = useState(null);
 	const key = `${tip.item.item_id}|${compare.map((c) => c.item_id).join(",")}`;
@@ -1383,32 +1496,49 @@ function ItemTip({ tip, bases, ap = 0, compare = [], classId = null }) {
 			top: Math.max(8, Math.min(window.innerHeight - h - 8, r.top)) });
 	}, [tip, key]); // eslint-disable-line react-hooks/exhaustive-deps
 	const unique = tip.item.kind === "unique";
+	const sameClass = classOk(bases[tip.item.base_id]?.cls, classId);
+	const current = sameClass && compare.length ? statsFor(gear, level, classId) : null;
 	return (
 		<div ref={ref} className={"hr-tip" + (compare.length ? " hr-tip-compare" : "")} role="tooltip"
 			style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: "hidden" }}>
 			<TipCard it={tip.item} bases={bases} ap={ap} lit={unique} kicker={compare.length ? "This item" : null}
 				classId={classId} canLock={tip.canLock} />
-			{compare.map((c) => <TipCard key={c.item_id} it={c} bases={bases} ap={ap} classId={classId} equipped />)}
+			{compare.map((c) => <TipCard key={c.item_id} it={c} bases={bases} ap={ap} classId={classId} equipped
+				delta={current ? gearDelta(current, statsFor(gear.map((g) => g === c ? tip.item : g), level, classId), bases[c.base_id]?.slot) : null} />)}
 		</div>
 	);
 }
 
+function gearDelta(before, after, family) {
+	const extra = family === "weapon" ? [["dmg", "Damage per hit"], ["range", "Range"], ["rate", "Shots/sec"]]
+		: family === "ability" ? [["abilityCost", "MP cost"]] : [];
+	return [...extra, ...STAT_WORDS].flatMap(([key, label]) => {
+		const diff = Math.round(((after[key] || 0) - (before[key] || 0)) * 10) / 10;
+		return diff ? [{ label, diff, better: key === "abilityCost" ? diff < 0 : diff > 0 }] : [];
+	}).slice(0, 4);
+}
+
 /* One item's card in a tooltip: name, kind, its own stats, then its enchantment slots. */
-function TipCard({ it, bases, ap, lit = false, equipped = false, kicker = null, classId = null, canLock }) {
-	const fam = bases[it.base_id]?.slot, cls = bases[it.base_id]?.cls, lines = [...weaponLines(it), ...abilityLines(it, ap), ...baseLines(it), ...uniqueLines(it)];
+function TipCard({ it, bases, ap, lit = false, equipped = false, kicker = null, classId = null, canLock, delta }) {
+	const fam = bases[it.base_id]?.slot, cls = bases[it.base_id]?.cls, mechanics = uniqueLines(it);
+	const feel = ITEM_FEEL[it.base_id] || KEY_TEXT[it.base_id] || mechanics[0];
+	const lines = [...weaponLines(it), ...abilityLines(it, ap), ...baseLines(it), ...mechanics.filter((line) => line !== feel)];
 	const ench = sortedEnchants(it);
 	return (
 		<div className={"hr-tip-card fg-panel" + (it.kind === "unique" ? " unique" : "") + (lit ? " fg-lit" : "")}>
-			{(equipped || kicker) && <p className="hr-tip-kicker">{equipped ? "Equipped" : kicker}</p>}
+			{(equipped || kicker) && <p className="hr-tip-kicker">{equipped ? (it.equip_slot?.startsWith("ring") ? "Equipped ring " + it.equip_slot.slice(-1) : "Equipped") : kicker}</p>}
 			<h3 className="fg-label hr-tip-title"><ItemIcon item={it} />{it.locked && <span className="hr-lock-mark" aria-label="Locked">🔒︎ </span>}{nameOf(it)}</h3>
+			{feel && <p className="hr-tip-weapon">{feel}</p>}
+			{delta?.length > 0 && <div className="hr-gear-change"><span>Swap from this</span>
+				<ul>{delta.map(({ label, diff, better }) => <li key={label} className={better ? "up" : "down"}>
+					<strong>{diff < 0 ? "−" : "+"}{num(Math.abs(diff))}</strong> {label}</li>)}</ul>
+			</div>}
 			<p className="fg-label-soft">{it.kind === "key" ? "Key" : it.kind === "unique" ? `Unique ${(FAMILY[fam] || "item").toLowerCase()} · Tier ${it.tier}` : `${FAMILY[fam] || ""} · Tier ${it.tier}`}
 			</p>
 			{fam && fam !== "key" && (classId && !classOk(cls, classId)
 				? <p className="hr-tip-class cant">{classWords(cls)} only — your {CLASS_INFO[classId]?.name || "character"} cannot use it</p>
 				: <p className="hr-tip-class">{cls ? `${classWords(cls)} only` : "Any class"}</p>)}
 			{bases[it.base_id]?.home && <p className="hr-tip-class hr-tip-home">Found in {REALMS.find((r) => r.id === bases[it.base_id].home)?.name || bases[it.base_id].home}</p>}
-			{WEAPON_FEEL[it.base_id] && <p className="hr-tip-weapon">{WEAPON_FEEL[it.base_id]}</p>}
-			{KEY_TEXT[it.base_id] && <p className="hr-tip-weapon">{KEY_TEXT[it.base_id]}</p>}
 			{lines.length > 0 && <ul className="hr-tip-lines hr-q">{lines.map((l) => <li key={l}>{l}</li>)}</ul>}
 			{/* The item's own stats above; its enchantment slots below a rule, one row a
 			    slot — filled or empty — so a count never has to be read (owner's ask). */}
@@ -1507,8 +1637,12 @@ const ATTACK_NAMES = { touch: "charge", spit: "spit", bolt: "bolt", ring: "ring 
 	bomb: "firebomb", flame: "cross of fire", eruption: "vent eruption", vent: "vent fire" };
 function causeOf(hit, realm) {
 	if (!hit || !hit.src) return "Fell in the rift";
+	return `Slain by ${attackOf(hit, realm)}`;
+}
+function attackOf(hit, realm) {
+	if (!hit?.src) return "Unknown attack";
 	const [who, how] = hit.src.split(":");
-	return `Slain by ${(who === "boss" ? BOSS_NAMES[realm] : ENEMY_NAMES[who]) || ENEMY_NAMES[who] || "an enemy"}’s ${ATTACK_NAMES[how] || "attack"}`;
+	return `${(who === "boss" ? BOSS_NAMES[realm] : ENEMY_NAMES[who]) || ENEMY_NAMES[who] || "an enemy"}’s ${ATTACK_NAMES[how] || "attack"}`;
 }
 
 /* THE RUN REPORT. A death shows it at once (owner's ask, 2026-11-18): what killed you,
@@ -1525,8 +1659,7 @@ function RunReport({ r, equip, ctx, onDone, doneLabel = null, overlay = false })
 	const attacker = hit?.src?.split(":")[0];
 	const killer = attacker === "boss" ? BOSS_ART[r.realm] : attacker;
 	const highlights = lost ? r.items : found;
-	const standout = [...highlights].sort((a, b) =>
-		Number(b.kind === "unique") - Number(a.kind === "unique") || (b.tier ?? -1) - (a.tier ?? -1) || b.slot_count - a.slot_count)[0];
+	const standout = bestFind(highlights);
 	const btn = useRef(null);
 	useEffect(() => { btn.current?.focus(); }, []);
 	const kicker = dead ? (r.practice ? "Dream Rift failed" : "Fallen")
@@ -1543,6 +1676,16 @@ function RunReport({ r, equip, ctx, onDone, doneLabel = null, overlay = false })
 				{killer && <Portrait art={"enemy." + killer} />}
 				<p className="hr-death-cause">{causeOf(hit, r.realm)}{hit && hit.dmg > 0 && <small> · Final hit {Math.round(hit.dmg * 10) / 10}</small>}</p>
 			</div>}
+			{dead && r.hits?.length > 0 && <section className="hr-hit-recap" aria-label="Last hits">
+				<h2 className="fg-label">Last hits</h2>
+				<ol>{r.hits.map((h, i) => {
+					const last = i === r.hits.length - 1;
+					return <li key={i} className={last ? "final" : ""}>
+						<span className="hr-hit-when">{last ? "Final hit" : `${Math.max(0, (r.hits.at(-1).tick - h.tick) / TPS).toFixed(1)}s before`}</span>
+						<span>{attackOf(h, r.realm)}</span><strong>−{num(h.dmg)} HP</strong>
+					</li>;
+				})}</ol>
+			</section>}
 			{standout && !r.practice && <div className="hr-report-feature hr-report-item">
 				<ItemIcon item={standout} />
 				<div><small>{lost ? "Most notable item lost" : "Best find brought back"}</small><br /><strong>{nameOf(standout)}</strong></div>
@@ -1585,7 +1728,8 @@ function reportOfFallen(c) {
 	const d = c.death_summary;
 	if (!d) return null;
 	return { status: "dead", practice: false, classId: c.class_id, level: c.level, diedAt: c.died_at,
-		lastHit: d.src ? { src: d.src, dmg: d.hit || 0 } : null, realm: d.dungeon_id || REALMS.find((r) => r.name === d.dungeon_name)?.id,
+		lastHit: d.src ? { src: d.src, dmg: d.hit || 0 } : null, hits: d.hits || [],
+		realm: d.dungeon_id || REALMS.find((r) => r.name === d.dungeon_name)?.id,
 		dungeonName: d.dungeon_name, depth: d.depth || 1, mods: d.mods || [],
 		ticks: d.ticks ?? null, kills: d.kills ?? null, taken: d.taken ?? null,
 		items: (d.items || []).map((it, i) => ({ ...it, item_id: `grave:${c.char_id}:${i}`, fresh: it.origin_run_id === d.run_id })) };
@@ -1615,7 +1759,7 @@ function Graveyard({ fallen, count, onOpen, onClose }) {
 /* SETTINGS (design §19.1), kept on this device: the keys, reduced flashing, the
  * interface's size. A key is rebound by clicking it and pressing the new one; a key
  * already in use moves over (the other action loses it). */
-function Settings({ prefs, setPrefs, onClose }) {
+function Settings({ prefs, setPrefs, onClose, onFirstTrip }) {
 	const [wait, setWait] = useState(null);      // the action waiting for a key
 	useEffect(() => {
 		if (!wait) return undefined;
@@ -1644,7 +1788,10 @@ function Settings({ prefs, setPrefs, onClose }) {
 			</div>
 			<label className="hr-check"><input type="checkbox" checked={prefs.calm}
 				onChange={(e) => setPrefs((p) => ({ ...p, calm: e.target.checked }))} />
-				<span>Reduced effects: softer hit flashes and quieter ambient motion</span></label>
+				<span>Reduced effects · softer flashes and dimmer friendly effects</span></label>
+			<label className="hr-check"><input type="checkbox" checked={prefs.wide}
+				onChange={(e) => setPrefs((p) => ({ ...p, wide: e.target.checked }))} />
+				<span>Wide rift view · see more around your character</span></label>
 			<div className="hr-sizes" role="group" aria-label="Interface size">
 				<span>Interface size</span>
 				{UI_SIZES.map(([v, label]) => <button key={v} className={"hr-size" + (prefs.ui === v ? " on" : "")} aria-pressed={prefs.ui === v}
@@ -1664,32 +1811,35 @@ function Settings({ prefs, setPrefs, onClose }) {
 			</dl>
 			<div className="hr-actions">
 				<button className="btn btn-ghost" onClick={() => setPrefs((p) => ({ ...p, keys: { ...DEFAULT_KEYS } }))}>Reset keys</button>
+				<button className="btn btn-ghost" onClick={onFirstTrip}>Restart first-trip guide</button>
 				<button className="btn btn-gold" onClick={onClose}>Done</button>
 			</div>
 		</Overlay>
 	);
 }
 
-function GameMenu({ inRun, practice, mods = [], onResume, onRecall, onMainMenu, onSettings }) {
+function GameMenu({ inRun, practice, mods = [], onResume, onRecall, onMainMenu, onSettings, onRules }) {
 	return (
-		<Overlay title="Menu" onClose={onResume} className="hr-game-menu">
+		<Overlay title="Menu" onClose={onResume} className={"hr-game-menu" + (inRun ? " hr-run-menu" : "")}>
+			{inRun && <p className="hr-combat-live"><i aria-hidden="true" /> Combat continues</p>}
 			<div className="hr-game-menu-acts">
+				{inRun && <button className="btn btn-outline hr-recall-button" onClick={onRecall}>Recall to town <kbd>{keysOf("recall")}</kbd></button>}
 				<button className="btn btn-gold" onClick={onResume}>Resume</button>
-				{inRun && <button className="btn btn-outline" onClick={onRecall}>Recall to town</button>}
 				<button className="btn btn-outline" onClick={onMainMenu}>{inRun ? "Recall and go to the main menu" : "Main menu"}</button>
 				<button className="btn btn-ghost" onClick={onSettings}>Settings</button>
+				{!inRun && <button className="btn btn-ghost" onClick={onRules}>How to play</button>}
 			</div>
-			{inRun && !practice && <p className="hr-hint">Recalling keeps what you carry; the rift is closed behind you.</p>}
-			{inRun && <>
-				<h3 className="fg-label">This rift's modifiers</h3>
-				{mods.length ? <dl className="hr-keylist hr-run-mods">
+			{inRun && !practice && <p className="hr-hint">Recall ends the trip and saves what you carry.</p>}
+			{inRun && mods.length > 0 && <details>
+				<summary>This rift’s modifiers</summary>
+				<dl className="hr-keylist hr-run-mods">
 					{mods.map((m) => <div key={m.id}><dt>{m.name}</dt><dd>{m.text}</dd></div>)}
-				</dl> : <p className="hr-hint">None.</p>}
-			</>}
-			<h3 className="fg-label">Keys</h3>
+				</dl>
+			</details>}
+			{!inRun && <><h3 className="fg-label">Keys</h3>
 			<dl className="hr-keylist">
 				{keyRows().map(([k, what]) => <div key={what}><dt><kbd>{k}</kbd></dt><dd>{what}</dd></div>)}
-			</dl>
+			</dl></>}
 		</Overlay>
 	);
 }
@@ -1704,6 +1854,91 @@ function Overlay({ title, onClose, className = "", children }) {
 			{children}
 		</section>
 	);
+}
+
+function RiftBrief({ brief, realm, boss }) {
+	if (!brief) return null;
+	const reward = { base_id: brief.sample, kind: "unique" };
+	return <div className={"hr-rift-preview realm-" + realm}>
+		<Portrait art={"enemy." + BOSS_ART[realm]} />
+		<div className="hr-rift-profile">
+			<span className="hr-rift-rating">{brief.difficulty}</span>
+			<strong>{boss || BOSS_NAMES[realm]}</strong>
+			<p>{brief.danger}</p>
+			<div className="hr-rift-reward"><ItemIcon item={reward} /><p>{brief.reward} such as {NAMES[brief.sample]}.</p></div>
+		</div>
+	</div>;
+}
+
+function TravelStatus({ status }) {
+	return <p className={"hr-travel-status" + (status.waiting ? "" : " failed")}
+		role={status.waiting ? "status" : "alert"}>{status.text}{!status.waiting && " Use the entry button to retry."}</p>;
+}
+
+function RiftRules({ onClose, onFirstTrip }) {
+	return <RulesModal title="How to play Halcyon Rift" onClose={onClose}>
+		<RulesSection title="Goal of the Game"><p>Explore rifts, grow your character, and defeat each realm’s guardian. Bring better gear back alive and bank spares in the shared vault.</p></RulesSection>
+		<RulesSection title="Setup"><p>Choose a class and enter town. Use a keyboard and mouse. Shoot the practice targets before taking the Shallows portal.</p></RulesSection>
+		<RulesSection title="Combat"><RulesDefs items={[
+			{ t: "Move and fire", d: keyRows()[0].join(" · ") + ". Aim with the mouse and hold the left button to shoot." },
+			{ t: "Ability", d: `${keysOf("ability")} or right-click. Your equipped ability spends MP. The Diviner’s dashed marker shows where Starfall will land.` },
+			{ t: "Read the attacks", d: "Dodge round pellets and pointed heavy shots. Dashed ground marks predict impact. Step outside the solid rim of burning ground." },
+			{ t: "Recover", d: `After a hit, the pale HP segment marks how far you can regenerate. Use ${keysOf("potion")} for the refillable healing potion. Healing drops also let you recover more HP.` },
+		]} /></RulesSection>
+		<RulesSection title="Loot and gear"><p>Use {keysOf("interact")} beside a loot bag, or {keysOf("takeAll")} to collect everything that fits. Hover a piece of gear to compare it with what you wear. Double-click or press 1–8 to equip from the corresponding bag slot.</p></RulesSection>
+		<RulesSection title="End of a trip"><p>Use {keysOf("recall")} to leave with what you’re carrying, even during combat. A defeated guardian opens a way out and a route deeper. If you die in a real rift, that character and the items they carried are lost. Vault items stay available to your other characters.</p></RulesSection>
+		<RulesSection title="At the forge"><p>Reroll enchantments for shards. Keeping a line doubles the cost, and special lines stay fixed. Fuse two copies of the same item to make one with fresh lines.</p>
+			<button className="btn btn-outline btn-sm" onClick={onFirstTrip}>Restart first-trip guide</button></RulesSection>
+	</RulesModal>;
+}
+
+function FirstTrip({ trip, run, returning, onHide }) {
+	if (trip.hidden || TRIP_STEPS.every((step) => trip[step])) return null;
+	if (run?.practice) return null;
+	const moveKeys = ["up", "left", "down", "right"].map(keysOf).join(" ");
+	const lessons = run ? [
+		["dodge", "Dodge a volley", `Move sideways with ${moveKeys} when an enemy winds up a shot.`],
+		["upgrade", "Pick up an upgrade", `Walk to a bag and press ${keysOf("interact")}. Compare it with what you wear.`],
+		["return", "Bring your gear back", `Use ${keysOf("recall")} to recall when you’re ready.`],
+	] : [
+		["practice", "Hit a practice target", "Aim at a straw target near the fountain and hold left-click."],
+		["enter", "Take the Shallows portal", `Walk to the blue portal and press ${keysOf("interact")} to read the briefing.`],
+		["return", "Make it back to town", `Use ${keysOf("recall")} inside the Shallows. Grab a spare item on the way.`],
+		["vault", "Bank a spare", `Press ${keysOf("interact")} at the vault, then Shift-click a spare item in your bag.`],
+		["forge", "Inspect an item at the forge", `Press ${keysOf("interact")} at the forge and select an item to see what you can change.`],
+		[!trip.dodge ? "dodge" : "upgrade", "Take another trip", "Try a different approach in the Shallows and bring another find back."],
+	];
+	const lesson = lessons.find(([id]) => !trip[id]);
+	if (!lesson || (!run && returning?.saving)) return null;
+	const [, title, hint] = lesson, count = TRIP_STEPS.filter((id) => trip[id]).length;
+	return <aside className="hr-first-trip" aria-label="First-trip guide">
+		<div className="hr-trip-label"><span>First trip</span><span>{count}/{TRIP_STEPS.length}</span>
+			<button type="button" aria-label="Hide first-trip guide" onClick={onHide}>×</button></div>
+		<strong>{title}</strong><p>{hint}</p>
+	</aside>;
+}
+
+function bestFind(items) {
+	return items.reduce((best, it) => {
+		const score = (x) => Number(x.kind === "unique") * 1000 + (x.tier || 0) * 10 + (x.slot_count || 0);
+		return !best || score(it) > score(best) ? it : best;
+	}, null);
+}
+
+function ReturnReceipt({ data, onClose, onOpen, onRetry }) {
+	const { outcome, saving, unlock, finds = [] } = data;
+	const best = bestFind(finds || []);
+	return <section className="hr-return-receipt" aria-label="Trip receipt">
+		{best && <ItemIcon item={best} />}
+		<div>
+			<strong>{saving ? "Saving your return…" : unlock ? `${unlock} unlocked` : outcome.status === "completed" ? "Back from a clear" : "Back in town"}</strong>
+			<p>{best ? `${finds.length} brought back · ${nameOf(best)}` : outcome.dungeonName}</p>
+		</div>
+		<div className="hr-receipt-actions">
+			{saving ? <button type="button" onClick={onRetry}>Retry save</button> : <button type="button" onClick={onOpen}>Summary</button>}
+			{!saving && <button type="button" aria-label="Dismiss trip receipt" onClick={onClose}>×</button>}
+		</div>
+	</section>;
 }
 
 /* The character's numbers, all flat: what the sim will use with this gear on. */
@@ -1889,10 +2124,10 @@ function fitCanvas(cv) {
 // ── the town ────────────────────────────────────────────────────────────────
 /* The plaza, walked at the same fixed 60 Hz step as the fight and drawn between
  * ticks the same way. `st` lives in the page, so the town keeps where you stood. */
-function Town({ st, notes, ready, onUse, onNear, onLift, gear, level, classId, realmLocks, floor = [], floorAt }) {
+function Town({ st, notes, ready, onUse, onNear, onLift, onPractice, gear, level, classId, realmLocks, floor = [], floorAt }) {
 	const canvasRef = useRef(null);
 	const cb = useRef(null);
-	cb.current = { ready, onUse, onNear, onLift, realmLocks };
+	cb.current = { ready, onUse, onNear, onLift, onPractice, realmLocks };
 	// The town's ground as the plaza draws it: each item where it was put down (one
 	// whose spot this page never saw lies by the spawn).
 	st.floor = floor.map((it) => ({ key: it.item_id, ...(floorAt.get(it.item_id) || { x: SPAWN.x + 0.8, y: SPAWN.y + 0.6 }),
@@ -1925,7 +2160,7 @@ function Town({ st, notes, ready, onUse, onNear, onLift, gear, level, classId, r
 			motion.advance();
 			if (st.p.shotPose?.tick !== lastShot) { lastShot = st.p.shotPose?.tick; playRiftSound("shot"); }
 			const hit = Math.max(0, ...st.posts.map((post) => post.hits.at(-1)?.t || 0));
-			if (hit && hit !== lastHit) { lastHit = hit; playRiftSound("hit"); }
+			if (hit && hit !== lastHit) { lastHit = hit; playRiftSound("hit"); cb.current.onPractice(); }
 			ability = false;
 			if (st.near !== lastNear) { lastNear = st.near; cb.current.onNear(st.near); }
 		};
@@ -1956,9 +2191,8 @@ function Town({ st, notes, ready, onUse, onNear, onLift, gear, level, classId, r
 		// DEV ONLY (stripped from a production build), like the dungeon's hook.
 		if (import.meta.env.DEV) window.__halcyonTown = { st, advance: (n) => { for (let i = 0; i < n; i++) tick(); return st.near; } };
 
-		const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || "");
 		const onKeyDown = (e) => {
-			if (typing(e)) return;
+			if (e.defaultPrevented || editing(e) || systemChord(e) || activating(e)) return;
 			if (dirOf(e.code)) { keys.add(e.code); e.preventDefault(); return; }
 			if (e.repeat) return;
 			const act = actionOf(e.code);
@@ -2008,16 +2242,53 @@ function Town({ st, notes, ready, onUse, onNear, onLift, gear, level, classId, r
 }
 
 // ── the dungeon ─────────────────────────────────────────────────────────────
-function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
+function riftHudOf(st, auto, guide) {
+	const room = st.rooms.find((r) => st.p.x >= r.x0 && st.p.x < r.x1);
+	return {
+		hp: Math.ceil(st.p.hp), max: st.stats.maxHp, cap: Math.ceil(recoveryLimit(st)),
+		potion: Math.ceil(st.p.potionCd / TPS), auto, sealed: st.sealed >= 0,
+		windup: guide && st.enemies.some((e) => e.active && e.hp > 0 && e.tele > 0 && Math.hypot(e.x - st.p.x, e.y - st.p.y) < 6),
+		timer: formatRiftTime(st.bossTimeTicks ?? st.elapsedTicks), depth: st.depth,
+		place: room?.feature || ({ entrance: "Entrance", combat: "Encounter", boss: "Boss arena" }[room?.kind]) || "Passage",
+	};
+}
+
+function RiftHud({ hud, prefs }) {
+	if (!hud) return null;
+	const { hp, max, cap, potion, timer, depth, sealed, place, auto, windup } = hud;
+	const bind = (id) => keyLabel(prefs.keys[id]?.[0]);
+	return <section className="hr-rift-hud" aria-label="Rift status" data-critical={hp > 0 && hp / max <= 0.35}>
+		<div className="hr-hud-location"><strong>{place}</strong><span>{depth > 1 && `L${depth} · `}{timer}</span></div>
+		<div className="hr-hud-health">
+			<div className="hr-hud-meter" role="meter" aria-label="Health" aria-valuemin={0} aria-valuemax={max} aria-valuenow={hp}
+				aria-valuetext={`${hp} of ${max} health. Recovery limit ${cap}.`} title={`Regenerate up to ${cap} HP`}>
+				<i style={{ width: `${100 * cap / max}%` }} /><b style={{ width: `${100 * hp / max}%` }} />
+			</div>
+			<span>{hp}/{max}{cap < max && <> <small title="Recovery limit">Cap {cap}</small></>}</span>
+		</div>
+		<div className="hr-hud-keys">
+			<span className={!potion ? "ready" : ""}><kbd>{bind("potion")}</kbd> Potion {potion ? `${potion}s` : "ready"}</span>
+			<span><kbd>{bind("recall")}</kbd> Recall</span>
+		</div>
+		{(windup || sealed || auto) && <div className="hr-hud-flags">
+			{(windup || sealed) && <span className="sealed">{windup ? "Shot winding up" : "Room sealed"}</span>}{auto && <span>Auto-fire</span>}
+		</div>}
+	</section>;
+}
+
+function Dungeon({ run, client, onEnd, notify, tips, onDeeper, prefs, guideDodge, markTrip }) {
 	const canvasRef = useRef(null);
 	const notifyRef = useRef(notify);
 	notifyRef.current = notify;
 	const onDeeperRef = useRef(onDeeper);
 	onDeeperRef.current = onDeeper;
+	const guide = useRef(guideDodge);
+	guide.current = guideDodge;
 	// What lies within reach (the bags and what the player put down), shown as slots in
 	// the stage's bottom right; and the bag under the mouse, named in a tooltip.
 	const [loot, setLoot] = useState([]);
 	const [hover, setHover] = useState(null);
+	const [hud, setHud] = useState(null);
 	const lootApi = useRef(null);
 
 	useEffect(() => {
@@ -2032,9 +2303,9 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 		const want = [];                             // takes asked for from the loot panel, one a tick
 		let lootKey = "", hoverKey = "";
 		const edge = { ability: false, interact: false, recall: false, potion: false };
-		let px = 32, raf = 0, ended = false, endedAt = 0;
+		let px = 32, fit = 32, raf = 0, ended = false, endedAt = 0;
 		const motion = createSceneMotion(st), reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-		const modNames = runModRows(run).map((m) => m.name);
+		let hudKey = "", dodge = null, dodged = false;
 		// Where each moving thing was before the last tick, so a frame can draw it part
 		// of the way to where it is now (the sim steps at 60 Hz; a screen may run at 144).
 		let prev = new WeakMap(), alpha = 1;
@@ -2065,7 +2336,7 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 			takeAll: () => { for (const e of inReach()) if (!want.some((w) => w.key === e.key)) want.push(e); },
 		};
 		let dpr = 1;
-		const resize = () => { px = fitCanvas(cv); dpr = cv.width / Math.max(1, cv.getBoundingClientRect().width); };
+		const resize = () => { fit = fitCanvas(cv); px = fit * (livePrefs.current.wide ? 0.82 : 1); dpr = cv.width / Math.max(1, cv.getBoundingClientRect().width); };
 		// A bag's best item (unique, else the highest tier), for its color.
 		const bests = new WeakMap();
 		const bagBest = (b) => {
@@ -2119,7 +2390,11 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 			if (ev.type === "level") note(`Level ${ev.level}!`, "good");
 			if (ev.type === "phoenix") note("The Phoenix Feather caught you at 1 HP.", "good");
 			if (ev.type === "kill") ctl.kills = (ctl.kills || 0) + 1;
-			if (ev.type === "damage") { ctl.taken = (ctl.taken || 0) + ev.amount; playRiftSound("hurt"); }
+			if (ev.type === "damage") {
+				ctl.taken = (ctl.taken || 0) + ev.amount;
+				ctl.hits = [...(ctl.hits || []).slice(-3), { src: ev.src, dmg: ev.amount, tick: (ctl.ticksDone || 0) + st.tick }];
+				playRiftSound("hurt");
+			}
 			if (ev.type === "deeper") { onDeeperRef.current?.({ offers: st.offers, from: st.depth, mods: run.dungeon.mods || [] }); return; }
 			if (ev.type === "cleared") {
 				playRiftSound("clear");
@@ -2133,7 +2408,7 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 				// server adds what it wore, where, and the rift's facts of its own).
 				const h = st.lastHit;
 				client.report({ ...ev, summary: { src: h?.src || "", hit: h?.dmg || 0, taken: ctl.taken || 0,
-					kills: ctl.kills || 0, ticks: (ctl.ticksDone || 0) + st.tick } });
+					kills: ctl.kills || 0, ticks: (ctl.ticksDone || 0) + st.tick, hits: ctl.hits || [] } });
 				return;
 			}
 			if (ev.type === "lift") {
@@ -2152,6 +2427,9 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 				client.report({ ...ev, slot });
 				const kind = run.bases[d.base_id]?.kind;
 				playRiftSound(kind === "unique" ? "unique" : "pickup");
+				const base = run.bases[d.base_id], worn = ctl.equipped().filter((it) => run.bases[it.base_id]?.slot === base?.slot);
+				if (!run.practice && base && base.slot !== "key" && classOk(base.cls, st.classId)
+					&& (!worn.length || worn.some((it) => d.tier > it.tier || kind === "unique"))) markTrip("upgrade");
 				if (kind === "unique") {
 					const item = { ...d, kind };
 					notifyRef.current("Picked up " + nameOf(item), "unique", { item });
@@ -2171,10 +2449,10 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 			client.flush();
 			const h = st.hero;
 			// What came back is what is still carried (an item put down and left is gone).
-			setTimeout(() => onEnd({ status, runId: run.run_id, items: ctl.items, realm: run.realm, dungeonName: run.dungeon.name,
+			setTimeout(() => onEnd({ status, runId: run.run_id, charId: ctl.charId, items: ctl.items, realm: run.realm, dungeonName: run.dungeon.name,
 				classId: run.class_id || st.classId, practice: run.practice, timeTicks: st.bossTimeTicks,
 				heroXp: h.xp, level: h.level, startLevel: run.startLevel ?? h.startLevel,
-				lastHit: st.lastHit || null, depth: st.depth, mods: run.dungeon.mods || [],
+				lastHit: st.lastHit || null, hits: ctl.hits || [], depth: st.depth, mods: run.dungeon.mods || [],
 				kills: ctl.kills || 0, taken: ctl.taken || 0, ticks: (ctl.ticksDone || 0) + st.tick, maxHp: st.stats.maxHp }),
 				status === "dead" ? 1400 : 700);
 		};
@@ -2190,6 +2468,17 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 			ctl.gear = null;
 			step(st, gear ? { ...(drive ? drive(st) : input()), gear } : drive ? drive(st) : input());
 			motion.advance();
+			if (!run.practice && guide.current && !dodged) {
+				if (dodge && st.tick >= dodge.until) {
+					if (st.p.hitAt <= dodge.at && Math.hypot(st.p.x - dodge.x, st.p.y - dodge.y) >= 1.1 && st.status === "play") {
+						dodged = true; markTrip("dodge");
+					}
+					dodge = null;
+				}
+				const threat = !dodge && st.bullets.find((b) => !prev.has(b) && b.owner === "e"
+					&& Math.hypot(b.x - st.p.x, b.y - st.p.y) <= 5);
+				if (threat) dodge = { x: st.p.x, y: st.p.y, at: st.tick - 1, until: st.tick + 38 };
+			}
 			if (st.p.shotPose?.tick === st.tick) playRiftSound("shot");
 			if (st.damageNumbers.some((num) => num.foe && num.until === st.tick + 36)) playRiftSound("hit");
 			if (st.sealed !== sealed) playRiftSound("gate");
@@ -2214,10 +2503,14 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 			acc += Math.min(250, now - last);
 			last = now;
 			while (acc >= STEP_MS && !ended) { acc -= STEP_MS; tick(); }
+			const pf = livePrefs.current;
+			const snapshot = riftHudOf(st, pf.auto, guide.current && !run.practice), nextHud = JSON.stringify(snapshot);
+			if (hudKey !== nextHud) { hudKey = nextHud; setHud(snapshot); }
 			// The loot panel and the bag tooltip: React hears only when what they show changes.
 			const near = ended ? [] : inReach();
 			const k = near.map((e) => e.key).join(",");
 			if (k !== lootKey) { lootKey = k; setLoot(near); }
+			px = fit * (pf.wide ? 0.82 : 1);
 			let hv = null;
 			if (mouse.over && !ended) {
 				const wx = (mouse.x - cam.ox) / px, wy = (mouse.y - cam.oy) / px;
@@ -2233,25 +2526,26 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 			};
 			const pp = at(st.p);
 			cam = camera(st, cv.width, cv.height, px, pp, true);
-			const pf = livePrefs.current;
 			const aiming = mouse.down || pf.auto;
 			draw(g, st, { width: cv.width, height: cv.height, px, at,
 				aim: mouse.over || aiming ? aimFromCenter() : null, motion, aiming,
 				frameTick: ended ? st.tick + Math.max(0, now - endedAt) / STEP_MS : st.tick + alpha,
 				notes: ended ? [] : bagHint(), bagBest, calm: pf.calm || reduced.matches, ui: pf.ui, dpr,
-				bossName: run.dungeon.boss_name || "The boss", keys: { potion: keyLabel(pf.keys.potion?.[0]) },
-				mods: modNames, auto: pf.auto });
+				bossName: run.dungeon.boss_name || "The boss" });
 			raf = requestAnimationFrame(frame);
 		};
 		raf = requestAnimationFrame(frame);
 
 		const onKeyDown = (e) => {
-			if (dirOf(e.code)) { keys.add(e.code); e.preventDefault(); return; }
-			if (e.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || "")) return;
+			if (e.defaultPrevented || systemChord(e) || e.repeat && !dirOf(e.code)) return;
 			const act = actionOf(e.code);
+			if (act === "recall" && !e.repeat && !activating(e)) {
+				edge.recall = true; e.preventDefault(); return;
+			}
+			if (editing(e) || activating(e) || e.target?.closest?.(".rl-panel")) return;
+			if (dirOf(e.code)) { keys.add(e.code); e.preventDefault(); return; }
 			if (act === "ability") { edge.ability = true; e.preventDefault(); }
 			else if (act === "interact") edge.interact = true;
-			else if (act === "recall") edge.recall = true;
 			else if (act === "potion") edge.potion = true;
 			else if (act === "auto") note(toggleAuto() ? "Auto-fire on" : "Auto-fire off");
 			else if (act === "takeAll") lootApi.current?.takeAll();
@@ -2288,11 +2582,13 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper }) {
 			cv.removeEventListener("mousedown", onDown);
 			cv.removeEventListener("contextmenu", noMenu);
 		};
-	}, [run, client, onEnd]);
+	}, [run, client, onEnd, markTrip]);
 
 	return (
 		<>
 			<canvas ref={canvasRef} className="hr-canvas hr-canvas-run" aria-label="The dungeon" />
+			<div key={run.dungeon.level} className="hr-rift-arrival" data-calm={prefs.calm} aria-hidden="true" />
+			<RiftHud hud={hud} prefs={prefs} />
 			{loot.length > 0 && (
 				<section className="hr-loot fg-panel" aria-label="Loot here">
 					<header className="hr-loot-hd">

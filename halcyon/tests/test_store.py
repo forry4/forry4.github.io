@@ -938,10 +938,14 @@ def test_a_death_leaves_its_screen_in_the_graveyard(db, me):
     run = _carrying(db, me["char_id"])
     S.apply_events(db, ME, run["run_id"], [{"seq": 6, "type": "death", "summary": {
         "src": "boss:nova", "hit": 31.6, "taken": 412.4, "kills": 9, "ticks": 5400,
+        "hits": [{"src": "discarded:old", "dmg": 7, "tick": 5300},
+                 {"src": "future", "dmg": 14, "tick": 6000}, {"src": "invalid", "dmg": True, "tick": 5378},
+                 {"src": "radial:ring", "dmg": 16, "tick": 5390}, {"src": "boss:nova", "dmg": 31.6, "tick": 5400}],
         "dungeon_name": "made up", "items": ["not the page's to say"], "x" * 50: 1}}])
     view = S.owner_view(db, ME)
     d = view["fallen"][0]["death_summary"]
     assert (d["src"], d["hit"], d["taken"], d["kills"], d["ticks"]) == ("boss:nova", 31.6, 412.4, 9, 5400)
+    assert d["hits"] == [{"src": "radial:ring", "dmg": 16, "tick": 5390}, {"src": "boss:nova", "dmg": 31.6, "tick": 5400}]
     # The server's own facts, not the page's: where, and what was carried as it fell.
     assert d["dungeon_id"] == "shallows" and d["dungeon_name"] == "shallows" and d["depth"] == 1
     assert sorted((i["base_id"], i["loc"]) for i in d["items"]) == [("leather_vest", "inventory"), ("shortbow", "equipped")]

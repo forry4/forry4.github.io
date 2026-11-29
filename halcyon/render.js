@@ -7,7 +7,7 @@
  * rock), the player cyan/white, every enemy and every enemy shot red/orange/
  * magenta, pickups gold (loot) and green (healing).
  */
-import { recoveryLimit, STARFALL_DELAY, TPS, ABILITY_COST, MORTAR, FAULT, VENT } from "./sim.js";
+import { recoveryLimit, starfallTarget, STARFALL_DELAY, STARFALL_RADIUS, TPS, ABILITY_COST, MORTAR, FAULT, VENT } from "./sim.js";
 import { drawSprite, drawTile, artPx, artStamp, PALETTE, sprite } from "./art.js";
 import { cachedLayer } from "../shared/mapCache.js";
 import { clamp01, DEFEAT_TICKS, gait, spriteFacing } from "./motion.js";
@@ -38,7 +38,7 @@ export const COLORS = {
 	veil: "rgba(214,58,90,.22)", veilEdge: "rgba(255,138,150,.55)", bars: "#2a2f2d", ward: "#cfe3ff",
 	paladin: "#f1c46b", diviner: "#c4a5ff", ninja: "#8fd6a4", shield: "rgba(241,196,107,.72)",
 	slow: "rgba(241,196,107,.16)", damage: "#ff9b8d",
-	hp: "#e2564e", hudBack: "rgba(16,18,20,.72)",
+	hp: "#e2564e",
 	// The town: cool flagstone, so the safe place never reads like a dungeon floor.
 	stone: "#56605c", stoneDark: "#515b57", townWall: "#2e3836", townWallTop: "#3c4845",
 	vault: "#6b4a2a", vaultTrim: "#e9c25a", forge: "#4a4f55", forgeFire: "#ef8a3a", realm: "#9d8ff2",
@@ -46,7 +46,7 @@ export const COLORS = {
 
 // `deep` is the dark past the walls: the inside of a wall no floor touches, and the
 // world beyond the map, so a room reads as one shape cut out of the dark.
-const SHALLOWS = { id: "shallows", floorA: COLORS.sand, floorB: COLORS.sandDark, wall: COLORS.wall, wallTop: COLORS.wallTop, deep: "#1b2220" };
+const SHALLOWS = { id: "shallows", floorA: COLORS.sand, floorB: COLORS.sandDark, wall: COLORS.wall, wallTop: COLORS.wallTop, deep: "#2c5058" };
 const FRACTURE = { id: "fracture", floorA: "#3d3550", floorB: "#39324b", wall: "#2b2439", wallTop: "#3a3150", deep: "#0f0c16" };
 const ASHEN = { id: "ashen", floorA: "#3b322d", floorB: "#372e29", wall: "#2e2520", wallTop: "#40332b", deep: "#120e0c" };
 export const PALETTES = { shallows: SHALLOWS, fracture: FRACTURE, ashen: ASHEN };
@@ -72,8 +72,14 @@ export function drawMap(g, st, ox, oy, px, width, height, pal = SHALLOWS, tick =
 	drawMapLive(g, st, ox, oy, px, width, height, pal, tick, calm);
 }
 function drawMapCached(g, st, ox, oy, px, width, height, pal, tick, calm) {
-	cachedLayer(g, [st.tiles, pal, artStamp(), st.wallPath], { cols: st.w, rows: st.h, ox, oy, px, width, height },
-		(c, x, y, p, w, h) => drawMapStill(c, st, x, y, p, w, h, pal));
+	// Add off-map water to the same viewport-sized cache as the rock and sand.
+	const sea = pal === SHALLOWS && sprite("tile.shallows.floor") ? 20 : 0;
+	cachedLayer(g, [st.tiles, pal, artStamp(), st.wallPath], {
+		cols: st.w + sea * 2, rows: st.h + sea * 2, ox: ox - sea * px, oy: oy - sea * px, px, width, height,
+	}, (c, x, y, p, w, h) => {
+		if (sea) drawShallowsSea(c, st, x + sea * p, y + sea * p, p, w, h);
+		drawMapStill(c, st, x + sea * p, y + sea * p, p, w, h, pal);
+	});
 	drawMapLive(g, st, ox, oy, px, width, height, pal, tick, calm);
 }
 const viewTiles = (st, ox, oy, px, width, height) => ({
@@ -100,6 +106,7 @@ function drawMapStill(g, st, ox, oy, px, width, height, pal) {
 	// Whole pixels, one tile wide plus a pixel, so neighbours never leave a seam.
 	const P = Math.ceil(px) + 1, t0 = `tile.${pal.id}.`;
 	const townMasonry = pal === TOWN && st.wallPath && sprite(t0 + "wall");
+	const coastal = pal === SHALLOWS && !!sprite(t0 + "floor");
 	for (let y = y0; y <= y1; y++) {
 		const row = st.tiles[y], below = y + 1 < st.h ? st.tiles[y + 1] : null;
 		const Y = Math.floor(oy + y * px), TH = Math.floor(oy + (y + 1) * px) - Y;
@@ -107,6 +114,7 @@ function drawMapStill(g, st, ox, oy, px, width, height, pal) {
 			const t = row[x], X = Math.floor(ox + x * px), TW = Math.floor(ox + (x + 1) * px) - X;
 			const seed = Math.floor(noise(x, y) * 65536);
 			if (t === "#") {
+				if (coastal) { paintCoastalWall(g, st, x, y, X, Y, px); continue; }
 				if (townMasonry) { g.fillStyle = pal.deep; g.fillRect(X, Y, TW, TH); continue; }
 				if (deepWall(st, x, y)) { g.fillStyle = pal.deep; g.fillRect(X, Y, P, P); continue; }
 				// A lit top edge where a wall meets floor below it: light comes from above.
@@ -118,20 +126,26 @@ function drawMapStill(g, st, ox, oy, px, width, height, pal) {
 				g.fillStyle = COLORS.void; g.fillRect(X, Y, P, P);
 				if (seed % 5 === 0) { g.fillStyle = COLORS.voidSpeck; g.fillRect(X + px * 0.3, Y + px * 0.55, px * 0.08, px * 0.08); }
 			} else if (t === "~") {
+				if (coastal && st.rooms?.[0]?.feature === "Landfall" && x < st.rooms[0].x1) {
+					paintLandfallWater(pixelSpace(g, X, Y, px), st, x, y); continue;
+				}
 				if (!drawTile(g, t0 + "water", X, Y, TW, TH, seed)) {
 					g.fillStyle = COLORS.water; g.fillRect(X, Y, P, P);
+				}
+				if (coastal) {
+					const rect = pixelSpace(g, X, Y, px);
+					rect(0, 0, 16, 16, "rgba(97,160,156,.17)");
+					if (seed % 4 === 0) rect(3, 8, 8, 1, "#739d96");
+					if (seed % 7 === 0) rect(8, 12, 6, 1, "#a1b8a5");
 				}
 			} else {
 				// The Fracture's broad flagstones span a 2×2 repeat.
 				const edge = row[x - 1] !== "." || row[x + 1] !== "." || st.tiles[y - 1]?.[x] !== "." || below?.[x] !== ".";
-				const floorSeed = pal === FRACTURE ? (x % 2) + 2 * (y % 2) : pal === SHALLOWS && !edge ? 0 : seed;
+				const floorSeed = pal === FRACTURE ? (x % 2) + 2 * (y % 2) : coastal && !edge && seed % 4 !== 0 ? 0 : seed;
 				if (!drawTile(g, t0 + "floor", X, Y, TW, TH, floorSeed)) { g.fillStyle = (x + y) % 2 ? pal.floorA : pal.floorB; g.fillRect(X, Y, P, P); }
+				if (coastal) paintCoastalSand(g, st, x, y, X, Y, px, t, seed);
 				if (t === "o") {
-					if (pal === SHALLOWS && sprite(t0 + "rock")) {
-						const left = row[x - 1] === "o" ? 0 : 2, right = row[x + 1] === "o" ? 16 : 14;
-						const top = st.tiles[y - 1]?.[x] === "o" ? 0 : 5, bottom = below?.[x] === "o" ? 16 : 15;
-						pixelSpace(g, X, Y, px)(left, top, right - left, bottom - top, "#958774");
-					}
+					if (coastal) continue;
 					if (!drawTile(g, t0 + "rock", X, Y, TW, TH, seed)) {
 						g.fillStyle = COLORS.rock; g.fillRect(X + px * 0.06, Y + px * 0.12, px * 0.88, px * 0.84);
 						g.fillStyle = COLORS.rockTop; g.fillRect(X + px * 0.06, Y + px * 0.12, px * 0.88, px * 0.22);
@@ -141,10 +155,99 @@ function drawMapStill(g, st, ox, oy, px, width, height, pal) {
 		}
 	}
 	const fractureMasonry = pal === FRACTURE && sprite(t0 + "wall");
-	drawEdges(g, st, ox, oy, px, { x0, x1, y0, y1 }, fractureMasonry, townMasonry);
+	if (!coastal) drawEdges(g, st, ox, oy, px, { x0, x1, y0, y1 }, fractureMasonry, townMasonry);
 	if (townMasonry) drawTownWalls(g, st, ox, oy, px);
 	if (fractureMasonry) drawFractureSupports(g, st, ox, oy, px, { x0, x1, y0, y1 });
-	if (pal === SHALLOWS && sprite("tile.shallows.floor")) drawShallowsBanks(g, st, ox, oy, px, x0, x1, y0, y1);
+	if (coastal) {
+		drawShallowsBanks(g, st, ox, oy, px, x0, x1, y0, y1);
+		drawShallowsCover(g, st, ox, oy, px, x0, x1, y0, y1);
+		drawShallowsLight(g, st, (x) => ox + x * px, (y) => oy + y * px, px, width, height);
+	}
+}
+
+function paintSeaRipples(rect, x, y) {
+	const a = noise(x, y, 19);
+	if (a > 0.36) rect(1 + Math.floor(a * 4), 4 + Math.floor(a * 7), 4, 1, "#385e64");
+	if (a > 0.68) rect(7, 12, 6, 1, "#43696c");
+	if (a > 0.93) rect(10, 11, 5, 1, "#557e79");
+}
+
+const COAST_DEPTH = ["#648c84", "#567f78", "#4c7474", "#41696c", "#365a63"];
+function paintLandfallWater(rect, st, x, y) {
+	rect(0, 0, 16, 16, SHALLOWS.deep);
+	const room = st.rooms?.[0];
+	if (room?.feature === "Landfall" && x < room.x1 + 4 && x >= room.x0 - 8 && Math.abs(y - st.doorY) <= 10) {
+		// The near-shore palette follows distance from sand across both map and exterior tiles.
+		const edges = [];
+		for (let j = Math.max(0, y - 6); j < Math.min(st.h, y + 7); j++) {
+			const bank = st.tiles[j].indexOf(".", room.x0);
+			if (bank >= 0 && bank < room.x1) edges.push([bank, j]);
+		}
+		for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+			const a = x + (i + 0.5) / 4, b = y + (j + 0.5) / 4;
+			let near = 36;
+			for (const [bank, row] of edges) {
+				const dx = Math.max(0, bank - a, a - bank - 1.5), dy = Math.max(0, row - b, b - row - 1);
+				near = Math.min(near, dx * dx + dy * dy);
+			}
+			const tier = Math.floor(Math.sqrt(near) * 1.12 + 0.22 * noise(x * 4 + i, y * 4 + j));
+			if (tier < COAST_DEPTH.length) rect(i * 4, j * 4, 4, 4, COAST_DEPTH[tier]);
+		}
+	}
+	paintSeaRipples(rect, x, y);
+}
+
+function paintCoastalWall(g, st, x, y, X, Y, px) {
+	const rect = pixelSpace(g, X, Y, px);
+	paintLandfallWater(rect, st, x, y);
+	const sand = (dx, dy) => ".o".includes(st.tiles[y + dy]?.[x + dx] ?? "#");
+	const step = Math.floor(noise(x, y, 27) * 4);
+	if (sand(0, 1)) {
+		rect(0, 10 - step, 16, 6 + step, "#273b3e");
+		rect(0, 12 - step, 16, 4 + step, "#6b7772");
+		rect(0, 12 - step, 16, 1, "#8c9a87");
+		rect(step + 2, 14 - step, 4, 1, "#505e59");
+	} else if (sand(0, -1)) {
+		rect(0, 0, 16, 9 + step, "#273b3e");
+		rect(0, 0, 16, 6 + step, "#667871");
+		rect(0, 0, 16, 1, "#9b9e83");
+		rect(step + 1, 5, 9, 2, "#495d59");
+	} else if (sand(1, 0) || sand(-1, 0)) {
+		const right = sand(1, 0), width = 6 + step;
+		rect(right ? 16 - width : 0, 0, width, 16, "#2d4243");
+		rect(right ? 18 - width : 0, 0, width - 2, 16, "#62756c");
+		rect(right ? 14 : 1, (step + 1) * 2, 2, 7, "#8f9984");
+	}
+}
+
+function paintCoastalSand(g, st, x, y, X, Y, px, tile, seed) {
+	const rect = pixelSpace(g, X, Y, px);
+	const edge = (dx, dy) => (st.tiles[y + dy]?.[x + dx] ?? "#") === "#";
+	// Weathering and a contact edge on sand. A pale lip sits above the cliff to the south.
+	if (edge(0, -1)) { rect(0, 0, 16, 2, "#7e7d65"); rect(0, 2, 16, 1, "#958b6f"); }
+	if (edge(0, 1)) { rect(0, 14, 16, 2, "#8d8d73"); rect(0, 13, 16, 1, "#b9ac8a"); }
+	if (edge(-1, 0)) rect(0, 0, 1, 16, "#87907a");
+	if (edge(1, 0)) rect(15, 0, 1, 16, "#87907a");
+	if (tile !== ".") return;
+	if (seed % 3 === 0) {
+		const step = seed % 7;
+		rect(step, 11, 7, 2, "#a09375");
+		rect(step + 2, 10, 7, 1, "#b5a689");
+		rect(step, 13, 2, 1, "#96896f");
+	}
+	const wet = (dx, dy) => st.tiles[y + dy]?.[x + dx] === "~";
+	if (wet(0, 1)) rect(seed % 5, 14, 10, 2, "#9e9e81");
+	if (wet(0, -1)) rect(seed % 6, 0, 10, 2, "#9e9e81");
+	if (wet(-1, 0)) rect(0, seed % 7, 2, 9, "#9e9e81");
+	if (wet(1, 0)) rect(14, seed % 7, 2, 9, "#9e9e81");
+	if (wet(-1, 0) && seed % 4 === 0) {
+		rect(1, 3, 2, 4, "#7a825f"); rect(3, 7, 2, 4, "#7a825f");
+		rect(4, 3, 1, 7, "#9a9b71"); rect(0, 10, 4, 2, "#858d66");
+	}
+	const land = st.rooms?.[0];
+	if (land?.feature === "Landfall" && x >= land.x0 + 4 && x < land.x1 && y === st.doorY) {
+		rect(3, 8, 9, 3, "#938b72"); rect(4, 7, 7, 2, "#beb193");
+	}
 }
 
 function drawShallowsBanks(g, st, ox, oy, px, x0, x1, y0, y1) {
@@ -154,15 +257,61 @@ function drawShallowsBanks(g, st, ox, oy, px, x0, x1, y0, y1) {
 		const land = (dx, dy) => st.tiles[y + dy]?.[x + dx] === ".";
 		const X = ox + x * px, Y = oy + y * px;
 		const rect = pixelSpace(g, X, Y, px);
-		// A shallow band traces the collision edge. Stepped sand rounds its wet corners.
-		if (land(0, -1)) rect(0, 0, 16, 2, "#7f8e78");
-		if (land(0, 1)) rect(0, 14, 16, 2, "#85947c");
-		if (land(-1, 0)) rect(0, 0, 2, 16, "#7f8e78");
-		if (land(1, 0)) rect(14, 0, 2, 16, "#85947c");
+		// Wet sand and foam meet at the collision edge. The cutouts keep the tide line irregular.
+		if (land(0, -1)) { rect(0, 0, 16, 3, "#738e7d"); rect(1, 1, 10, 1, "#b1bfa0"); }
+		if (land(0, 1)) { rect(0, 13, 16, 3, "#819888"); rect(5, 14, 9, 1, "#bdc8ac"); }
+		if (land(-1, 0)) { rect(0, 0, 3, 16, "#738e7d"); rect(1, 4, 1, 8, "#a6b99d"); }
+		if (land(1, 0)) { rect(13, 0, 3, 16, "#819888"); rect(14, 1, 1, 7, "#b6c3a3"); }
 		for (const [dx, dy] of corners) {
 			if (!land(dx, 0) || !land(0, dy)) continue;
 			rect(dx < 0 ? 0 : 12, dy < 0 ? 0 : 15, 4, 1, "#ab9b7c");
 			rect(dx < 0 ? 0 : 14, dy < 0 ? 1 : 14, 2, 1, "#ab9b7c");
+		}
+	}
+}
+
+function drawShallowsCover(g, st, ox, oy, px, x0, x1, y0, y1) {
+	const jetty = st.rooms?.find((r) => r.feature === "Broken Jetty");
+	const rock = (x, y) => st.tiles[y]?.[x] === "o";
+	for (let y = Math.max(0, y0 - 1); y <= y1; y++) for (let x = Math.max(0, x0 - 1); x <= x1; x++) {
+		if (!rock(x, y)) continue;
+		const rect = pixelSpace(g, ox + x * px, oy + y * px, px);
+		const left = rock(x - 1, y) ? 0 : 2, right = rock(x + 1, y) ? 16 : 14;
+		const top = rock(x, y - 1) ? 0 : 3, foot = rock(x, y + 1) ? 16 : 14;
+		const w = right - left, h = foot - top;
+		const pier = jetty && x >= jetty.x0 && x < jetty.x1;
+		rect(left + 1, top + 2, w + 1, h + 2, "rgba(41,43,36,.30)");
+		if (pier) {
+			rect(left, top + 2, w, h - 1, "#524b3b");
+			rect(left, top, w, h - 3, "#8d7658");
+			rect(left, top, w, 1, "#c1a379");
+			rect(left, foot - 5, w, 1, "#baa07b");
+			rect(left + 3, top + 4, 1, h - 5, "#675643");
+			rect(right - 4, top + 4, 1, h - 6, "#675643");
+			rect(left + 2, foot - 4, 1, 1, "#cebc8d");
+		} else {
+			const split = 5 + Math.floor(noise(x, y, 43) * 6);
+			rect(left, top + 3, w, h - 3, "#465752");
+			rect(left + (left ? 2 : 0), top + 1, w - (left ? 2 : 0), h - 5, "#778573");
+			rect(split, top, right - split, 2, "#a2a98b");
+			rect(split + 1, top + 2, right - split - 1, 3, "#919d82");
+			rect(left, top + 5, Math.max(2, split - left), 2, "#829176");
+			rect(split, top + 5, right - split, 3, "#607267");
+			if (!rock(x, y + 1)) {
+				rect(left + 1, foot - 5, split - left + 1, 2, "#6a7869");
+				rect(right - 4, foot - 4, 2, 3, "#56645a");
+				rect(right - 7, foot - 6, 4, 2, "#899069");
+			}
+		}
+	}
+}
+
+function drawShallowsSea(g, st, ox, oy, px, width, height) {
+	// Draw the coast beyond the map at world coordinates, so the entrance still tracks immediately.
+	for (let y = Math.floor(-oy / px); y <= Math.ceil((height - oy) / px); y++) {
+		for (let x = Math.floor(-ox / px); x <= Math.ceil((width - ox) / px); x++) {
+			if (x >= 0 && x < st.w && y >= 0 && y < st.h) continue;
+		paintLandfallWater(pixelSpace(g, ox + x * px, oy + y * px, px), st, x, y);
 		}
 	}
 }
@@ -542,7 +691,28 @@ const ARENA_INK = {
 function drawArenaMark(g, boss, sx, sy, px, realm) {
 	if (!boss) return;
 	const X = sx(boss.homeX), Y = sy(boss.homeY), [shade, rim, inlay] = ARENA_INK[realm] || ARENA_INK.shallows;
-	if (X < -3 * px || X > g.canvas.width + 3 * px || Y < -3 * px || Y > g.canvas.height + 3 * px) return;
+	if (X < -5 * px || X > g.canvas.width + 5 * px || Y < -4 * px || Y > g.canvas.height + 4 * px) return;
+	if (realm === "shallows") {
+		const rx = 4.15 * px, ry = 2.75 * px;
+		g.lineWidth = px * 0.095; g.strokeStyle = "#737d70aa";
+		g.beginPath(); g.ellipse(X, Y, rx, ry, 0, 0, Math.PI * 2); g.stroke();
+		g.lineWidth = px * 0.045; g.strokeStyle = "#e0cba099";
+		g.beginPath(); g.ellipse(X, Y - px * 0.09, rx, ry, 0, 0, Math.PI * 2); g.stroke();
+		g.fillStyle = shade;
+		g.beginPath(); g.ellipse(X, Y, 1.13 * px, 0.76 * px, 0, 0, Math.PI * 2); g.fill();
+		const rect = pixelSpace(g, X, Y, px);
+		for (const i of [-1, 1]) {
+			rect(i * 19 - 3, -1, 6, 2, inlay);
+			rect(-1, i * 13 - 2, 2, 4, inlay);
+		}
+		for (let i = 0; i < 12; i++) {
+			const a = i * Math.PI / 6;
+			const seal = pixelSpace(g, X + Math.cos(a) * rx, Y + Math.sin(a) * ry, px);
+			seal(-2, -2, 4, 4, "#788578");
+			seal(-2, -2, 4, 1, "#b7b398");
+		}
+		return;
+	}
 	g.fillStyle = shade;
 	g.strokeStyle = rim;
 	g.lineWidth = px * 0.065;
@@ -550,13 +720,24 @@ function drawArenaMark(g, boss, sx, sy, px, realm) {
 	g.strokeStyle = inlay;
 	g.beginPath(); g.ellipse(X, Y, 2.21 * px, 1.67 * px, 0, 0, Math.PI * 2); g.stroke();
 	const rect = pixelSpace(g, X, Y, px);
-	if (realm === "shallows") {
-		for (const i of [-2, -1, 0, 1, 2]) rect(i * 10 - 1, -12 + Math.abs(i) * 3, 2, 24 - Math.abs(i) * 5, inlay);
-	} else if (realm === "fracture") {
+	if (realm === "fracture") {
 		g.beginPath(); g.moveTo(X - 1.7 * px, Y + px * 0.3); g.lineTo(X - px * 0.5, Y - px * 0.4);
 		g.lineTo(X + px * 0.1, Y + px * 0.35); g.lineTo(X + px * 1.75, Y - px * 0.3); g.stroke();
 	} else {
 		for (const i of [-2, -1, 0, 1, 2]) rect(i * 10 - 2, -12, 4, 24, inlay);
+	}
+}
+
+function drawShallowsLight(g, st, sx, sy, px, width, height) {
+	if (!g.createRadialGradient) return;
+	for (const room of st.rooms || []) {
+		const X = sx((room.x0 + room.x1) / 2), Y = sy(st.doorY - 2), radius = px * 5;
+		if (X + radius < 0 || X - radius > width || Y + radius < 0 || Y - radius > height) continue;
+		const light = g.createRadialGradient(X, Y, 0, X, Y, radius);
+		light.addColorStop(0, room.kind === "boss" ? "rgba(235,223,170,.20)" : "rgba(254,233,178,.15)");
+		light.addColorStop(1, "rgba(254,233,178,0)");
+		g.fillStyle = light;
+		g.fillRect(X - radius, Y - radius, radius * 2, radius * 2);
 	}
 }
 
@@ -602,7 +783,7 @@ export function camera(st, width, height, px, at = st.p, follow = false) {
  * is smooth at any refresh rate while the simulation stays a fixed 60 Hz. */
 const here = (o) => o;
 export function draw(g, st, { width, height, px, aim, notes = [], at = here, bagBest = () => ({ tier: 1 }),
-	calm = false, aiming = false, ui = 1, dpr = 1, bossName = "The boss", keys = {}, mods = [], auto = false, motion = null, frameTick = st.tick }) {
+	calm = false, aiming = false, ui = 1, dpr = 1, bossName = "The boss", motion = null, frameTick = st.tick }) {
 	const p = st.p, pp = at(p);
 	const { ox, oy } = camera(st, width, height, px, pp, true);
 	const sx = (x) => ox + x * px, sy = (y) => oy + y * px;
@@ -613,13 +794,16 @@ export function draw(g, st, { width, height, px, aim, notes = [], at = here, bag
 	drawArenaMark(g, st.enemies.find((e) => e.type === "boss"), sx, sy, px, pal.id);
 	drawCracks(g, st, ox, oy, px, calm);
 	drawDoors(g, st, ox, oy, px, motion, frameTick, calm);
-	drawHazards(g, st, sx, sy, px, calm, motion);
+	g.save(); if (calm) g.globalAlpha *= 0.52;
 	drawAbilityFx(g, st, sx, sy, px, pp, calm);
 	if (st.shield) {
 		circle(g, sx(st.shield.x), sy(st.shield.y), px * st.shield.r, COLORS.shield);
 		g.strokeStyle = "#fff0b7"; g.lineWidth = Math.max(2, px * 0.08);
 		g.beginPath(); g.arc(sx(st.shield.x), sy(st.shield.y), px * st.shield.r, 0, Math.PI * 2); g.stroke();
 	}
+	g.restore();
+	drawHazards(g, st, sx, sy, px, calm, motion);
+	drawStarfallAim(g, st, pp, aim, sx, sy, px);
 
 	for (const h of st.pickups) {                     // healing: green, a cross
 		const X = sx(h.x), ground = sy(h.y), s = px * 0.16;
@@ -727,10 +911,17 @@ export function draw(g, st, { width, height, px, aim, notes = [], at = here, bag
 		}
 	}
 
-	const launch = drawPlayer(g, p, width / 2, height / 2, px, aim, st.classId, calm, frameTick, motion?.body(p), aiming);
-	if (p.hp > 0) drawPlayerBars(g, st, width / 2, height / 2, px);
+	const launch = drawPlayer(g, p, sx(pp.x), sy(pp.y), px, aim, st.classId, calm, frameTick, motion?.body(p), aiming);
+	if (p.hp > 0) drawPlayerBars(g, st, sx(pp.x), sy(pp.y), px);
 
 	drawShots(g, st.bullets, sx, sy, px, at, calm, frameTick, { launch, flatLaunch: st.classId === "diviner" });
+	if (st.status === "dead" && st.lastHit?.x != null) {
+		const x = sx(st.lastHit.x), y = sy(st.lastHit.y), r = px * 0.56;
+		g.strokeStyle = "#331e29"; g.lineWidth = Math.max(4, px * 0.11);
+		g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke();
+		g.strokeStyle = "#ffb59d"; g.lineWidth = Math.max(2, px * 0.045);
+		g.setLineDash([r * 0.44, r * 0.23]); g.stroke(); g.setLineDash([]);
+	}
 	if (!calm) {
 		for (const hit of st.damageNumbers || []) {
 			const age = frameTick - (hit.until - 36);
@@ -741,10 +932,9 @@ export function draw(g, st, { width, height, px, aim, notes = [], at = here, bag
 	}
 	drawDamageNumbers(g, st.damageNumbers || [], sx, sy, px, st.tick);
 	const hudScale = Math.max(18, Math.floor(Math.min(height / 12, width / 16)));
-	drawRiftStatus(g, st, width, hudScale, ui, keys.potion, auto);
 	drawNotes(g, notes, width, height, hudScale);
-	drawBossBar(g, st, { width, ui, name: bossName });
-	drawMinimap(g, st, { width, ui, dpr, bagBest, mods, player: pp });
+	drawBossBar(g, st, { width, ui: ui * dpr, name: bossName, narrow: width / dpr < 720 });
+	drawMinimap(g, st, { width, ui, dpr, bagBest, player: pp });
 }
 
 /* One enemy's body at (X, Y): its picture, facing the player, when there is one —
@@ -836,10 +1026,11 @@ export function drawEnemyBody(g, st, e, X, Y, px, col, calm = false, facing = nu
 
 /* The boss's health across the top of the stage while it fights (design §19.1),
  * with a mark at half: the phase change. */
-function drawBossBar(g, st, { width, ui, name }) {
+function drawBossBar(g, st, { width, ui, name, narrow }) {
 	const b = st.enemies.find((e) => e.type === "boss" && e.active && e.hp > 0);
 	if (!b) return;
-	const W = Math.min(width * 0.44, 520 * ui), H = Math.max(8, 12 * ui), X = width / 2 - W / 2, Y = 30 * ui;
+	const W = Math.min(width * (narrow ? 0.48 : 0.36), 480 * ui), H = Math.max(6, 9 * ui), X = width / 2 - W / 2;
+	const Y = (narrow ? 114 : 32) * ui;
 	g.font = `600 ${Math.round(14 * ui)}px "Cinzel", Georgia, serif`;
 	g.textAlign = "center"; g.textBaseline = "middle";
 	g.fillStyle = "rgba(10,12,14,.75)"; g.fillText(name, width / 2 + 1, Y - 11 * ui + 1.5);
@@ -895,30 +1086,49 @@ function minimapRuns(st) {
 	return runs;
 }
 
-function drawMinimap(g, st, { width, ui, dpr, bagBest, mods = [], player = st.p }) {
+function drawMinimap(g, st, { width, ui, dpr, bagBest, player = st.p }) {
 	if (!st.rooms?.length) return;
-	const W = Math.min(width * 0.3, 240 * ui * dpr), m = W / st.w, H = st.h * m;
-	const X = width - 16 - W, Y = 90 * dpr;                         // under the timer and the Menu button
-	g.fillStyle = "rgba(10,12,14,.66)"; g.fillRect(X - 5, Y - 5, W + 10, H + 10);
+	const W = Math.min(width * 0.33, 196 * ui * dpr), m = W / st.w, H = st.h * m;
+	const X = width - 16 * dpr - W, Y = 54 * dpr;
+	g.fillStyle = "rgba(16,21,27,.90)"; g.fillRect(X - 5, Y - 5, W + 10, H + 10);
 	for (const [x, y, span, color] of minimapRuns(st)) {
 		g.fillStyle = color; g.fillRect(X + x * m, Y + y * m, span * m + 0.5, m + 0.5);
 	}
 	const dot = (o, r, c) => circle(g, X + o.x * m, Y + o.y * m, Math.max(1.5, r * ui * dpr), c);
 	for (const b of st.bags) { const best = bagBest(b); dot(b, 2, best.unique ? UNIQUE_COLOR : TIER_COLORS[best.tier] || COLORS.bag); }
-	if (st.portal) dot(st.portal, 2.6, COLORS.portal);
-	if (st.deeper) dot(st.deeper, 2.6, COLORS.deeper);
-	dot(player, 2.8, "#ffffff");
-	// THE RUN'S MODIFIERS, under the map (owner's ask, 2026-11-18: viewable in a run).
-	if (mods.length) {
-		const fs = Math.round(12 * ui * dpr), lh = fs + 4 * dpr;
-		g.font = `${fs}px "Crimson Pro", Georgia, serif`;
-		g.textAlign = "right"; g.textBaseline = "middle";
-		const w = Math.max(...mods.map((t) => g.measureText(t).width)) + 16;
-		const top = Y + H + 10;
-		g.fillStyle = "rgba(10,12,14,.66)"; g.fillRect(X + W + 5 - w, top, w, mods.length * lh + 8);
-		mods.forEach((t, i) => { g.fillStyle = "#f6c2bc"; g.fillText(t, X + W - 3, top + 4 + lh * i + lh / 2); });
-		g.textAlign = "left";
+	const outline = (o, color, path) => {
+		const x = X + o.x * m, y = Y + o.y * m, r = Math.max(2.5 * dpr, Math.min(4 * dpr, H * 0.36));
+		g.beginPath(); path(x, y, r);
+		g.strokeStyle = "#16191e"; g.lineWidth = 3 * dpr; g.stroke();
+		g.strokeStyle = color; g.lineWidth = dpr; g.stroke();
+	};
+	const diamond = (x, y, r) => { g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); };
+	const boss = st.enemies.find((e) => e.type === "boss" && e.hp > 0);
+	if (boss) outline({ x: boss.homeX, y: boss.homeY }, "#ffa4a0", diamond);
+	const sealed = st.rooms[st.sealed];
+	if (sealed) outline({ x: sealed.x0, y: st.doorY + 0.5 }, "#ffd2b2", (x, y, r) => {
+		g.moveTo(x - r / 2, y - r); g.lineTo(x - r / 2, y + r);
+		g.moveTo(x + r / 2, y - r); g.lineTo(x + r / 2, y + r);
+	});
+	for (const [portal, color] of [[st.portal, COLORS.portal], [st.deeper, COLORS.deeper]]) {
+		if (portal) outline(portal, color, (x, y, r) => g.rect(x - r, y - r, 2 * r, 2 * r));
 	}
+	dot(player, 3.8, "#181b22");
+	dot(player, 2.8, "#ffffff");
+}
+
+function drawStarfallAim(g, st, pp, aim, sx, sy, px) {
+	if (!aim || st.status === "dead" || st.stats.abilityKind !== "starfall") return;
+	const target = starfallTarget(pp, aim.x, aim.y);
+	const X = sx(target.x), Y = sy(target.y), R = STARFALL_RADIUS * px;
+	const ready = st.p.mp >= (st.stats.abilityCost ?? ABILITY_COST) && !st.p.abilityCd;
+	const cross = px * 0.15;
+	g.lineWidth = Math.max(1, px * 0.045);
+	g.strokeStyle = ready ? "#e0cdff" : "#adb0b9";
+	g.setLineDash([px * 0.1, px * 0.18]);
+	g.beginPath(); g.arc(X, Y, R, 0, 2 * Math.PI); g.stroke(); g.setLineDash([]);
+	g.beginPath(); g.moveTo(X - cross, Y); g.lineTo(X + cross, Y);
+	g.moveTo(X, Y - cross); g.lineTo(X, Y + cross); g.stroke();
 }
 
 /* The boss's mortar: burning ground (a flickering orange pool that fades in its last
@@ -931,7 +1141,7 @@ function drawHazards(g, st, sx, sy, px, calm, motion) {
 	for (const f of st.embers || []) {                // the player's own fire: pale blue, white at heart
 		const left = f.until - st.tick, fade = Math.min(1, left / TPS);
 		const flick = calm ? 1 : 0.85 + 0.15 * Math.sin((st.tick + f.y * 7) * 0.35);
-		circle(g, sx(f.x), sy(f.y), px * f.r, `rgba(120,214,255,${(0.28 * fade * flick).toFixed(3)})`);
+		circle(g, sx(f.x), sy(f.y), px * f.r, `rgba(120,214,255,${((calm ? 0.12 : 0.28) * fade * flick).toFixed(3)})`);
 		circle(g, sx(f.x), sy(f.y), px * f.r * 0.55, `rgba(230,250,255,${(0.2 * fade * flick).toFixed(3)})`);
 	}
 	for (const f of st.fires || []) {
@@ -942,6 +1152,13 @@ function drawHazards(g, st, sx, sy, px, calm, motion) {
 		circle(g, X, Y, r * 0.52, "rgba(255,182,83," + (0.26 * fade * flick) + ")");
 		g.strokeStyle = "#bd513c"; g.lineWidth = Math.max(2, px * 0.06);
 		g.beginPath(); g.arc(X, Y, r, 0, Math.PI * 2); g.stroke();
+		g.strokeStyle = "#ffc08a"; g.lineWidth = Math.max(1, px * 0.032);
+		g.beginPath();
+		for (let i = 0; i < 8; i++) {
+			const a = i * Math.PI / 4, dx = Math.cos(a) * r, dy = Math.sin(a) * r;
+			g.moveTo(X + dx, Y + dy); g.lineTo(X + dx * 0.83, Y + dy * 0.83);
+		}
+		g.stroke();
 		if (!calm && fade > 0.3) ember(g, sx(f.x), sy(f.y), px, st.tick + Math.floor(f.x * 17), "#ffad56");
 	}
 	const lw = Math.max(2, px * 0.07);
@@ -955,6 +1172,10 @@ function drawHazards(g, st, sx, sy, px, calm, motion) {
 		g.beginPath(); g.arc(sx(m.x), sy(m.y), px * m.r, 0, Math.PI * 2); g.stroke();
 		g.setLineDash([]);
 		circle(g, sx(m.x), sy(m.y), px * m.r * k, vent ? "rgba(255,164,58,.32)" : "rgba(255,90,60,.3)");
+		const x = sx(m.x), y = sy(m.y), a = px * 0.18;
+		g.strokeStyle = "#ffe1ac"; g.lineWidth = Math.max(1, px * 0.042);
+		g.beginPath(); g.moveTo(x - a, y - a); g.lineTo(x + a, y + a);
+		g.moveTo(x + a, y - a); g.lineTo(x - a, y + a); g.stroke();
 	}
 }
 
@@ -1048,7 +1269,14 @@ export function drawShots(g, bullets, sx, sy, px, at, calm = false, tick = 0, { 
 				Y -= px * 0.34 * clamp01(1 - age / 10);
 			}
 		}
-		if (b.owner === "p" && b.power) drawPowerTrail(g, X, Y, b, px);
+		if (b.owner === "p" && b.power && !calm) drawPowerTrail(g, X, Y, b, px);
+		if (b.owner !== "p" && b.dmg >= 30 && !b.shard) {
+			const r = Math.max(3, b.r * px);
+			g.save(); g.translate(X, Y); g.rotate(Math.atan2(b.vy, b.vx));
+			g.fillStyle = "#3b202c";
+			g.beginPath(); g.moveTo(-r * 2.2, 0); g.lineTo(-r / 2, -r * 0.8);
+			g.lineTo(0, 0); g.lineTo(-r / 2, r * 0.8); g.closePath(); g.fill(); g.restore();
+		}
 		if (shotSprite(g, b, X, Y, px)) {
 			if (!calm && b.owner === "p" && !b.power && b.look !== "slash") {
 				g.strokeStyle = "rgba(194,242,250,.32)"; g.lineWidth = Math.max(1, px * 0.04);
@@ -1321,8 +1549,10 @@ export function drawTown(g, st, { width, height, px, at = here, notes = [], prom
 			lock(-4, -4, 8, 8, "#26202e"); lock(-2, -3, 4, 4, "#baa688");
 			lock(-1, -2, 2, 3, "#26202e"); lock(-3, 0, 6, 3, "#baa688"); lock(0, 1, 1, 1, "#574b50");
 		}
-		label(g, s.label, X, Y - (gate ? px * 1.25 : s.hh * px + px * 0.42), px,
-			lit ? "#ffffff" : locked ? "#bdb3c9" : "#e6e1f7");
+		if (s.kind !== "portal" || px >= 25 || lit || (!st.near && s.realm === "shallows")) {
+			label(g, s.label, X, Y - (gate ? px * 1.25 : s.hh * px + px * 0.42), px,
+				lit ? "#ffffff" : locked ? "#bdb3c9" : "#e6e1f7");
+		}
 	}
 
 	// What the player put down here: a small bag in its color, ringed while in reach.
@@ -1353,6 +1583,7 @@ export function drawTown(g, st, { width, height, px, at = here, notes = [], prom
 	}
 	drawHazards(g, st, sx, sy, px, calm);              // the player's own fire (the town has no other)
 	drawAbilityFx(g, st, sx, sy, px, pp, calm);
+	drawStarfallAim(g, st, pp, aim, sx, sy, px);
 	const launch = drawPlayer(g, st.p, sx(pp.x), sy(pp.y), px, aim, st.classId, calm, frameTick, motion?.body(st.p), aiming);
 	drawShots(g, st.bullets, sx, sy, px, at, calm, frameTick, { launch, flatLaunch: st.classId === "diviner" });
 	g.font = `bold ${Math.round(Math.max(12, px * 0.4))}px "Crimson Pro", Georgia, serif`;
@@ -1401,20 +1632,6 @@ function drawPlayerBars(g, st, x, y, px) {
 	if (cost > 0 && cost < s.maxMp) {
 		g.fillStyle = "#f4efe4"; g.fillRect(left + fill(cost / s.maxMp) - 1, my - 1, 2, h + 2);
 	}
-}
-
-function drawRiftStatus(g, st, width, hudScale, ui, potionKey = "R", auto = false) {
-	g.textAlign = "left";
-	g.textBaseline = "middle";
-	const timer = formatRiftTime(st.bossTimeTicks == null ? st.elapsedTicks : st.bossTimeTicks);
-	let label = `${st.practice ? "Dream " : "Rift "}${st.depth > 1 ? `L${st.depth} ` : ""}${timer}`;
-	if (auto) label += " · Auto-fire";
-	if (st.p.potionCd > 0) label += ` · ${potionKey} potion ${Math.ceil(st.p.potionCd / TPS)}s`;
-	g.font = `${Math.round(Math.max(13, hudScale * 0.38) * ui)}px "Crimson Pro", Georgia, serif`;
-	const tw = Math.max(138, Math.ceil(g.measureText(label).width) + 22);
-	g.fillStyle = COLORS.hudBack; g.fillRect(width - 16 - tw, 16, tw, 30);
-	g.fillStyle = "#f4efe4";
-	g.fillText(label, width - 16 - tw + 10, 31);
 }
 
 /* Notes (what was picked up, what is under you) — newest last, bottom right. */

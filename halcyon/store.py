@@ -706,6 +706,21 @@ def _write_death(cur, run: dict, dungeon: dict, state: dict, summary) -> None:
         v = page.get(k)
         if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v:
             out[k] = max(0, min(cap, round(float(v), 1)))
+    hits = page.get("hits")
+    if isinstance(hits, list):
+        recent = []
+        for h in hits[-4:]:
+            if not isinstance(h, dict):
+                continue
+            src, dmg, tick = h.get("src"), h.get("dmg"), h.get("tick")
+            if type(dmg) not in (int, float) or not 0 < dmg <= _DEATH_NUMS["hit"]:
+                continue
+            if type(tick) is not int or not 0 <= tick <= out.get("ticks", _DEATH_NUMS["ticks"]):
+                continue
+            recent.append({"src": src[:_DEATH_TEXT["src"]] if isinstance(src, str) else "",
+                           "dmg": round(dmg, 1), "tick": tick})
+        if recent:
+            out["hits"] = sorted(recent, key=lambda h: h["tick"])
     cur.execute("SELECT * FROM hr_items WHERE char_id=? AND loc IN ('inventory','equipped')", (run["char_id"],))
     items = []
     for row in _dicts(cur):

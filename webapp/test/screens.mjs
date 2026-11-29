@@ -10987,6 +10987,11 @@ try {
 		await page.goto(`http://localhost:${PORT}/halcyon`, { waitUntil: "load" });
 		const menu = await page.waitForSelector(".halcyon .hr-menu", { timeout: 30_000 }).then(() => true).catch(() => false);
 		check("the page opens on the main menu, from the server's state", menu);
+		await page.getByRole("button", { name: "How to play", exact: true }).click();
+		const rules = page.getByRole("dialog", { name: "How to play Halcyon Rift" });
+		check("the rules cover combat, gear, survival and the forge", await rules.getByRole("heading").allTextContents().then((titles) =>
+			["Goal of the Game", "Combat", "Loot and gear", "End of a trip", "At the forge"].every((t) => titles.includes(t))));
+		await rules.getByRole("button", { name: "Got it" }).click();
 		const settings = page.getByRole("dialog", { name: "Settings" });
 		const greybox = settings.getByRole("button", { name: "Greybox", exact: true });
 		const pixelArt = settings.getByRole("button", { name: "Pixel art", exact: true });
@@ -11143,6 +11148,8 @@ try {
 			riftPanel && await page.locator(".hr-rift-preview .hr-portrait").count() === 1
 			&& await page.getByRole("button", { name: "Enter the Shallows" }).count() === 1
 			&& await page.locator(".hr-rift-panel .hr-mod").count() === 0);
+		check("the portal shows difficulty, a named threat and an attainable reward",
+			/First rift.*mortar.*Tidecaller/s.test(await page.locator(".hr-rift-preview").textContent()));
 		await page.getByRole("button", { name: "Customize run" }).click();
 		check("customizing the run opens the full pool of twelve modifiers", await page.locator(".hr-rift-panel .hr-mod").count() === 12);
 		const lootRow = () => page.locator(".hr-mod-sum div").first().textContent().catch(() => "");
@@ -11170,6 +11177,18 @@ try {
 		const runPaint = await painted();
 		check("the dungeon is drawn (the canvas holds the map, not one flat fill)", runPaint.colors >= 6, JSON.stringify(runPaint));
 		check("the inventory stays on screen during the run", await page.locator(".hr-side .hr-grid-inv .hr-slot").count() === 16);
+		const hud = page.getByRole("region", { name: "Rift status" });
+		check("Landfall shows the recovery limit, potion readiness and recall without the sidebar",
+			/Landfall.*Potion ready.*Recall/s.test(await hud.textContent())
+			&& (await hud.getByRole("meter", { name: "Health" }).getAttribute("aria-valuetext")).includes("Recovery limit 100"));
+		await page.keyboard.press("Escape");
+		const liveMenu = page.getByRole("dialog", { name: "Menu", exact: true });
+		check("the in-run menu advertises live combat and leaves the center of the stage clear",
+			await liveMenu.getByText("Combat continues").isVisible() && await liveMenu.getByRole("button", { name: /Recall to town/ }).isVisible());
+		const resume = liveMenu.getByRole("button", { name: "Resume", exact: true });
+		await resume.focus();
+		await page.keyboard.press("Space");
+		check("Space activates the focused menu button without casting", await liveMenu.isHidden());
 		const vit = await page.evaluate(() => {
 			const v = document.querySelector(".hr-vitals");
 			return v && { ...v.dataset, hp: v.querySelector('[data-k="hp-text"]')?.textContent, mp: v.querySelector('[data-k="mp-text"]')?.textContent };
@@ -11218,14 +11237,21 @@ try {
 		await page.keyboard.down("KeyD");
 		await page.waitForTimeout(900);
 		await page.keyboard.up("KeyD");
+		await page.mouse.move(5, 5);
+		await page.keyboard.press("Escape");
+		await liveMenu.getByRole("button", { name: "Resume", exact: true }).focus();
 		await page.keyboard.press("KeyF");
 		const recalled = await page.waitForFunction(() => [...document.querySelectorAll(".hr-notice")].some((n) => n.textContent.startsWith("Recalled to town")),
 			null, { timeout: 15_000 }).then(() => true).catch(() => false);
-		check("F recalls to town and says so in a notification (no banner to click away)", recalled
-			&& await page.locator(".hr-menu").count() === 0 && await page.locator(".hr-notices .hr-notices-btn").count() === 1);
+		check("F recalls from a focused menu and returns to town with a notification", recalled
+			&& await liveMenu.isHidden() && await page.locator(".hr-menu").count() === 0 && await page.locator(".hr-notices .hr-notices-btn").count() === 1);
 		const drained = await page.waitForFunction(() => localStorage.getItem("halcyon.queue.v1.guest") === null,
 			null, { timeout: 15_000 }).then(() => true).catch(() => false);
 		check("the recall reached the server (the device's queue emptied)", drained, String(await queued()));
+		const receipt = page.getByRole("region", { name: "Trip receipt" });
+		await receipt.getByRole("button", { name: "Summary" }).waitFor();
+		check("the saved return offers a receipt and keeps its summary optional",
+			(await receipt.textContent()).includes("Back in town") && await page.locator(".hr-report-overlay").count() === 0);
 		await page.reload({ waitUntil: "load" });
 		await page.waitForSelector(".halcyon .hr-menu", { timeout: 30_000 }).catch(() => {});
 		const kept = await page.locator(".hr-menu-card:not(.hr-menu-new)").count();

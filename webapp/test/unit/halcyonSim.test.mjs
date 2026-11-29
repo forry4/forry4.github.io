@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createSim, step, setGear, wallHit, enchantValue, STAT_SCALE, fingerprint, dsin, dcos, recoveryLimit, statsFor, levelFor, xpProgress, PER_LEVEL, WEAPONS, TPS, REACH, SHIELD_DURATION, ABILITY_COST, MORTAR, inSight, SLOW_FACTOR, SLOW_DURATION, SLOW_RADIUS,
-	SLOW_PULSE, STARFALL_DELAY, COUNTER_WINDOW, COUNTER_GUARD, ENEMY, POTION_HEAL, POTION_COOLDOWN, RECOVERY_MARGIN } from "../../../halcyon/sim.js";
+	SLOW_PULSE, starfallTarget, STARFALL_DELAY, COUNTER_WINDOW, COUNTER_GUARD, ENEMY, POTION_HEAL, POTION_COOLDOWN, RECOVERY_MARGIN } from "../../../halcyon/sim.js";
 
 const load = (s) => JSON.parse(readFileSync(new URL(`./fixtures/halcyon-dungeon-${s}.json`, import.meta.url)));
 const A = load("unit-a"), B = load("unit-b");
@@ -425,8 +425,10 @@ test("the Diviner's star lands where you aim after a beat and hits everything ne
 	assert.ok(e1.hp < h1 && e2.hp < h2, "both enemies under it are hit");
 	const far = createSim(A, DIVINER, { class_id: "diviner" });
 	far.enemies = [];
-	step(far, { ability: true, ax: 40, ay: 0 });
-	assert.ok(Math.abs(far.starfalls[0].x - far.p.x - 8) < 1e-9, "no farther than its range");
+	const target = starfallTarget(far.p, 30, -40);
+	step(far, { ability: true, ax: 30, ay: -40 });
+	assert.deepEqual({ x: far.starfalls[0].x, y: far.starfalls[0].y }, target, "the preview and cast agree");
+	assert.ok(Math.abs(Math.hypot(target.x - far.p.x, target.y - far.p.y) - 8) < 1e-9, "no farther than its range");
 	assert.ok(statsFor(withAp(DIVINER, 1), 1, "diviner").abilityDmg > statsFor(DIVINER, 1, "diviner").abilityDmg, "AP raises its damage");
 });
 

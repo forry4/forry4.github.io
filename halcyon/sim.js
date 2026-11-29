@@ -486,6 +486,12 @@ export function createSim(dungeon, gear = [], hero = {}) {
 
 export const recoveryLimit = (st) => Math.min(st.stats.maxHp, st.p.low + RECOVERY_MARGIN);
 
+export function starfallTarget(p, ax, ay) {
+	const distance = Math.sqrt(ax * ax + ay * ay);
+	const scale = distance > STARFALL_RANGE ? STARFALL_RANGE / distance : 1;
+	return { x: p.x + ax * scale, y: p.y + ay * scale };
+}
+
 const insideRoom = (p, room) => p.x - p.r > room.x0 && p.x + p.r < room.x1;
 // Only cleared encounters grant faster recovery. The entrance and corridors use the base rates.
 export function roomRegenMultiplier(st) {
@@ -521,10 +527,10 @@ function hurtPlayer(st, dmg, src = null) {
 	p.hp -= taken;
 	p.hurt = 8;
 	p.hitAt = st.tick;                                       // Banked Coal starts over
-	st.lastHit = { src, dmg: taken, tick: st.tick };
+	st.lastHit = { src, dmg: taken, tick: st.tick, x: p.x, y: p.y };
 	if (!st.damageNumbers) st.damageNumbers = [];
 	st.damageNumbers.push({ x: p.x, y: p.y, amount: taken, until: st.tick + 45 });
-	st.events.push({ type: "damage", amount: taken, local: true });
+	st.events.push({ type: "damage", amount: taken, src, local: true });
 	if (p.hp < p.low) p.low = Math.max(0, p.hp);
 	if (st.stats.thorns && p.hp > 0) {                       // Thornplate: shards out from the hit
 		const q = UNIQUE.thorns;
@@ -1375,10 +1381,10 @@ export function playerFire(st, input) {
 			st.slowF = s.censer ? UNIQUE.censer.slow : SLOW_FACTOR;
 		} else if (s.abilityKind === "starfall") {
 			// Where the cursor is, no farther than STARFALL_RANGE.
-			const k = al > STARFALL_RANGE ? STARFALL_RANGE / al : 1;
-			(st.starfalls ||= []).push({ x: p.x + ix * k, y: p.y + iy * k, r: STARFALL_RADIUS, dmg: s.abilityDmg,
+			const target = starfallTarget(p, ix, iy);
+			(st.starfalls ||= []).push({ ...target, r: STARFALL_RADIUS, dmg: s.abilityDmg,
 				at: st.tick + STARFALL_DELAY, cast: st.tick, ...(s.crater ? { crater: 1 } : {}) });
-			if (s.echo) st.starfalls.push({ x: p.x + ix * k, y: p.y + iy * k, r: STARFALL_RADIUS,   // the Codex's echo
+			if (s.echo) st.starfalls.push({ ...target, r: STARFALL_RADIUS,   // the Codex's echo
 				dmg: Math.round(s.abilityDmg * s.echo * 100) / 100, at: st.tick + STARFALL_DELAY + UNIQUE.echo.delay, cast: st.tick, echo: true });
 		} else if (s.abilityKind === "counter") {
 			p.counterUntil = st.tick + COUNTER_WINDOW;

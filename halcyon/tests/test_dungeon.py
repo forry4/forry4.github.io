@@ -62,7 +62,9 @@ def test_mirroring_and_every_enemy_type_are_reached():
     for seed in SEEDS:
         d = D.generate("shallows", seed)
         kinds |= {e["type"] for e in d["enemies"].values()}
-        mirrored.add(d["start"]["x"] < 6)            # the entrance's S is left of centre unmirrored
+        court = d["rooms"][-1]
+        mirrored.add(d["enemies"][d["boss"]]["x"] < (court["x0"] + court["x1"]) / 2)
+        assert d["start"]["x"] > 6  # Landfall always approaches from the sea to the west
     assert kinds == {"chaser", "shooter", "radial", "boss"}
     assert mirrored == {False, True}
 
