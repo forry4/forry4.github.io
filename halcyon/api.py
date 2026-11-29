@@ -67,6 +67,7 @@ class RunIn(BaseModel):
     practice: bool = False
     mods: list[str] = Field(default_factory=list, max_length=8)
     boss_rush: bool = False
+    first_trip: bool = False
 
 
 class DescendIn(BaseModel):
@@ -175,11 +176,14 @@ def setup_halcyon(app, get_db_conn, get_user_by_session, token_resolver=None) ->
         return {**view, "dungeons": [{"id": k, "name": v["name"], "boss_name": v["boss_name"],
                                   "requires": (C.REQUIRES.get(k) or (None,))[0],
                                   # this rift's loot at 0..START_MODS modifiers (its own tables)
-                                  "loot": [C.loot_odds(r, *v["quality"]) for r in range(C.START_MODS + 1)]}
+                                  "loot": [C.loot_odds(r, *v["quality"]) for r in range(C.START_MODS + 1)],
+                                  "loot_uniques": {cls: [b for b, _ in D.unique_pool(cls, k)] for cls in C.CLASSES}}
                                  for k, v in D.DUNGEONS.items()],
+                "loot_gear": {cls: [b for b, _ in pool] for cls, pool in D.LOOT_BY_CLASS.items()},
+                "loot_keys": dict(C.KEY_DROPS),
                 # What the panels say: one loot bonus per modifier and per level deeper.
                 "loot_rule": {"per_mod": C.LOOT_PER_MODIFIER, "per_level": C.LOOT_PER_LEVEL, "cap": C.LOOT_BONUS_CAP,
-                              "xp_per_mod": C.MOD_XP, "start_mods": C.START_MODS},
+                              "xp_per_mod": C.MOD_XP, "start_mods": C.START_MODS, "max_depth": D.MAX_LEVEL},
                 "limits": {"vault": C.VAULT_SIZE, "inventory": C.INVENTORY_SIZE,
                            "characters": C.CHARACTER_SLOTS, "equip": list(C.EQUIP_SLOTS)},
                 "classes": [{"id": k, "name": C.CLASS_NAMES[k], "description": C.CLASS_DESCRIPTIONS[k]}
@@ -219,11 +223,12 @@ def setup_halcyon(app, get_db_conn, get_user_by_session, token_resolver=None) ->
         try:
             class_id = S.character_class(connect, who, body.char_id)
             d = D.generate(body.dungeon_id, class_id=class_id, mods=body.mods, boss_rush=body.boss_rush)
+            guided = (lambda: D.generate("shallows", d["seed"], class_id=class_id, first_trip=True)) if body.first_trip else None
             run = S.start_run(connect, who, body.char_id, body.dungeon_id, d["seed"], d,
-                              practice=body.practice)
+                              practice=body.practice, first_trip=guided)
         except S.HalcyonError as e:
             _refuse(e)
-        return {"run_id": run["run_id"], "dungeon": d, "practice": body.practice, "class_id": class_id,
+        return {"run_id": run["run_id"], "dungeon": run["dungeon"], "practice": body.practice, "class_id": class_id,
                 "spent": run["spent"]}
 
     @app.post("/halcyon/runs/{run_id}/descend")

@@ -61,6 +61,18 @@ SHALLOWS_ENTRANCE = [
     "~~~~~~~~..",
 ]
 
+BREAKWATER = [
+    "............",
+    ".....~......",
+    "............",
+    "............",
+    "......E.....",
+    "............",
+    "............",
+    ".....~......",
+    "............",
+]
+
 COMBAT = [
     [
         "................",
@@ -418,6 +430,10 @@ def _pick(rng: random.Random, table) -> object:
     return table[-1][0]
 
 
+def unique_pool(class_id: str, dungeon_id: str) -> tuple:
+    return tuple((b, w) for b, w in UNIQUE_LOOT.get(class_id, ()) if C.UNIQUE_HOME.get(b) == dungeon_id)
+
+
 def _item(rng: random.Random, tier: int, class_id: str, unique: bool = False,
           exclude: frozenset = frozenset(), bonus: float = 0.0, dungeon_id: str = "shallows") -> dict:
     # ONE ENEMY NEVER DROPS THE SAME ITEM TWICE (owner's ask, 2026-11-18): what it
@@ -425,7 +441,7 @@ def _item(rng: random.Random, tier: int, class_id: str, unique: bool = False,
     # item instead (a class may have only one unique).
     left = lambda t: tuple((b, w) for b, w in t if b not in exclude)
     # Only the uniques whose home is THIS dungeon (content.UNIQUE_HOME).
-    table = left(tuple((b, w) for b, w in UNIQUE_LOOT.get(class_id, ()) if C.UNIQUE_HOME.get(b) == dungeon_id)) if unique else ()
+    table = left(unique_pool(class_id, dungeon_id)) if unique else ()
     table = table or left(LOOT_BY_CLASS[class_id]) or LOOT_BY_CLASS[class_id]
     base_id = _pick(rng, table)
     slots = _pick(rng, slot_odds(bonus))
@@ -527,7 +543,8 @@ def _add_dodge_space(room: list[str]) -> list[str]:
 
 
 def generate(dungeon_id: str, seed: str | None = None, class_id: str = "ranger",
-             mods: list[str] | tuple = (), level: int = 1, boss_rush: bool = False) -> dict:
+             mods: list[str] | tuple = (), level: int = 1, boss_rush: bool = False,
+             first_trip: bool = False) -> dict:
     """One level of a run's dungeon, as JSON-safe data. BOSS RUSH (owner's ask,
     2026-11-18) drops the combat rooms at every level: the entrance opens straight
     onto the boss's room."""
@@ -553,9 +570,13 @@ def generate(dungeon_id: str, seed: str | None = None, class_id: str = "ranger",
     if boss_rush:
         combat = []
     shore = dungeon_id == "shallows"
+    first_trip = bool(first_trip and shore and level == 1 and not mods and not boss_rush)
     rooms = [("entrance", SHALLOWS_ENTRANCE if shore else ENTRANCE)]
     rooms += [("combat", t) for t in combat] + [("boss", spec["boss_room"])]
     features = (["Landfall"] + [SHALLOWS_FEATURES[COMBAT.index(t)] for t in combat] + ["Tidewarden's Court"]) if shore else []
+    if first_trip:
+        rooms.insert(1, ("combat", BREAKWATER))
+        features.insert(1, "Breakwater")
     rooms = [(k, _mirror(t) if rng.random() < 0.5 and not (shore and k == "entrance") else list(t)) for k, t in rooms]
     rooms = [(k, _add_dodge_space(t) if k != "entrance" else t) for k, t in rooms]
 
@@ -566,6 +587,7 @@ def generate(dungeon_id: str, seed: str | None = None, class_id: str = "ranger",
 
     enemies, pickups, room_spans, cracks = {}, [], [], {}
     start = boss = None
+    teacher = None
     x = 0
     weights = spec["weights"]
     worth = lambda etype: spec.get("boss_xp", C.ENEMY_XP["boss"]) if etype == "boss" else C.ENEMY_XP[etype]
@@ -602,9 +624,12 @@ def generate(dungeon_id: str, seed: str | None = None, class_id: str = "ranger",
                     start = {"x": gx + 0.5, "y": gy + 0.5}
                 elif ch in "EB":
                     spawns.append((c, r))
-                    eid = add("boss" if ch == "B" else _pick(rng, weights), n, gx, gy)
                     if ch == "B":
-                        boss = eid
+                        boss = add("boss", n, gx, gy)
+                    elif first_trip and n == 1:
+                        teacher = add("radial", n, gx, gy)
+                    else:
+                        add(_pick(rng, weights), n, gx, gy)
         if swarm and kind in ("combat", "boss"):
             extra = SWARM_BOSS if kind == "boss" else -(-len(spawns) * SWARM_ROOM // 1)
             for c, r in _swarm_spots(swarm, t, spawns, int(extra)):
@@ -623,6 +648,10 @@ def generate(dungeon_id: str, seed: str | None = None, class_id: str = "ranger",
 
     drops, n_drop = {}, 0
     for eid, e in enemies.items():
+        if eid == teacher:
+            drops[C.FIRST_TRIP_DROP] = {"base_id": "band_of_vigor", "tier": 1, "slot_count": 1,
+                                        "enchants": [{"id": "max_hp", "q": 0.125}], "enemy": eid}
+            continue
         is_boss = e["type"] == "boss"
         n = _pick(rng, C.drop_count(e["type"], bonus))       # how many items: one roll
         if not is_boss and rng.random() < HEAL_CHANCE:           # a heal orb, dropped where it falls
@@ -656,6 +685,7 @@ def generate(dungeon_id: str, seed: str | None = None, class_id: str = "ranger",
             "mods": mods, "scale": mod_scale(mods, level), "level": level,
             "offers": offers_for(dungeon_id, seed, mods, level), "boss_rush": bool(boss_rush),
             "boss_kind": spec["boss_kind"],
+            **({"first_trip": True, "teacher": teacher} if first_trip else {}),
             **({"hazard": spec["hazard"]} if spec.get("hazard") else {}),
             # Cracks (design §14.4a), one entry per room and group, in a fixed order.
             "cracks": [{"room": n, "group": g, "tiles": t} for (n, g), t in sorted(cracks.items())]}

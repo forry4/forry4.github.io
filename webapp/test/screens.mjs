@@ -11148,8 +11148,11 @@ try {
 			riftPanel && await page.locator(".hr-rift-preview .hr-portrait").count() === 1
 			&& await page.getByRole("button", { name: "Enter the Shallows" }).count() === 1
 			&& await page.locator(".hr-rift-panel .hr-mod").count() === 0);
-		check("the portal shows difficulty, a named threat and an attainable reward",
-			/First rift.*mortar.*Tidecaller/s.test(await page.locator(".hr-rift-preview").textContent()));
+		const lootIcon = page.getByRole("button", { name: "Show loot table" });
+		check("the portal shows the threat and an icon for inspecting loot",
+			/First rift.*mortar/s.test(await page.locator(".hr-rift-preview").textContent())
+			&& (await lootIcon.locator("img").getAttribute("src")).endsWith("/tidecaller.png")
+			&& !/Tidecaller/.test(await page.locator(".hr-rift-preview").textContent()));
 		await page.getByRole("button", { name: "Customize run" }).click();
 		check("customizing the run opens the full pool of twelve modifiers", await page.locator(".hr-rift-panel .hr-mod").count() === 12);
 		const lootRow = () => page.locator(".hr-mod-sum div").first().textContent().catch(() => "");
@@ -11168,6 +11171,17 @@ try {
 		check("three modifiers at most to start: the other nine wait, and Loot reads +30%",
 			capped.filter(([on]) => on).length === 3 && capped.filter(([on, off]) => !on && off).length === 9 && three === "Loot+30%",
 			JSON.stringify([capped, three]));
+		await lootIcon.click();
+		const lootTable = page.getByRole("dialog", { name: "Loot table", exact: true });
+		await page.keyboard.press("KeyE");
+		check("the loot icon opens the selected run's drop rates and class uniques without entering",
+			await lootTable.isVisible() && await lootTable.getByRole("rowheader", { name: "Unique", exact: true }).isVisible()
+			&& /18\.7% of regular enemy kills/.test(await lootTable.textContent())
+			&& await lootTable.getByText("Tidecaller", { exact: true }).isVisible()
+			&& await page.locator(".hr-canvas-run").count() === 0);
+		await page.keyboard.press("Escape");
+		await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Show loot table");
+		check("Escape returns to the same portal and modifier selection", await lootTable.isHidden() && await lootRow() === "Loot+10%");
 		const runReq = page.waitForRequest((r) => r.url().endsWith("/halcyon/runs") && r.method() === "POST", { timeout: 15_000 }).catch(() => null);
 		await page.locator(".hr-rift-panel .btn-gold").click();
 		const stage = await page.waitForSelector(".hr-canvas-run", { timeout: 15_000 }).then(() => true).catch(() => false);
@@ -11178,13 +11192,23 @@ try {
 		check("the dungeon is drawn (the canvas holds the map, not one flat fill)", runPaint.colors >= 6, JSON.stringify(runPaint));
 		check("the inventory stays on screen during the run", await page.locator(".hr-side .hr-grid-inv .hr-slot").count() === 16);
 		const hud = page.getByRole("region", { name: "Rift status" });
-		check("Landfall shows the recovery limit, potion readiness and recall without the sidebar",
-			/Landfall.*Potion ready.*Recall/s.test(await hud.textContent())
-			&& (await hud.getByRole("meter", { name: "Health" }).getAttribute("aria-valuetext")).includes("Recovery limit 100"));
+		check("the run keeps potion readiness by Menu and clears the encounter card from the top left",
+			/Potion ready/.test(await hud.textContent())
+			&& await hud.locator("..").getByRole("button", { name: "Menu", exact: true }).isVisible()
+			&& await page.locator(".hr-rift-hud").count() === 0
+			&& await page.locator(".hr-canvas-run").evaluate((c) => ["auto", "default"].includes(getComputedStyle(c).cursor)));
 		await page.keyboard.press("Escape");
 		const liveMenu = page.getByRole("dialog", { name: "Menu", exact: true });
 		check("the in-run menu advertises live combat and leaves the center of the stage clear",
 			await liveMenu.getByText("Combat continues").isVisible() && await liveMenu.getByRole("button", { name: /Recall to town/ }).isVisible());
+		const menuFits = () => liveMenu.evaluate((dialog) => dialog.scrollWidth === dialog.clientWidth
+			&& [...dialog.querySelectorAll("button")].every((b) => b.scrollWidth <= b.clientWidth));
+		const wideView = page.viewportSize();
+		const desktopMenuFits = await menuFits();
+		await page.setViewportSize({ width: 390, height: 760 });
+		check("the run menu fits in the stage without horizontal overflow on desktop and narrow screens",
+			desktopMenuFits && await menuFits() && await liveMenu.getByRole("button", { name: "Recall & exit to main menu" }).isVisible());
+		await page.setViewportSize(wideView);
 		const resume = liveMenu.getByRole("button", { name: "Resume", exact: true });
 		await resume.focus();
 		await page.keyboard.press("Space");

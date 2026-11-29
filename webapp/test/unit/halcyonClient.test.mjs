@@ -93,6 +93,53 @@ test("a run that reported nothing does not block the next one", () => {
 	assert.equal(c.pendingRun(), null);
 });
 
+test("storage failure leaves a working in-memory queue and a confirmed ending", async () => {
+	localStorage.setItem = () => { throw new Error("storage unavailable"); };
+	const srv = fakeServer({
+		"/halcyon/runs/r1/events": (b) => [200, { status: "recalled", last_seq: b.events.at(-1).seq, refused: [] }],
+	});
+	const c = makeClient(ACCOUNT, { base: "http://x", fetchImpl: srv.fetchImpl });
+	c.beginRun("r1");
+	c.report({ type: "pickup", drop: "d1", slot: 0 });
+	c.report({ type: "recall" });
+	assert.equal(c.pendingRun(), "r1");
+	assert.equal((await c.runResult("r1")).status, "recalled");
+	assert.deepEqual(srv.calls[0].body.events.map((e) => [e.seq, e.type]), [[1, "pickup"], [2, "recall"]]);
+	assert.equal(c.pendingRun(), null);
+});
+
+test("reopening a character waits for its pending run reports to land", async () => {
+	let up = false;
+	const srv = fakeServer({
+		"/halcyon/runs/r1/events": () => up ? [200, { status: "recalled", last_seq: 1, refused: [] }] : [503, {}],
+		"/halcyon/characters/c1/open": () => [200, {}],
+	});
+	const c = makeClient(ACCOUNT, { base: "http://x", fetchImpl: srv.fetchImpl });
+	c.beginRun("r1");
+	c.report({ type: "recall" });
+	const reload = makeClient(ACCOUNT, { base: "http://x", fetchImpl: srv.fetchImpl });
+	await assert.rejects(reload.openCharacter("c1"), /still being saved/);
+	assert.equal(srv.calls.length, 1);
+	up = true;
+	await reload.openCharacter("c1");
+	assert.deepEqual(srv.calls.slice(1).map((x) => x.path), ["/halcyon/runs/r1/events", "/halcyon/characters/c1/open"]);
+});
+
+test("an already closed run retires its unacknowledged tail without deleting a newer tab's queue", async () => {
+	const srv = fakeServer({ "/halcyon/runs/r1/events": () => [200, { status: "recalled", last_seq: 1, refused: [] }] });
+	const c = makeClient(ACCOUNT, { base: "http://x", fetchImpl: srv.fetchImpl });
+	c.beginRun("r1");
+	c.report({ type: "kill", enemy: "e1" });
+	c.report({ type: "recall" });
+	const another = makeClient(ACCOUNT, { base: "http://x", fetchImpl: srv.fetchImpl });
+	another.beginRun("r2");
+	another.report({ type: "recall" });
+	const result = await c.runResult("r1");
+	assert.equal(result.unapplied, 1);
+	assert.equal(c.pendingRun(), null);
+	assert.equal(JSON.parse(localStorage.getItem("halcyon.queue.v1.u.u1")).run_id, "r2");
+});
+
 test("an account's queue and a guest's are separate", () => {
 	const a = makeClient(ACCOUNT, { base: "http://x" });
 	a.beginRun("r1");

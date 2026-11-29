@@ -69,56 +69,91 @@ export function makeClient(authUser, { base = BACKEND_HTTP, fetchImpl = (...a) =
 
 	// ── the queue: { run_id, next, pending: [{seq, type, ...}] } ─────────────
 	const loadQueue = () => read(queueKey(who));
-	const saveQueue = (q) => write(queueKey(who), q);
+	let queue = loadQueue();
+	let lastReply = null;
+
+	function saveQueue(next, begin = false) {
+		const runId = queue?.run_id;
+		queue = next;
+		const disk = loadQueue();
+		// An older tab can still finish sending its own run. Its reply must never
+		// delete the newer tab's pending events.
+		if (begin || !disk || disk.run_id === runId) write(queueKey(who), next);
+	}
 
 	function beginRun(runId) {
-		saveQueue({ run_id: runId, next: 1, pending: [] });
+		saveQueue({ run_id: runId, next: 1, pending: [] }, true);
 	}
 	function report(ev) {
-		const q = loadQueue();
-		if (!q) return null;
-		const numbered = { ...ev, seq: q.next };
-		q.next += 1;
-		q.pending.push(numbered);
-		saveQueue(q);
+		if (!queue) return null;
+		const numbered = { ...ev, seq: queue.next };
+		saveQueue({ ...queue, next: queue.next + 1, pending: [...queue.pending, numbered] });
 		return numbered;
 	}
+	const eventPath = (runId) => `/halcyon/runs/${encodeURIComponent(runId)}/events`;
+	const gone = (e) => e instanceof HalcyonHttpError && e.status === 409 && e.message === "no such run";
 	let inFlight = null;
 	/* Send what is pending. Resolves to the server's answer, or null when there is
 	 * nothing to send or the server cannot be reached (the queue is kept). */
 	function flush({ keepalive = false } = {}) {
-		if (inFlight) return inFlight.then(() => flush({ keepalive }));
-		const q = loadQueue();
-		if (!q || !q.pending.length) return Promise.resolve(null);
-		const sent = q.pending.slice(0, 500);
-		inFlight = request(`/halcyon/runs/${encodeURIComponent(q.run_id)}/events`, { events: sent }, { keepalive })
-			.then((out) => {
-				const now = loadQueue();
-				if (now && now.run_id === q.run_id) {
-					now.pending = now.pending.filter((e) => e.seq > out.last_seq);
-					// A closed run takes nothing more; a run that is still open may.
-					saveQueue(out.status !== "open" && !now.pending.length ? null : now);
+		if (inFlight) return inFlight;
+		if (!queue?.pending.length) return Promise.resolve(null);
+		const runId = queue.run_id;
+		inFlight = (async () => {
+			let reply = null;
+			while (queue?.run_id === runId && queue.pending.length) {
+				const sent = queue.pending.slice(0, 500);
+				let out;
+				try {
+					out = await request(eventPath(runId), { events: sent }, { keepalive });
+				} catch (e) {
+					if (!gone(e)) return reply;
+					out = { status: "unavailable", last_seq: 0, refused: [] };
 				}
-				return out;
-			})
-			.catch((e) => {
-				// The server does not know this run (another device, a pruned guest): nothing
-				// in the queue can ever be delivered, so holding it would block the next run.
-				if (e instanceof HalcyonHttpError && (e.status === 409 || e.status === 401)) saveQueue(null);
-				return null;
-			})
-			.finally(() => { inFlight = null; });
+				if (queue?.run_id !== runId) return reply;
+				const pending = queue.pending.filter((e) => e.seq > out.last_seq);
+				const closed = out.status !== "open";
+				reply = lastReply = { ...out, runId, unapplied: closed ? pending.length : 0 };
+				saveQueue(closed ? null : { ...queue, pending });
+				// A terminal reply is authoritative even if the close happened before
+				// the unsent tail. A gap in an open run is kept for recovery.
+				if (closed || out.last_seq < sent[0].seq || keepalive) break;
+			}
+			return reply;
+		})().finally(() => { inFlight = null; });
 		return inFlight;
+	}
+
+	async function flushBeforeTravel() {
+		await flush();
+		if (queue?.pending.length) throw new Error("Your last trip is still being saved. Try again in a moment.");
+	}
+
+	async function runResult(runId) {
+		await flush();
+		if (queue?.run_id === runId && queue.pending.length) return null;
+		if (lastReply?.runId === runId && lastReply.status !== "open") return lastReply;
+		try {
+			return await request(eventPath(runId), { events: [] });
+		} catch (e) {
+			return gone(e) ? { status: "unavailable" } : null;
+		}
 	}
 
 	return {
 		who,
 		state: () => request("/halcyon/state"),
 		createCharacter: (slot, classId = "ranger") => request("/halcyon/characters", { slot, class_id: classId }),
-		openCharacter: (charId) => request(`/halcyon/characters/${encodeURIComponent(charId)}/open`, {}),
+		openCharacter: async (charId) => {
+			await flushBeforeTravel();
+			return request(`/halcyon/characters/${encodeURIComponent(charId)}/open`, {});
+		},
 		leaveTown: (charId) => request(`/halcyon/characters/${encodeURIComponent(charId)}/leave`, {}),
-		startRun: (charId, dungeonId = "shallows", practice = false, mods = [], bossRush = false) => request("/halcyon/runs",
-			{ char_id: charId, dungeon_id: dungeonId, practice, mods, boss_rush: bossRush }),
+		startRun: async (charId, dungeonId = "shallows", practice = false, mods = [], bossRush = false, firstTrip = false) => {
+			await flushBeforeTravel();
+			return request("/halcyon/runs", { char_id: charId, dungeon_id: dungeonId, practice, mods, boss_rush: bossRush,
+				...(firstTrip ? { first_trip: true } : {}) });
+		},
 		descend: (runId, mod, fromLevel) => request(`/halcyon/runs/${encodeURIComponent(runId)}/descend`,
 			{ mod, from_level: fromLevel }),
 		move: (itemId, to, version) => request(`/halcyon/items/${encodeURIComponent(itemId)}/move`, { to, version }),
@@ -129,6 +164,6 @@ export function makeClient(authUser, { base = BACKEND_HTTP, fetchImpl = (...a) =
 		salvage: (itemId, version) => request(`/halcyon/items/${encodeURIComponent(itemId)}/salvage`, { version }),
 		// A run with nothing left to deliver is not "pending": an open run that reported
 		// nothing (the tab closed at once) is the server's to close, not the queue's.
-		beginRun, report, flush, pendingRun: () => { const q = loadQueue(); return q && q.pending.length ? q.run_id : null; },
+		beginRun, report, flush, runResult, pendingRun: () => queue?.pending.length ? queue.run_id : null,
 	};
 }

@@ -121,6 +121,53 @@ def test_going_deeper_through_the_routes(app):
     assert out == {"status": "completed", "last_seq": 3, "refused": []}
 
 
+def test_portal_exposes_entry_loot_by_realm_modifier_and_class(app):
+    who = owner_dep(app)("tok", None, None)
+    view = route(app, "GET", "/halcyon/state")(who)
+    assert view["loot_keys"] == dict(C.KEY_DROPS)
+    assert "longbow" in view["loot_gear"]["ranger"]
+    assert "longbow" not in view["loot_gear"]["paladin"]
+    shallows, fracture, ashen = view["dungeons"]
+    assert "oathhammer" in fracture["loot_uniques"]["paladin"]
+    assert "oathhammer" not in fracture["loot_uniques"]["ranger"]
+    assert "oathhammer" not in shallows["loot_uniques"]["paladin"]
+    base, modified = ashen["loot"][:2]
+    assert set(base["gear_quality"]["enemy"]) == {"t3", "t4", "t5"}
+    assert set(base["gear_quality"]["boss"]) == {"t4", "t5", "t6", "t7", "unique"}
+    assert base["boss_counts"] == {1: 0.45, 2: 0.4, 3: 0.15}
+    assert modified["enemy_drop"] == pytest.approx(0.187)
+    assert sum(modified["boss_counts"].values()) == pytest.approx(1)
+    assert modified["boss_unique"] == pytest.approx(base["boss_unique"] * 1.1)
+
+
+def test_a_guided_trip_teaches_one_radial_and_awards_one_first_find_per_owner(app):
+    who = owner_dep(app)("tok", None, None)
+    create = route(app, "POST", "/halcyon/characters")
+    first = create(A.CharacterIn(slot=0, class_id="paladin"), who)
+    other = create(A.CharacterIn(slot=1), who)
+    start = route(app, "POST", "/halcyon/runs")
+    events = route(app, "POST", "/halcyon/runs/{run_id}/events")
+    args = A.RunIn(char_id=first["char_id"], first_trip=True)
+    run = start(args, who)
+    d = run["dungeon"]
+    eid = d["teacher"]
+    assert d["first_trip"] and d["rooms"][1]["feature"] == "Breakwater"
+    assert [e["type"] for e in d["enemies"].values() if e["room"] == 1] == ["radial"]
+    assert d["drops"][C.FIRST_TRIP_DROP]["enemy"] == eid
+    assert d["drops"][C.FIRST_TRIP_DROP]["base_id"] == "band_of_vigor"
+    assert "teacher" not in start(A.RunIn(char_id=other["char_id"], first_trip=True), who)["dungeon"]
+
+    # An empty return leaves the same lesson available.
+    events(run["run_id"], A.EventsIn(events=[{"seq": 1, "type": "recall"}]), who)
+    run = start(args, who)
+    out = events(run["run_id"], A.EventsIn(events=[
+        {"seq": 1, "type": "kill", "enemy": run["dungeon"]["teacher"]},
+        {"seq": 2, "type": "pickup", "drop": C.FIRST_TRIP_DROP, "slot": 0},
+        {"seq": 3, "type": "recall"}]), who)
+    assert out == {"status": "recalled", "last_seq": 3, "refused": []}
+    assert C.FIRST_TRIP_DROP not in start(args, who)["dungeon"]["drops"]
+
+
 def test_character_menu_starts_class_specific_practice_runs(app):
     who = owner_dep(app)("tok", None, None)
     ch = route(app, "POST", "/halcyon/characters")(A.CharacterIn(slot=0, class_id="paladin"), who)

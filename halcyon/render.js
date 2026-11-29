@@ -7,7 +7,7 @@
  * rock), the player cyan/white, every enemy and every enemy shot red/orange/
  * magenta, pickups gold (loot) and green (healing).
  */
-import { recoveryLimit, starfallTarget, STARFALL_DELAY, STARFALL_RADIUS, TPS, ABILITY_COST, MORTAR, FAULT, VENT } from "./sim.js";
+import { recoveryLimit, STARFALL_DELAY, TPS, ABILITY_COST, MORTAR, FAULT, VENT } from "./sim.js";
 import { drawSprite, drawTile, artPx, artStamp, PALETTE, sprite } from "./art.js";
 import { cachedLayer } from "../shared/mapCache.js";
 import { clamp01, DEFEAT_TICKS, gait, spriteFacing } from "./motion.js";
@@ -243,10 +243,6 @@ function paintCoastalSand(g, st, x, y, X, Y, px, tile, seed) {
 	if (wet(-1, 0) && seed % 4 === 0) {
 		rect(1, 3, 2, 4, "#7a825f"); rect(3, 7, 2, 4, "#7a825f");
 		rect(4, 3, 1, 7, "#9a9b71"); rect(0, 10, 4, 2, "#858d66");
-	}
-	const land = st.rooms?.[0];
-	if (land?.feature === "Landfall" && x >= land.x0 + 4 && x < land.x1 && y === st.doorY) {
-		rect(3, 8, 9, 3, "#938b72"); rect(4, 7, 7, 2, "#beb193");
 	}
 }
 
@@ -743,12 +739,44 @@ function drawShallowsLight(g, st, sx, sy, px, width, height) {
 
 function drawRiftExit(g, X, Y, px, deeper, tick, calm) {
 	const rect = pixelSpace(g, X, Y, px);
+	if (deeper && g.createRadialGradient) {
+		const r = px * 1.4, y = Y - px * 0.24;
+		const glow = g.createRadialGradient(X, y, 0, X, y, r);
+		glow.addColorStop(0, "#ffc17865");
+		glow.addColorStop(1, "#e8615a00");
+		circle(g, X, y, r, glow);
+	}
 	shadow(g, X, Y + px * 0.12, px, 0.56);
 	if (deeper) {
-		rect(-10, -7, 20, 16, "#271d24");
-		rect(-8, -6, 16, 13, "#82644b");
-		rect(-6, -5, 12, 11, "#3d292c");
-		for (let i = 0; i < 4; i++) rect(-5 + i, -4 + i * 3, 10 - i * 2, 2, ["#f6c373", "#d78b51", "#9b5b41", "#61363b"][i]);
+		// The opening recedes to an ember-lit stairwell between two stone piers.
+		rect(-14, 5, 28, 5, "#231b25");
+		rect(-12, -11, 24, 18, "#231b25");
+		rect(-9, -16, 18, 12, "#30232c");
+		rect(-6, -19, 12, 8, "#30232c");
+		rect(-11, -10, 22, 15, "#72464a");
+		rect(-8, -15, 16, 12, "#9d5a50");
+		rect(-5, -18, 10, 7, "#bb795d");
+		rect(-3, -17, 6, 2, "#e7ae75");
+		rect(-6, -12, 12, 16, "#602e3b");
+		rect(-4, -14, 8, 10, "#391f32");
+		rect(-2, -13, 4, 8, "#b15a5b");
+		rect(-1, -12, 2, 6, "#f58d66");
+		rect(0, -11, 1, 4, "#ffe3ad");
+		for (const x of [-11, 7]) {
+			rect(x, -8, 4, 14, "#58404a");
+			rect(x, -8, 4, 2, "#b78062");
+			rect(x, -2, 4, 1, "#312632");
+			rect(x, 3, 4, 2, "#98604f");
+			rect(x - 1, 6, 6, 2, "#3d2e37");
+		}
+		rect(-5, -5, 10, 3, "#b87156"); rect(-4, -5, 8, 1, "#eeaa66");
+		rect(-6, -1, 12, 4, "#92534b"); rect(-5, -1, 10, 1, "#f4ba79");
+		rect(-7, 4, 14, 4, "#6e4246"); rect(-6, 4, 12, 1, "#f9c68f");
+		rect(-8, 9, 16, 2, "#cb88545c");
+		if (!calm) {
+			ember(g, X - px * 0.25, Y + px * 0.25, px, tick, "#ffd591");
+			ember(g, X + px * 0.22, Y + px * 0.16, px, tick + 16, "#ef9762");
+		}
 		return;
 	}
 	rect(-10, -11, 20, 18, "#172331"); rect(-7, -15, 14, 24, "#172331");
@@ -803,7 +831,6 @@ export function draw(g, st, { width, height, px, aim, notes = [], at = here, bag
 	}
 	g.restore();
 	drawHazards(g, st, sx, sy, px, calm, motion);
-	drawStarfallAim(g, st, pp, aim, sx, sy, px);
 
 	for (const h of st.pickups) {                     // healing: green, a cross
 		const X = sx(h.x), ground = sy(h.y), s = px * 0.16;
@@ -1117,22 +1144,8 @@ function drawMinimap(g, st, { width, ui, dpr, bagBest, player = st.p }) {
 	dot(player, 2.8, "#ffffff");
 }
 
-function drawStarfallAim(g, st, pp, aim, sx, sy, px) {
-	if (!aim || st.status === "dead" || st.stats.abilityKind !== "starfall") return;
-	const target = starfallTarget(pp, aim.x, aim.y);
-	const X = sx(target.x), Y = sy(target.y), R = STARFALL_RADIUS * px;
-	const ready = st.p.mp >= (st.stats.abilityCost ?? ABILITY_COST) && !st.p.abilityCd;
-	const cross = px * 0.15;
-	g.lineWidth = Math.max(1, px * 0.045);
-	g.strokeStyle = ready ? "#e0cdff" : "#adb0b9";
-	g.setLineDash([px * 0.1, px * 0.18]);
-	g.beginPath(); g.arc(X, Y, R, 0, 2 * Math.PI); g.stroke(); g.setLineDash([]);
-	g.beginPath(); g.moveTo(X - cross, Y); g.lineTo(X + cross, Y);
-	g.moveTo(X, Y - cross); g.lineTo(X, Y + cross); g.stroke();
-}
-
-/* The boss's mortar: burning ground (a flickering orange pool that fades in its last
- * second), and each shell's landing spot, ringed red and filling as it comes. */
+/* The blast footprint is filled from the moment it appears. Brighter heat grows
+ * inside it before impact, then spreads across the burning ground. */
 function drawHazards(g, st, sx, sy, px, calm, motion) {
 	for (const spot of motion?.scorch() || []) {
 		const fade = (1 - (st.tick - spot.at) / 35) * 0.38;
@@ -1148,34 +1161,28 @@ function drawHazards(g, st, sx, sy, px, calm, motion) {
 		const left = f.until - st.tick, fade = Math.min(1, left / TPS);
 		const flick = calm ? 1 : 0.85 + 0.15 * Math.sin((st.tick + f.x * 7) * 0.35);
 		const X = sx(f.x), Y = sy(f.y), r = px * f.r;
-		circle(g, X, Y, r, "rgba(215,85,44," + (0.12 + 0.32 * fade * flick) + ")");
-		circle(g, X, Y, r * 0.52, "rgba(255,182,83," + (0.26 * fade * flick) + ")");
-		g.strokeStyle = "#bd513c"; g.lineWidth = Math.max(2, px * 0.06);
-		g.beginPath(); g.arc(X, Y, r, 0, Math.PI * 2); g.stroke();
-		g.strokeStyle = "#ffc08a"; g.lineWidth = Math.max(1, px * 0.032);
-		g.beginPath();
-		for (let i = 0; i < 8; i++) {
-			const a = i * Math.PI / 4, dx = Math.cos(a) * r, dy = Math.sin(a) * r;
-			g.moveTo(X + dx, Y + dy); g.lineTo(X + dx * 0.83, Y + dy * 0.83);
-		}
-		g.stroke();
-		if (!calm && fade > 0.3) ember(g, sx(f.x), sy(f.y), px, st.tick + Math.floor(f.x * 17), "#ffad56");
+		const fill = `rgba(175,48,37,${0.28 + 0.35 * fade * flick})`;
+		if (g.createRadialGradient) {
+			const heat = g.createRadialGradient(X, Y, 0, X, Y, r);
+			heat.addColorStop(0, `rgba(255,177,69,${0.3 + 0.55 * fade * flick})`);
+			heat.addColorStop(0.52, `rgba(225,92,45,${0.27 + 0.53 * fade * flick})`);
+			heat.addColorStop(1, fill);
+			circle(g, X, Y, r, heat);
+		} else circle(g, X, Y, r, fill);
+		if (!calm && fade > 0.3) ember(g, X, Y, px, st.tick + Math.floor(f.x * 17), "#ffad56");
 	}
-	const lw = Math.max(2, px * 0.07);
 	for (const m of st.mortars || []) {
 		const k = Math.min(1, Math.max(0, 1 - (m.at - st.tick) / (m.d || MORTAR.delay)));
 		const vent = m.src === VENT.impact;
-		g.strokeStyle = "#512a30"; g.lineWidth = lw + Math.max(2, px * 0.05);
-		g.beginPath(); g.arc(sx(m.x), sy(m.y), px * m.r, 0, Math.PI * 2); g.stroke();
-		g.strokeStyle = vent ? "#ffc261" : "#ff795e"; g.lineWidth = lw;
-		g.setLineDash([px * (0.18 + k * 0.3), px * (0.19 - k * 0.12)]);
-		g.beginPath(); g.arc(sx(m.x), sy(m.y), px * m.r, 0, Math.PI * 2); g.stroke();
-		g.setLineDash([]);
-		circle(g, sx(m.x), sy(m.y), px * m.r * k, vent ? "rgba(255,164,58,.32)" : "rgba(255,90,60,.3)");
-		const x = sx(m.x), y = sy(m.y), a = px * 0.18;
-		g.strokeStyle = "#ffe1ac"; g.lineWidth = Math.max(1, px * 0.042);
-		g.beginPath(); g.moveTo(x - a, y - a); g.lineTo(x + a, y + a);
-		g.moveTo(x + a, y - a); g.lineTo(x - a, y + a); g.stroke();
+		const x = sx(m.x), y = sy(m.y), r = px * m.r;
+		circle(g, x, y, r, vent ? "#9c581f80" : "#9b332c80");
+		const hot = r * Math.sqrt(k);
+		if (hot > 0 && g.createRadialGradient) {
+			const heat = g.createRadialGradient(x, y, 0, x, y, hot);
+			heat.addColorStop(0, vent ? "#ffbd5fd9" : "#ff926cd9");
+			heat.addColorStop(1, vent ? "#ffbd5f00" : "#ff926c00");
+			circle(g, x, y, hot, heat);
+		} else circle(g, x, y, hot, vent ? "#ffbd5f80" : "#ff926c80");
 	}
 }
 
@@ -1414,8 +1421,8 @@ function drawDamageNumbers(g, numbers, sx, sy, px, tick) {
 	g.textAlign = "left";
 }
 
-function label(g, text, X, Y, px, color = "#f4efe4") {
-	g.font = `600 ${Math.round(Math.max(12, px * 0.36))}px "Cinzel", Georgia, serif`;
+function label(g, text, X, Y, px, color = "#f4efe4", dpr = 1) {
+	g.font = `600 ${Math.round(Math.max(12 * dpr, px * 0.36))}px "Cinzel", Georgia, serif`;
 	g.textAlign = "center"; g.textBaseline = "middle";
 	g.fillStyle = "rgba(10,12,14,.75)"; g.fillText(text, X + 1, Y + 1.5);
 	g.fillStyle = color; g.fillText(text, X, Y);
@@ -1443,19 +1450,6 @@ function drawTownCourt(g, st, ox, oy, px, tick, calm) {
 	court(-7, 114, 14, 8, "#5e4b60");
 	court(-4, 111, 8, 14, "#5e4b60");
 	court(-2, 114, 4, 8, "#867076");
-
-	const shallows = st.stations.find((s) => s.realm === "shallows");
-	if (shallows) {
-		const path = at(shallows.x, shallows.y);
-		path(-15, 1, 30, 10, "#615668");
-		path(-12, 3, 24, 4, "#786878");
-		for (const [x, y] of [[52, 71], [34, 65], [17, 57], [6, 46], [0, 33], [0, 20]]) {
-			path(x - 5, y - 2, 10, 5, "#615666");
-			path(x - 4, y - 3, 8, 5, "#82716b");
-			path(x - 3, y - 3, 6, 1, "#a18a70");
-			path(x - 2, y - 2, 4, 2, "#93816e");
-		}
-	}
 
 	if (sprite("deco.town.light")) {
 		for (const x of [4.4, 17.6]) {
@@ -1491,7 +1485,8 @@ function drawTownCourt(g, st, ox, oy, px, tick, calm) {
 }
 
 export function drawTown(g, st, { width, height, px, at = here, notes = [], prompt = null, aim = null,
-	dps = () => 0, auto = false, aiming = false, calm = false, motion = null, frameTick = st.tick, realmLocks = {} }) {
+	dps = () => 0, auto = false, aiming = false, calm = false, motion = null, frameTick = st.tick, realmLocks = {},
+	dpr = 1, practiceGuide = false }) {
 	const pp = at(st.p);
 	const { ox, oy } = camera(st, width, height, px, pp);
 	const sx = (x) => ox + x * px, sy = (y) => oy + y * px;
@@ -1549,9 +1544,9 @@ export function drawTown(g, st, { width, height, px, at = here, notes = [], prom
 			lock(-4, -4, 8, 8, "#26202e"); lock(-2, -3, 4, 4, "#baa688");
 			lock(-1, -2, 2, 3, "#26202e"); lock(-3, 0, 6, 3, "#baa688"); lock(0, 1, 1, 1, "#574b50");
 		}
-		if (s.kind !== "portal" || px >= 25 || lit || (!st.near && s.realm === "shallows")) {
+		if (s.kind !== "portal" || px / dpr >= 25 || lit || (!st.near && s.realm === "shallows")) {
 			label(g, s.label, X, Y - (gate ? px * 1.25 : s.hh * px + px * 0.42), px,
-				lit ? "#ffffff" : locked ? "#bdb3c9" : "#e6e1f7");
+				lit ? "#ffffff" : locked ? "#bdb3c9" : "#e6e1f7", dpr);
 		}
 	}
 
@@ -1567,6 +1562,17 @@ export function drawTown(g, st, { width, height, px, at = here, notes = [], prom
 	}
 
 	// The practice posts: a straw target on a stake, and what it is taking a second.
+	if (practiceGuide && st.posts.length) {
+		const post = st.posts.reduce((best, q) => Math.abs(st.p.x - q.x) < Math.abs(st.p.x - best.x) ? q : best);
+		const side = post.x < st.w / 2 ? -1 : 1;
+		const X = sx(post.x + side * 0.7), Y = sy(post.y - 1.55), R = px * 0.38;
+		circle(g, X, Y, R, "rgba(157,224,198,.17)");
+		g.strokeStyle = "#c6e9c7"; g.lineWidth = Math.max(1, px * 0.038);
+		g.setLineDash([R * 0.42, R * 0.23]);
+		g.beginPath(); g.arc(X, Y, R, 0, Math.PI * 2); g.stroke();
+		g.setLineDash([]);
+		label(g, "Stand here", X, Y + px * 0.72, px, "#d8efcf", dpr);
+	}
 	for (const q of st.posts) {
 		const X = sx(q.x), Y = sy(q.y), R = q.r * px;
 		const since = frameTick - (q.hits?.at(-1)?.t ?? -Infinity);
@@ -1579,11 +1585,10 @@ export function drawTown(g, st, { width, height, px, at = here, notes = [], prom
 		}
 		const d = dps(q);
 		// Below the stake: the hit numbers float up from above the post.
-		if (d > 0) label(g, `${d} / s`, X, Y + R * 1.3 + px * 0.38, px, "#e9c25a");
+		if (d > 0) label(g, `${d} / s`, X, Y + R * 1.3 + px * 0.38, px, "#e9c25a", dpr);
 	}
 	drawHazards(g, st, sx, sy, px, calm);              // the player's own fire (the town has no other)
 	drawAbilityFx(g, st, sx, sy, px, pp, calm);
-	drawStarfallAim(g, st, pp, aim, sx, sy, px);
 	const launch = drawPlayer(g, st.p, sx(pp.x), sy(pp.y), px, aim, st.classId, calm, frameTick, motion?.body(st.p), aiming);
 	drawShots(g, st.bullets, sx, sy, px, at, calm, frameTick, { launch, flatLaunch: st.classId === "diviner" });
 	g.font = `bold ${Math.round(Math.max(12, px * 0.4))}px "Crimson Pro", Georgia, serif`;
@@ -1596,11 +1601,11 @@ export function drawTown(g, st, { width, height, px, at = here, notes = [], prom
 	g.textAlign = "left";
 
 	if (prompt) {
-		g.font = `${Math.round(Math.max(14, px * 0.42))}px "Crimson Pro", Georgia, serif`;
-		const w = Math.min(width - 12, g.measureText(prompt).width + 32), Y = height - Math.max(28, px * 0.9);
-		g.fillStyle = "rgba(16,18,20,.78)"; g.fillRect(width / 2 - w / 2, Y - 17, w, 34);
+		g.font = `${Math.round(Math.max(14 * dpr, px * 0.42))}px "Crimson Pro", Georgia, serif`;
+		const w = Math.min(width - 12 * dpr, g.measureText(prompt).width + 32 * dpr), Y = height - Math.max(28 * dpr, px * 0.9);
+		g.fillStyle = "rgba(16,18,20,.78)"; g.fillRect(width / 2 - w / 2, Y - 17 * dpr, w, 34 * dpr);
 		g.fillStyle = "#f4efe4"; g.textAlign = "center"; g.textBaseline = "middle";
-		g.fillText(prompt, width / 2, Y + 1, w - 12);
+		g.fillText(prompt, width / 2, Y + dpr, w - 12 * dpr);
 		g.textAlign = "left";
 	}
 	drawNotes(g, auto ? [...notes, { text: "Auto-fire", color: "#e9c25a" }] : notes, width, height, px);

@@ -1146,7 +1146,8 @@ function bossStep(st, e, d, ux, uy) {
 /* input: { mx, my: -1|0|1; ax, ay: the aim vector (any length); fire: bool;
  *          ability: bool (this tick only); take: drop id | null;
  *          drop: an item the player put down (an opaque key the page names it by);
- *          lift: the key of an item on the floor to take back; potion: bool (this tick only); enter: bool (E on the portal); recall: bool;
+ *          lift: the key of an item on the floor to take back; potion: bool (this tick only);
+ *          enter: bool (use a nearby portal); bank: bool (the cleared-rift button); recall: bool;
  *          gear: the whole equipped list, on the tick it changes (else absent) } */
 export function step(st, input) {
 	st.events = [];
@@ -1212,9 +1213,8 @@ export function step(st, input) {
 		const i = st.floor.findIndex((f) => f.key === input.lift && near(p, f, REACH));
 		if (i >= 0) { st.floor.splice(i, 1); st.events.push({ type: "lift", key: input.lift, local: true }); }
 	}
-	// Leaving is a choice (E), never a step: walking over the portal to reach the
-	// boss's loot must not end the run with that loot still on the floor.
-	if (input.enter && st.portal && near(p, st.portal, REACH)) {
+	// Banking takes an explicit choice so the player can cross the portal to loot.
+	if (st.portal && (input.bank || (input.enter && near(p, st.portal, REACH)))) {
 		st.status = "complete";
 		st.events.push({ type: "complete" });
 		return st;

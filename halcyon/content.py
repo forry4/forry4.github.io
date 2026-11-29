@@ -108,6 +108,7 @@ BASE_ITEMS: dict[str, dict] = {
     "boss_rush_key":  {"slot": "key",    "cls": None,     "kind": "key"},
 }
 DREAM_KEY, BOSS_RUSH_KEY = "dream_key", "boss_rush_key"
+FIRST_TRIP_DROP = "first-find"
 
 # EVERY UNIQUE HAS ONE HOME DUNGEON (owner's ask, 2026-11-19: "there should be an
 # incentive to run specific ones for specific uniques"): only that dungeon's bosses
@@ -431,9 +432,8 @@ def _at_least(q: dict, tier: int) -> float:
 
 
 def loot_odds(rarity: int, enemy: str = "enemy", boss: str = "boss", level: int = 1) -> dict:
-    """The loot at this many modifiers and this level, worked out from the tables above
-    (never typed twice). The panel shows only `loot_bonus` and `xp_bonus`; the rest is
-    for tests and audits. `enemy_hi` / `boss_hi` are the chances of a tier at least
+    """The loot at this many modifiers and this level, worked out from the generator's
+    tables. `enemy_hi` / `boss_hi` are the chances of a tier at least
     `*_hi_tier` — one above the table's lowest tier for enemies, two above for the boss."""
     bonus = loot_bonus(rarity, level)
     boss_t, enemy_t = quality_table(boss, rarity, level), quality_table(enemy, rarity, level)
@@ -447,7 +447,9 @@ def loot_odds(rarity: int, enemy: str = "enemy", boss: str = "boss", level: int 
             "boss_hi_tier": b_hi, "boss_hi": _at_least(boss_q, b_hi),
             "boss_unique": _boss_unique_chance(boss_t, bonus),
             "enemy_drop": 1 - chances(drop_count("chaser", bonus))[0],
-            "boss_items": sum(n * pc for n, pc in counts.items())}
+            "splinter_drop": 1 - chances(drop_count("splinter", bonus))[0],
+            "boss_items": sum(n * pc for n, pc in counts.items()),
+            "boss_counts": counts, "gear_quality": {"enemy": enemy_q, "boss": boss_q}}
 
 
 def base(base_id: str) -> dict:

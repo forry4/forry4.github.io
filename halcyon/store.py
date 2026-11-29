@@ -540,6 +540,7 @@ def _validate_dungeon(dungeon: dict) -> dict:
     return {"enemies": {str(k): v for k, v in enemies.items()}, "boss": boss, "drops": drops,
             "complete_xp": dungeon.get("complete_xp", 0), "class_id": class_id,
             "level": level, "mods": mods, "offers": offers, "boss_rush": bool(dungeon.get("boss_rush")),
+            "first_trip": bool(dungeon.get("first_trip")),
             # Only for the graveyard's words; nothing is decided by it.
             "name": str(dungeon.get("name") or "")[:60]}
 
@@ -618,7 +619,7 @@ def _clear_town_floor(cur, char_id: str, now: float) -> None:
 
 
 def start_run(connect, owner_id: str, char_id: str, dungeon_id: str, seed: str, dungeon: dict,
-              practice: bool = False, now: float | None = None) -> dict:
+              practice: bool = False, now: float | None = None, *, first_trip=None) -> dict:
     """Begin a run with a dungeon the SERVER generated. A run this character
     left open (a closed tab) is closed first, as a recall (design §13.1a).
 
@@ -626,6 +627,7 @@ def start_run(connect, owner_id: str, char_id: str, dungeon_id: str, seed: str, 
     Key in the character's bag, a Boss Rush run a Boss Rush key, and the run does
     not begin without them."""
     now = _now(now)
+    layout = dungeon
     dungeon = _validate_dungeon(dungeon)
     if practice and dungeon["boss_rush"]:
         raise HalcyonError("a Dream Rift has no Boss Rush")
@@ -642,6 +644,17 @@ def start_run(connect, owner_id: str, char_id: str, dungeon_id: str, seed: str, 
         prior = _open_run(cur, char_id)
         if prior:
             _close_run(cur, prior, "recalled", now)
+        if first_trip and not practice and dungeon_id == "shallows" and dungeon["level"] == 1 \
+                and not dungeon["mods"] and not dungeon["boss_rush"]:
+            # Item tombstones record a find even after salvage or death. An abandoned
+            # attempt can be retried, and only one open teaching layout is offered.
+            claimed = _one(cur, "SELECT 1 FROM hr_items WHERE owner_id=? AND origin_drop_id=? LIMIT 1",
+                           (owner_id, C.FIRST_TRIP_DROP))
+            active = _one(cur, "SELECT 1 FROM hr_runs WHERE owner_id=? AND status='open' "
+                          "AND json_extract(dungeon, '$.first_trip')=1 LIMIT 1", (owner_id,))
+            if not claimed and not active:
+                layout = first_trip()
+                dungeon = _validate_dungeon(layout)
         _clear_town_floor(cur, char_id, now)
         spent = []
         for base_id in _key_needed(practice, dungeon["boss_rush"]):
@@ -657,7 +670,7 @@ def start_run(connect, owner_id: str, char_id: str, dungeon_id: str, seed: str, 
                     "VALUES (?,?,?,?,?,?, 'open', ?, ?,?,?,?)",
                     (run_id, char_id, owner_id, dungeon_id, str(seed), C.CONTENT_VERSION, int(bool(practice)),
                      now, now, json.dumps(dungeon), json.dumps({"killed": [], "picked": []})))
-        return {"run_id": run_id, "dungeon": dungeon, "practice": bool(practice), "spent": spent}
+        return {"run_id": run_id, "dungeon": layout, "practice": bool(practice), "spent": spent}
 
 
 def open_character(connect, owner_id: str, char_id: str, now: float | None = None) -> dict:
