@@ -107,6 +107,15 @@ so a 7-damage fire tick read 2.8 on the Paladin (Defense 6) and Ninja (5), and a
 focused Mage shot on the Warden's back 157.5. Defense stays flat (armor: Paladin 6,
 Ninja 5, Ranger 4, Mage 3, Simon 2) with the 40% floor. `bossRushWholeDamage.test.mjs`.
 
+## Class balance notes (2026-11-28)
+
+- **The Mage's focus zone is 3 tiles** (was 2.5; owner's call). Measured with an
+  invincible bot inside each weapon's reach, six bosses: Simon 78.8 s, Paladin 136.3,
+  Mage 145.6, Ranger 146.7, Ninja 148.0 — so in raw damage the Mage only ties the
+  Ranger, while her ability pins her to a spot and his frees him. The wider zone
+  lets her dodge inside it. Simon (the Ring Staff's ten shots at point blank) is the
+  outlier, not yet addressed.
+
 ## The boards (2026-11-28)
 
 - **THE TIME FLOOR.** The browser reports each clear, so `clear()` refuses (409, nothing

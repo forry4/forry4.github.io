@@ -27,7 +27,9 @@ export const TPS = 60;
 export const DT = 1 / TPS;
 const RIFT_BOSSES = new Set(["tidewarden", "breach", "pyre"]);
 const RIFT_PHASE_BREAK = 70;
-const FOCUS_ZONE = { duration: 5 * TPS, radius: 2.5, multiplier: 1.5 };
+// The Mage's zone is 3 tiles (owner, 2026-11-28; was 2.5): her ability ties her to a
+// spot while the Ranger's sets him free, so the zone gives room to dodge inside it.
+const FOCUS_ZONE = { duration: 5 * TPS, radius: 3, multiplier: 1.5 };
 /* The Ranger's SIDESTEP (owner's ask, 2026-11-21, replacing Full Draw): a short dash
  * the way your keys point (toward the aim when none is held), and an arrow of `mult` x
  * your shot loosed at the aim as it starts. */
