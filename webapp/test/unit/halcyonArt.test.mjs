@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { SLOTS, MANIFEST, sheetOf, frameOf, override, drawSprite, drawTile, checkManifest, sprite, artPx } from "../../../halcyon/art.js";
-import { ENEMY, BOSS_HP, CLASS_INFO } from "../../../halcyon/sim.js";
+import { ENEMY, BOSS_HP, CLASS_INFO, TPS } from "../../../halcyon/sim.js";
 import { PALETTES, drawEnemyBody, drawPlayer, drawMap, drawShots, decorations, deepWall } from "../../../halcyon/render.js";
 import { paletteFor, MASTER, isPlayerHue, isHotDanger } from "../../../halcyon/art.js";
 import { createSceneMotion, gait, spriteFacing } from "../../../halcyon/motion.js";
@@ -142,6 +142,56 @@ test("walking, firing and casting share the same living player anchor", () => {
 		}
 		assert.equal(firing.filter(([op]) => op === "drawImage").length, 3, "footwork continues during the swing");
 		assert.ok(firing.some(([op]) => op === "stroke"), "the swing still has a visual cue");
+	} finally { override(key, null); }
+});
+
+test("diagonal shots to the left use the mirrored firing and recovery poses", () => {
+	for (const classId of Object.keys(CLASS_INFO)) {
+		const key = "player." + classId;
+		override(key, {}, MANIFEST[key]);
+		try {
+			for (const y of [-1, 1]) {
+				const aim = { x: -1, y };
+				const p = { r: 0.4, shotPose: { ...aim, tick: 100 } };
+				const body = { shownFacing: { x: 0, y } };
+				const g = fakeG();
+				const launch = drawPlayer(g, p, 300, 250, 48, aim, classId, false, 100, body, true);
+				assert.ok(launch.x < 300, `${classId} should release left for aim y=${y}`);
+				assert.ok(g.calls.some(([op, x, scaleY]) => op === "scale" && x === -1 && scaleY === 1),
+					`${classId} should mirror the side row for aim y=${y}`);
+				const recovery = fakeG();
+				drawPlayer(recovery, p, 300, 250, 48, { x: 0, y }, classId, false, 105, body, true);
+				assert.ok(recovery.calls.some(([op, x]) => op === "scale" && x === -1),
+					`${classId} should finish the shot on the same side while the cursor moves`);
+			}
+		} finally { override(key, null); }
+	}
+});
+
+test("leftward diagonal projectiles move forward from the muzzle through recovery", () => {
+	const key = "shot.player";
+	override(key, {}, MANIFEST[key]);
+	try {
+		for (const y of [-1, 1]) {
+			const px = 60, speed = 15;
+			const xDir = -Math.SQRT1_2, yDir = y * Math.SQRT1_2;
+			const bullet = { owner: "p", launchedAt: 100, r: 0.16, vx: xDir * speed, vy: yDir * speed };
+			const launch = { x: 300 - 42, y: 250 - 21, tick: 100 };
+			let last;
+			for (let age = 0; age <= 6; age++) {
+				const g = fakeG(), distance = (age + 1) * speed * px / TPS;
+				Object.assign(bullet, { x: 300 + xDir * distance, y: 250 + yDir * distance });
+				drawShots(g, [bullet], (x) => x, (v) => v, px, (b) => b, false, 100 + age,
+					{ launch: age < 4 ? launch : null });
+				const [, x, screenY] = g.calls.find(([op]) => op === "translate");
+				if (last) {
+					assert.ok((x - last.x) * xDir + (screenY - last.y) * yDir >= 0,
+						`the projectile moved backwards at age ${age} for aim y=${y}`);
+					if (age === 4) assert.ok(y * (screenY - last.y) > 0, "recovery should continue the visible flight");
+				}
+				last = { x, y: screenY };
+			}
+		}
 	} finally { override(key, null); }
 });
 

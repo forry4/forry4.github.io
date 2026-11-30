@@ -1267,13 +1267,16 @@ export function drawShots(g, bullets, sx, sy, px, at, calm = false, tick = 0, { 
 		let X = sx(bp.x), Y = sy(bp.y);
 		if (b.owner === "p" && !calm && b.launchedAt != null) {
 			const age = tick - b.launchedAt;
+			if (!flatLaunch) Y -= px * 0.34 * clamp01(1 - age / 10);
 			if (launch?.tick === b.launchedAt) {
-				// Blend the staff tip into the true flight path during the first 50 ms.
+				// Blend back to the same path used after release. If the muzzle is
+				// farther along that path, hold the lead until the bullet catches up.
 				const k = clamp01(1 - age / 3);
-				X += (launch.x - X) * k;
-				Y += (launch.y - Y) * k;
-			} else if (!flatLaunch) {
-				Y -= px * 0.34 * clamp01(1 - age / 10);
+				const dx = launch.x - X, dy = launch.y - Y, speed = Math.hypot(b.vx, b.vy) || 1;
+				const ux = b.vx / speed, uy = b.vy / speed;
+				const lead = Math.max(0, dx * ux + dy * uy) * (1 - k);
+				X += dx * k + ux * lead;
+				Y += dy * k + uy * lead;
 			}
 		}
 		if (b.owner === "p" && b.power && !calm) drawPowerTrail(g, X, Y, b, px);
@@ -1335,13 +1338,17 @@ export function drawPlayer(g, p, PX, PY, px, aim, classId = "ranger", calm = fal
 	const sheet = sprite(key)?.sheet;
 	const diviner = classId === "diviner" && sheet?.frames === 6;
 	const posed = classId !== "diviner" && sheet?.frames === 9;
-	const pose = shotAge >= 0 && shotAge < 9 ? shot : casting ? cast : null;
+	const shotPose = shotAge >= 0 && shotAge < 9 ? shot : null;
+	const pose = shotPose || (casting ? cast : null);
 	const poseAge = pose === shot ? shotAge : castAge;
 	const release = !calm && (diviner && attacking || posed && !!pose && poseAge < 4);
 	const windingUp = aiming && p.fireCd > 0 && p.fireCd <= 5;
-	const direction = (release && (diviner ? shot : pose)) || (aiming && cursor) || (casting && cast) || (attacking && shot)
-		|| (walking ? motion.facing : cursor || motion?.facing);
-	const facing = spriteFacing(direction, motion?.shownFacing ?? motion?.facing);
+	const attackAim = shotPose || (release && pose) || (aiming && cursor) || (casting && cast);
+	const direction = attackAim || (walking ? motion.facing : cursor || motion?.facing);
+	// Both diagonals should start on the weapon-facing side row, even if the
+	// player was facing up or down before firing. Keep the shot's aim through recovery.
+	const facing = spriteFacing(attackAim ? { x: attackAim.x * 1.25, y: attackAim.y } : direction,
+		motion?.shownFacing ?? motion?.facing);
 	if (motion) motion.shownFacing = facing;
 	const charge = !calm && casting ? Math.sin(Math.PI * castAge / 15) : 0;
 	const defeat = !calm && motion?.defeatedAt != null ? clamp01((tick - motion.defeatedAt) / DEFEAT_TICKS) : 0;
