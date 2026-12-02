@@ -66,7 +66,7 @@
 /* ── table ─────────────────────────────────────────────────────────────── */
 .bgf-tablewrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);
 	background:var(--surface);}
-.bgf table{border-collapse:collapse;width:100%;min-width:1000px;}
+.bgf table{border-collapse:collapse;width:100%;min-width:1090px;}
 .bgf thead th{position:sticky;top:0;z-index:2;background:var(--surface2);
 	border-bottom:1px solid var(--border);font-size:.68rem;letter-spacing:.1em;
 	text-transform:uppercase;color:var(--text-dim);font-weight:700;text-align:left;
@@ -113,6 +113,13 @@
    poll size no longer has a column of its own to be flagged in */
 .bgf-pc.bgf-thin .bgf-pcnum{color:#c98a3c;}
 .bgf-pc.bgf-thin .bgf-pcnum span{color:#c98a3c;opacity:.7;}
+/* price: the cheapest in-stock English edition delivered to the US; a store abroad says
+   where under it. It links to every seller, so it reads as a link only on hover. */
+.bgf-price{width:92px;white-space:nowrap;font-size:.86rem;}
+.bgf-price a{color:var(--text);text-decoration:none;border-bottom:1px dotted var(--border);}
+.bgf-price a:hover,.bgf-price a:focus-visible{color:var(--gold);border-bottom-color:var(--gold);}
+.bgf-price.bgf-none{color:var(--text-muted);}
+.bgf-from{display:block;font-size:.68rem;color:var(--text-muted);margin-top:2px;}
 
 .bgf-empty{padding:44px 16px;text-align:center;color:var(--text-dim);}
 .bgf-empty b{display:block;color:var(--text);font-size:1rem;margin-bottom:6px;}

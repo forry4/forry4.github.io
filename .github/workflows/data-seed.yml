@@ -24,7 +24,7 @@ jobs:
     env:
       DATA_URL: ${{ vars.DATA_URL }}
       DATA_PUBLISH_TOKEN: ${{ secrets.DATA_PUBLISH_TOKEN }}
-      FILES: steam-filter.json steam-prices.json bgg-filter.json anime-filter.json lol-worlds.json
+      FILES: steam-filter.json steam-prices.json bgg-filter.json bgg-prices.json anime-filter.json lol-worlds.json
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

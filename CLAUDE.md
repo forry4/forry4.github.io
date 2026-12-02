@@ -28,7 +28,7 @@ Per-area detail lives in a `CLAUDE.md` next to the code, loaded when you read fi
 | [`boxpuzzles/CLAUDE.md`](boxpuzzles/CLAUDE.md) | Box Puzzles — Mora Jai-style solo boxes; the rules held to the reference simulator's WASM, the per-box leaderboard whose minimum is server-only |
 | [`bossrush/CLAUDE.md`](bossrush/CLAUDE.md) | Boss Rush — the three-boss speedrun on a deterministic browser sim; **co-op** (two browsers in LOCKSTEP, so `sim.js` must be bit-identical in every engine: no `Math.sin`/`atan2`/`hypot`), its room socket, the solo and co-op boards and films |
 | [`halcyon/CLAUDE.md`](halcyon/CLAUDE.md) | Halcyon Rift (in design) — a real-time ARPG built in the browser; a catalog game whose code lives OUTSIDE `games/` on purpose (public tile since 2026-11-18, `/halcyon`); the item store (one transaction per operation, drops minted once by a UNIQUE index, idempotent run events), the dungeon generator, the HTTP routes and a playable colored-shapes greybox (deterministic browser sim + a device-kept event queue; a walkable town; one screen that never scrolls). Design: `docs/halcyon-rift-*.md` |
-| [`bggfilter/CLAUDE.md`](bggfilter/CLAUDE.md) | BGG Filter — the BoardGameGeek harvest + the frontend-only filter page |
+| [`bggfilter/CLAUDE.md`](bggfilter/CLAUDE.md) | BGG Filter — the BoardGameGeek harvest + the frontend-only filter page, and its weekly US prices (BoardGamePrices.com, by BGG id) |
 | [`steamfilter/CLAUDE.md`](steamfilter/CLAUDE.md) | Steam Filter — the Steam store harvest (English reviews, 90%+ positive) + its filter page, the daily US Steam/eShop prices + sales, and per-account saved / not-interested games |
 | [`astralguide/CLAUDE.md`](astralguide/CLAUDE.md) | Astral Ascent Guide — the wiki harvest, the derived-vs-editorial split, the heuristic synergy index, `/astral/<tab>#<entry>` routing |
 | [`animefilter/CLAUDE.md`](animefilter/CLAUDE.md) | Anime Filter — the top 1000 anime across MAL, AniList and Kitsu, seasons averaged; harvested on a runner (the container can't reach the sites), the z-score combine, English dubs from MAL-Dubs |
@@ -1483,6 +1483,7 @@ Refresh — the update nudge compares the APP id, not the commit (see Stale-tab 
 | LoL Worlds seeds | `lol-worlds.yml` | daily in Oct and Nov, a no-op once the year is complete | Worlds is played then; ONE Leaguepedia query a run. Daily because a shared runner IP can be refused (`lolstats/tools/polite.py`: a block or a spent backoff budget → exit 75, green until Nov 30); ONE hand step a year (SEEDS/SEED_YEARS), and the job fails until it is done |
 | Anime Filter | `anime-harvest.yml` | the 10th of Jan/Apr/Jul/Oct | anime airs in seasons starting those months |
 | BGG Filter | `bgg-harvest.yml` | Mar 1 + Sep 1, ≤3 chained runs | ratings move slowly; first harvested 2026-08-29 |
+| BGG Filter prices | `bgg-prices.yml` | Wednesdays 20:37 | from BoardGamePrices.com by BGG id; restocks, not daily sales, and the source is a widget endpoint, so weekly and paced |
 | Astral Ascent guide | none — by hand | after a game patch | half of it is editorial |
 
 **THE DATA STORE — a refresh without a commit (every scheduled feed, 2026-11-11).**
@@ -1491,7 +1492,7 @@ commit plus a full Pages build. `data-worker/` is the way out: a Workers KV name
 small Cloudflare Worker at `forrestgames-data.forry4.workers.dev` (KV, not R2: R2 needs a billing
 subscription even for free use; KV's free plan has hard limits and cannot be charged for).
 `GET /<name>.json` is public and CORS-open; `PUT` needs the `PUBLISH_TOKEN` bearer and a JSON body.
-- **Every job above** (prices, the Steam harvest, BGG, anime, LoL stats, LoL Worlds) runs
+- **Every job above** (both price jobs, the Steam harvest, BGG, anime, LoL stats, LoL Worlds) runs
   `data-worker/datastore.py take <files>` before its build and `publish <files>` after it.
   TAKE matters as much as publish: every builder builds ON the previous file (prices carries sale
   starts forward AND reads the Steam game list, enrich re-reads the payload, anime/BGG refuse a

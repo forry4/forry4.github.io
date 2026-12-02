@@ -1,0 +1,62 @@
+name: BGG Filter prices
+
+# Re-reads the cheapest in-stock English edition, delivered to the US, for every game in
+# the BGG Filter payload into bgg-prices.json (bggfilter/tools/prices.py). Source:
+# BoardGamePrices.com, which tracks the sellers and files their listings under BGG ids.
+# ~175 requests of 100 games, paced — about an hour.
+#
+# WEEKLY, and slowly, on purpose: the endpoint is the one their price widget uses, not a
+# documented bulk API, and board game prices move with restocks, not daily sales.
+#
+# The data store and commit switches are the Steam prices job's (see steam-prices.yml):
+# vars.DATA_URL set -> PUT to the store; vars.DATA_COMMITS != 'off' -> also commit and
+# deploy. prices.py refuses a thin answer (canaries, against the previous file) and
+# leaves the file untouched when nothing moved, so a quiet week publishes nothing. It
+# reads the BGG payload, so the store's copy of that is taken first too.
+
+on:
+  schedule:
+    - cron: "37 20 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: bgg-prices
+  cancel-in-progress: false
+
+jobs:
+  prices:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Take the published files
+        env:
+          DATA_URL: ${{ vars.DATA_URL }}
+        run: python data-worker/datastore.py take bgg-prices.json bgg-filter.json
+      - name: Read prices
+        run: python -u bggfilter/tools/prices.py
+      - name: Publish to the data store
+        env:
+          DATA_URL: ${{ vars.DATA_URL }}
+          DATA_PUBLISH_TOKEN: ${{ secrets.DATA_PUBLISH_TOKEN }}
+        run: python data-worker/datastore.py publish bgg-prices.json
+      - name: Commit and deploy
+        if: vars.DATA_COMMITS != 'off'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add webapp/public/data/bgg-prices.json
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "BGG Filter: prices $(date -u +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          gh workflow run deploy-pages.yml --ref main

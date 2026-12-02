@@ -10,6 +10,36 @@ fetches one static JSON and does everything client-side.
 | `BggFilter.css` | `?inline`-imported stylesheet, `.bgf`-prefixed |
 | `tools/scan_bgg.py` | **the harvester** — hits BGG, writes `results_all.json` |
 | `tools/make_data.py` | `results_all.json` → `webapp/public/data/bgg-filter.json` (the shipped payload) |
+| `tools/prices.py` | weekly US prices from BoardGamePrices.com → `webapp/public/data/bgg-prices.json` |
+| `prices.js` | the page's price logic (row → price, the price dial), unit-tested by `webapp/test/unit/bggPrices.test.mjs` |
+| `tests/test_prices.py` | the price choice, the answer validation, the thin-answer guards |
+
+## Prices (`tools/prices.py`, `bgg-prices.yml`, weekly)
+
+**One aggregator, not N sellers.** BoardGamePrices.com tracks the stores (US, plus UK/EU/CA
+stores that ship here) and files every listing under its **BGG id**, so there is no title
+matching. `GET boardgameprices.com/api/info?eid=<id>,<id>,…&currency=USD&destination=US&sitename=forrestgames`
+takes 100 ids. It is the endpoint their WordPress price widget uses — not a documented bulk
+API — so the job is weekly, paced, and names the site in `sitename`. Board Game Oracle is the
+fallback source if this one closes (US-focused, all-time lows, but no API: a page per game).
+- **The price is the cheapest listing that is**: from an ENGLISH edition (`versions.lang`
+  has "GB"; an edition with no language counts only from a US store — the unlabelled ones
+  were English titles in US stores and German ones abroad), IN STOCK (`stock` "Y"; "P" is a
+  preorder), and a KNOWN total to the US (`price` is product + shipping to the destination;
+  a foreign store counts only when `shipping_known`, else its price is the product alone and
+  would undercut every honest total; a US store counts either way). One game comes back as
+  many items, one per edition — Catan ~30.
+- Rows are `{"<bgg id>": [cents, item, country?]}`; the page links the price to
+  `boardgameprices.com/item/show/<item>` (every seller of that edition), and the country is
+  there only when the store is not in the US. No row = no qualifying listing.
+- **Coverage falls off a cliff down the ranking** (2026-12-02, by rank band: ~93% of the top
+  100, ~33% around rank 5,000, ~8% around 15,000) — the long tail is out of print. Missing
+  prices sort last both ways, and the price dial (hidden until the file loads) drops them
+  once it is set.
+- **Guards**: more than one of `CANARIES` (Catan, Brass, Ticket to Ride, Wingspan, Azul,
+  Pandemic) unpriced, under 80% of the previous file's count, or under `MIN_SHARE` of the
+  payload FAILS the run. Every answer is validated (JSON, an `items` list, only ids asked
+  for) before use, with a linear retry.
 
 ## The data is GENERATED — do not hand-edit the JSON
 

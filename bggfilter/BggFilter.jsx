@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { baseCss } from "../shared/theme.js";
 import { rangePointer } from "../shared/rangePointer.js";
 import { fetchData } from "../shared/dataUrl.js";
+import { attachPrices, underPrice, money, itemUrl, countryName, PRICE_STOPS } from "./prices.js";
 
 // CSS lives in the sibling .css file, imported with `?inline` so it is still a string
 // injected by this component's own <style> while mounted. Never move it back into a JS
@@ -15,6 +16,10 @@ const css = _cssText;
 // Read through shared/dataUrl.js: the data store's copy (refreshed with no commit and
 // no deploy), else the copy bundled with the site.
 const DATA_FILE = "bgg-filter.json";
+// Prices move weekly, so they ship in their own file (bggfilter/tools/prices.py, run by the
+// bgg-prices workflow). The page works without it: every price reads "—" and the price
+// dial stays hidden.
+const PRICES_FILE = "bgg-prices.json";
 
 const RATINGS = [100, 250, 500, 1000, 2000, 3000, 5000, 10000, 20000, 50000, 100000];
 const COUNTS = ["2", "3", "4"];
@@ -28,7 +33,7 @@ const STORE = "bgg_filter_dials_v2";
 // The dial floors here and that position means "any year" — nothing is excluded there.
 const YMIN = 1970;
 
-const DEFAULTS = { wmin: 1.5, wmax: 3.5, rat: RATINGS.indexOf(1000), yr: YMIN, b2: 60, b3: 0, b4: 0, r2: 0, r3: 0, r4: 0 };
+const DEFAULTS = { wmin: 1.5, wmax: 3.5, rat: RATINGS.indexOf(1000), yr: YMIN, b2: 60, b3: 0, b4: 0, r2: 0, r3: 0, r4: 0, pmax: 0 };
 const fmt = (n) => n.toLocaleString("en-US");
 
 function loadDials() {
@@ -86,6 +91,21 @@ function Bar({ g, k }) {
 	);
 }
 
+// The cheapest in-stock English edition, delivered to the US. It links to the BoardGamePrices
+// page that lists every seller of that edition, not to one store.
+function PriceCell({ g }) {
+	if (g.pr == null) return <td className="bgf-price bgf-num bgf-none">—</td>;
+	const from = g.prc ? countryName(g.prc) : "";
+	return (
+		<td className="bgf-price bgf-num">
+			<a href={itemUrl(g.pri)} target="_blank" rel="noopener noreferrer"
+				title={`Cheapest in-stock English edition, delivered to the US${from ? `, from a store in ${from}` : ""}. Every seller at BoardGamePrices.com`}>
+				{money(g.pr)}</a>
+			{from && <span className="bgf-from">from {from}</span>}
+		</td>
+	);
+}
+
 function Dial({ id, label, value, min, max, step, onChange, display }) {
 	return (
 		<div className="bgf-knob">
@@ -113,14 +133,21 @@ export default function BggFilter({ onExit }) {
 	const [sortKey, setSortKey] = useState("geek");
 	const [dir, setDir] = useState(-1);
 	const [limit, setLimit] = useState(PAGE);
+	const [prices, setPrices] = useState(null);
 
 	useEffect(() => {
 		let live = true;
 		fetchData(DATA_FILE)
 			.then((j) => { if (live) { setMeta(j); setGames(derive(j.games)); } })
 			.catch((e) => { if (live) setErr(String(e.message || e)); });
+		fetchData(PRICES_FILE)
+			.then((j) => { if (live) setPrices(j); })
+			.catch(() => { /* no prices: the column reads "—" */ });
 		return () => { live = false; };
 	}, []);
+
+	// A new array when prices land, so everything downstream re-sorts and re-filters.
+	const priced = useMemo(() => (games ? attachPrices(games, prices?.games).slice() : null), [games, prices]);
 
 	useEffect(() => { try { localStorage.setItem(STORE, JSON.stringify(d)); } catch { /* private mode */ } }, [d]);
 
@@ -139,20 +166,23 @@ export default function BggFilter({ onExit }) {
 		if (g.w < d.wmin || g.w > d.wmax) return false;
 		if (g.v < RATINGS[d.rat]) return false;
 		if (d.yr > YMIN && (!g.y || g.y < d.yr)) return false;
+		if (prices && !underPrice(g, d.pmax)) return false;
 		for (const k of COUNTS) {
 			if (d["b" + k] > 0 && !(g["b" + k] >= d["b" + k])) return false;
 			if (d["r" + k] > 0 && !(g["r" + k] >= d["r" + k])) return false;
 		}
 		return true;
-	}, [d]);
+	}, [d, prices]);
 
-	const pool = useMemo(() => (games || []).filter(pass), [games, pass]);
+	const pool = useMemo(() => (priced || []).filter(pass), [priced, pass]);
 	const view = useMemo(() => {
 		const needle = q.trim().toLowerCase();
 		const rows = needle ? pool.filter((g) => g.n.toLowerCase().includes(needle)) : pool.slice();
+		// A missing value (no price) sorts last in either direction.
 		rows.sort((a, b) => {
 			const x = a[sortKey], y = b[sortKey];
-			const c = typeof x === "string" ? x.localeCompare(y) : x - y;
+			if ((x == null) !== (y == null)) return x == null ? 1 : -1;
+			const c = x == null ? 0 : typeof x === "string" ? x.localeCompare(y) : x - y;
 			return c * dir || a.n.localeCompare(b.n);
 		});
 		return rows;
@@ -160,7 +190,7 @@ export default function BggFilter({ onExit }) {
 
 	const sortBy = (k) => {
 		if (k === sortKey) setDir((v) => -v);
-		else { setSortKey(k); setDir(k === "n" ? 1 : -1); }
+		else { setSortKey(k); setDir(k === "n" || k === "pr" ? 1 : -1); }
 		setLimit(PAGE);
 	};
 
@@ -229,6 +259,11 @@ export default function BggFilter({ onExit }) {
 									<Dial id="yr" label="Published from" min={YMIN} max={2026} step={1}
 										value={d.yr} display={d.yr > YMIN ? `${d.yr}+` : "any year"}
 										onChange={(v) => setDial("yr", v)} />
+									{prices && (
+										<Dial id="pmax" label="Price up to" min={0} max={PRICE_STOPS.length - 1} step={1}
+											value={d.pmax} display={d.pmax ? `$${PRICE_STOPS[d.pmax]}` : "any price"}
+											onChange={(v) => setDial("pmax", v)} />
+									)}
 								</div>
 
 								<p className="bgf-mhead">Player-count fit —{" "}
@@ -280,11 +315,12 @@ export default function BggFilter({ onExit }) {
 											{th("b3", "3 players")}
 											{th("b4", "4 players")}
 											{th("v", "Ratings")}
+											{th("pr", "Price")}
 										</tr>
 									</thead>
 									<tbody>
 										{!view.length && (
-											<tr><td className="bgf-empty" colSpan={10}>
+											<tr><td className="bgf-empty" colSpan={11}>
 												<b>Nothing clears every dial.</b>Loosen one — the player-count minimums bite hardest.
 											</td></tr>
 										)}
@@ -310,6 +346,7 @@ export default function BggFilter({ onExit }) {
 												</td>
 												<Bar g={g} k="2" /><Bar g={g} k="3" /><Bar g={g} k="4" />
 												<td className="bgf-v bgf-num">{fmt(g.v)}</td>
+												<PriceCell g={g} />
 											</tr>
 										))}
 									</tbody>
@@ -351,6 +388,18 @@ export default function BggFilter({ onExit }) {
 										those with no year on file sit below it. Your dial settings are remembered in this
 										browser.</p>
 								</div>
+								{prices && (
+									<div>
+										<h3>Prices</h3>
+										<p>The cheapest in-stock English edition, delivered to the US, from the stores
+											BoardGamePrices.com tracks. Read {prices.priced ? prices.priced.slice(0, 10) : "recently"} and
+											refreshed weekly. A store abroad counts only when its shipping to the US is
+											known; a US store’s price leaves out shipping when the store doesn’t say. Click
+											a price for every seller.</p>
+										<p>Many older and rarer games have no price: no tracked store has an English copy
+											in stock. They sort last, and the price dial leaves them out once it is set.</p>
+									</div>
+								)}
 							</section>
 						</>
 					)}

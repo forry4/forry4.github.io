@@ -904,7 +904,7 @@ const OFFLINE_PACKS = {
 	// download is complete without visiting each screen first.
 	reading: {
 		label: "Puzzles, BGG & Steam Filters, Astral Ascent Guide, LoL Stats, Anime Filter, Books, Notes & profile", size: "~3.2 MB",
-		urls: ["data/puzzles.json", "data/bgg-filter.json", "data/steam-filter.json", "data/steam-prices.json", "data/astral-guide.json",
+		urls: ["data/puzzles.json", "data/bgg-filter.json", "data/bgg-prices.json", "data/steam-filter.json", "data/steam-prices.json", "data/astral-guide.json",
 			"data/lol-worlds.json", "data/lol-champs-index.json", "data/anime-filter.json", ...OFFLINE_FONT_URLS],
 		chunks: [
 			() => import("../../books/Books.jsx"), () => import("../../notes/Notes.jsx"),
@@ -921,7 +921,7 @@ const OFFLINE_PACKS = {
 			// LoL Stats' year files are named by its index, so a new year joins the pack
 			// without a code change.
 			const { fetchData } = await import("../../shared/dataUrl.js");
-			const storeFiles = ["bgg-filter.json", "steam-filter.json", "steam-prices.json",
+			const storeFiles = ["bgg-filter.json", "bgg-prices.json", "steam-filter.json", "steam-prices.json",
 				"lol-worlds.json", "anime-filter.json"].map((f) => fetchData(f));
 			const lolYears = fetchData("lol-champs-index.json")
 				.then((ix) => Promise.all(ix.years.map((y) => fetchData(`lol-champs-${y.year}.json`))));

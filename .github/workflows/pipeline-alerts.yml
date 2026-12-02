@@ -19,6 +19,7 @@ on:
       - Steam Filter prices
       - Steam Filter harvest
       - BGG Filter harvest
+      - BGG Filter prices
       - Anime Filter harvest
       - LoL Stats refresh
       - LoL Worlds refresh
