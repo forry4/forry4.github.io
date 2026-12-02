@@ -32,7 +32,7 @@ fallback source if this one closes (US-focused, all-time lows, but no API: a pag
 - Rows are `{"<bgg id>": [cents, item, country?]}`; the page links the price to
   `boardgameprices.com/item/show/<item>` (every seller of that edition), and the country is
   there only when the store is not in the US. No row = no qualifying listing.
-- **Coverage falls off a cliff down the ranking** (2026-12-02, by rank band: ~93% of the top
+- **Coverage falls off a cliff down the ranking** (2026-12-02: 6,999 of 17,515 priced, 2,684 of them cheapest from a store abroad; by rank band ~93% of the top
   100, ~33% around rank 5,000, ~8% around 15,000) — the long tail is out of print. Missing
   prices sort last both ways, and the price dial (hidden until the file loads) drops them
   once it is set.

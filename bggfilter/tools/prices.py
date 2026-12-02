@@ -57,9 +57,10 @@ CANARIES = {"13": "Catan", "224517": "Brass: Birmingham", "9209": "Ticket to Rid
             "266192": "Wingspan", "230802": "Azul", "30549": "Pandemic"}
 # Against the previous file: stock moves week to week, but not by a fifth.
 MIN_OF_PREVIOUS = 0.8
-# Against the payload, for a first run with no previous file. Measured 2026-12-02 by
-# rank band: ~93% of the top 100 priced, ~33% around rank 5,000, ~8% around 15,000.
-MIN_SHARE = 0.15
+# Against the payload, for a first run with no previous file. Measured 2026-12-02: the
+# first full run priced 6,999 of 17,515 (40%) — by rank band ~93% of the top 100, ~33%
+# around rank 5,000, ~8% around 15,000.
+MIN_SHARE = 0.25
 
 
 class Rejected(Exception):
