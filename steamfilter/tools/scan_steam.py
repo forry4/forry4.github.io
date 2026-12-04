@@ -67,6 +67,13 @@ def log(*a):
 Rejected = enrich.Rejected   # one class, so fetch() retries the enrich validators too
 
 
+class Refused(Rejected):
+    """Steam answered this ONE app with a bare `{"success": N}`, N != 1, and nothing
+    else. Book of Demons (449960) has answered `{"success":16}` on every try since
+    2026-12-04 while its store page is fine: a per-app refusal, not an endpoint fault
+    (the preflight canary covers that), so the harvest skips the app instead of dying."""
+
+
 def validate_search(body):
     """The parsed search page, or raise. A response must prove itself before it
     is used: an HTML error page or an empty 200 must never read as 'no games'."""
@@ -85,7 +92,9 @@ def validate_reviews(body):
     except ValueError:
         raise Rejected("reviews: not json " + repr(body.lstrip()[:60]))
     q = j.get("query_summary") if isinstance(j, dict) else None
-    if j.get("success") != 1 or not isinstance(q, dict) or "total_reviews" not in q:
+    if isinstance(j, dict) and set(j) == {"success"} and j["success"] != 1:
+        raise Refused("reviews: refused " + repr(str(j)[:120]))
+    if not isinstance(j, dict) or j.get("success") != 1 or not isinstance(q, dict) or "total_reviews" not in q:
         raise Rejected("reviews: unexpected shape " + repr(str(j)[:120]))
     return j
 
@@ -110,7 +119,7 @@ def fetch(url, check, tries=10, data=None, headers=None):
             last = e
             wait = min(3 * (a + 1), 30)
         time.sleep(wait)
-    raise RuntimeError(f"gave up on {url}: {last}")
+    raise RuntimeError(f"gave up on {url}: {last}") from last
 
 
 # ── parsing the search page ───────────────────────────────────────────────
@@ -239,12 +248,27 @@ def harvest_search(workers, fresh_hours):
     return total, by_id
 
 
+# Apps Steam refuses (see Refused) are skipped, up to this many. Past it the
+# refusals are not a few odd apps but the endpoint, and the run must fail.
+def max_refused(n_cands):
+    return max(20, n_cands // 200)
+
+
 def harvest_reviews(cands, workers, fresh_hours):
-    done = [0]
+    """Fill pos/tot on every candidate; return the ones Steam refused (left without
+    them, so the caller drops them)."""
+    done, refused = [0], []
 
     def one(g):
-        j = cached_fetch(os.path.join(CACHE, "reviews", f"{g['id']}.json"), fresh_hours,
-                         REVIEWS.format(id=g["id"]), validate_reviews)
+        try:
+            j = cached_fetch(os.path.join(CACHE, "reviews", f"{g['id']}.json"), fresh_hours,
+                             REVIEWS.format(id=g["id"]), validate_reviews)
+        except RuntimeError as e:
+            if not isinstance(e.__cause__, Refused):
+                raise
+            refused.append(g)
+            log(f"reviews: skipping {g['id']} ({g['n']}): {e.__cause__}")
+            return
         q = j["query_summary"]
         g["pos"], g["tot"] = int(q.get("total_positive") or 0), int(q.get("total_reviews") or 0)
         done[0] += 1
@@ -253,6 +277,10 @@ def harvest_reviews(cands, workers, fresh_hours):
 
     with ThreadPoolExecutor(workers) as ex:
         list(ex.map(one, cands))
+    if len(refused) > max_refused(len(cands)):
+        raise SystemExit(f"Steam refused {len(refused):,} of {len(cands):,} review lookups "
+                         f"(allowed {max_refused(len(cands))}): the endpoint, not a few apps")
+    return refused
 
 
 def main(argv=None):
@@ -286,7 +314,10 @@ def main(argv=None):
     total, by_id = harvest_search(a.workers, a.fresh_hours)
     cands = [g for g in by_id.values() if is_candidate(g, a.min_reviews)]
     log(f"prefilter: {len(cands):,} candidates ({a.min_reviews}+ reviews, {PREFILTER_PCT}%+ on the store)")
-    harvest_reviews(cands, a.workers, a.fresh_hours)
+    refused = harvest_reviews(cands, a.workers, a.fresh_hours)
+    if refused:
+        log(f"reviews: skipped {len(refused)} app(s) Steam refused")
+        cands = [g for g in cands if "tot" in g]
 
     games = [{"n": g["n"], "id": g["id"], "y": g["y"], "p": g["pos"], "t": g["tot"]}
              for g in cands if keep(g["pos"], g["tot"], a.min_reviews)]

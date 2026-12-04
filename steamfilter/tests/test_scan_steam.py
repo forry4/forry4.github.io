@@ -128,3 +128,42 @@ def test_the_harvest_asks_before_it_searches(monkeypatch):
     with pytest.raises(SystemExit):
         s.main([])
     assert order == ["preflight", "search"]
+
+
+# ── one app Steam refuses must not end the harvest; many must ──
+
+def _reviews(monkeypatch, refuse):
+    def fake(path, fresh_hours, url, check):
+        app = int(url.split("/ajaxappreviews/")[1].split("?")[0])
+        body = (json.dumps({"success": 16}) if app in refuse else
+                json.dumps({"success": 1, "query_summary": {"total_positive": 95, "total_reviews": 100}}))
+        try:
+            return check(body)
+        except s.Rejected as e:
+            raise RuntimeError(f"gave up on {url}: {e}") from e
+    monkeypatch.setattr(s, "cached_fetch", fake)
+
+
+def test_a_refused_app_is_skipped(monkeypatch):
+    # Book of Demons, 2026-12-04: {"success":16} on every try, store page fine.
+    cands = [{"id": i, "n": f"g{i}"} for i in range(100)]
+    _reviews(monkeypatch, refuse={7})
+    refused = s.harvest_reviews(cands, 2, 48)
+    assert [g["id"] for g in refused] == [7]
+    assert "tot" not in cands[7] and all(g["tot"] == 100 for g in cands if g["id"] != 7)
+
+
+def test_a_refusing_endpoint_still_fails(monkeypatch):
+    cands = [{"id": i, "n": f"g{i}"} for i in range(100)]
+    _reviews(monkeypatch, refuse=set(range(s.max_refused(100) + 1)))
+    with pytest.raises(SystemExit, match="refused"):
+        s.harvest_reviews(cands, 2, 48)
+
+
+def test_only_a_bare_success_code_is_a_refusal():
+    with pytest.raises(s.Refused):
+        s.validate_reviews(json.dumps({"success": 16}))
+    for body in ("<html>", json.dumps({"success": 1}), json.dumps({"success": 2, "x": 1})):
+        with pytest.raises(s.Rejected) as e:
+            s.validate_reviews(body)
+        assert not isinstance(e.value, s.Refused)
