@@ -21,7 +21,7 @@
  */
 
 import { CRYPT_HP, beginCryptTransition, createCrypt, endCrypt, stepCrypt } from "./crypt.js";
-import { HIT_DY, HIT_R } from "./hitbox.js";
+import { HIT_DY, HIT_R } from "./hurtbox.js";
 
 export const TPS = 60;
 export const DT = 1 / TPS;
@@ -1170,7 +1170,7 @@ function pyreArms(st, e) {
 }
 function armTouches(st, e, p) {
 	const q = PYRE.arms, a = e.arms;
-	const dx = p.x - e.x, dy = p.y + HIT_DY - e.y;           // the hero's hitbox (hitbox.js)
+	const dx = p.x - e.x, dy = p.y + HIT_DY - e.y;           // the hero's hitbox (hurtbox.js)
 	for (let k = 0; k < q.n; k++) {
 		// dcos/dsin, never Math's: co-op runs this same fight in two browsers.
 		const ang = pyreArmAngle(e, k), ux = dcos(ang), uy = dsin(ang);
@@ -1584,7 +1584,7 @@ function stepMortars(st) {
 		st.mortars = st.mortars.filter((m) => m.at > st.tick);
 		let barrageHit = false;
 		for (const m of due) {
-			const dx = p.x - m.x, dy = p.y + HIT_DY - m.y, rr = m.r + HIT_R;   // the hero's hitbox (hitbox.js)
+			const dx = p.x - m.x, dy = p.y + HIT_DY - m.y, rr = m.r + HIT_R;   // the hero's hitbox (hurtbox.js)
 			const barrage = m.src === "boss:barrage";
 			// A square shell (the Warden's checkerboard) covers its whole square.
 			const inside = m.square ? Math.abs(dx) < m.r && Math.abs(dy) < m.r : dx * dx + dy * dy < rr * rr;
@@ -1959,7 +1959,7 @@ function worldPhase(st) {
 				if (dx * dx + dy * dy < rr * rr) { useHero(st, i); hurtPlayer(st, b.dmg, b.src || null); gone = true; break; }
 			}
 		} else {
-			const p = st.p, dx = p.x - b.x, dy = p.y + HIT_DY - b.y, rr = HIT_R + b.r;   // the hero's hitbox (hitbox.js)
+			const p = st.p, dx = p.x - b.x, dy = p.y + HIT_DY - b.y, rr = HIT_R + b.r;   // the hero's hitbox (hurtbox.js)
 			if (dx * dx + dy * dy < rr * rr) { hurtPlayer(st, b.dmg, b.src || null); gone = true; }
 		}
 		ownShots(st, from);                                   // thorns, shards: the hero acting

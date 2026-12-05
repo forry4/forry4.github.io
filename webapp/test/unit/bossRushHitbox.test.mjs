@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CHARACTERS } from "../../../bossrush/loadouts.js";
-import { HIT_DY, HIT_R } from "../../../bossrush/hitbox.js";
+import { HIT_DY, HIT_R } from "../../../bossrush/hurtbox.js";
 import { PLAYER_R, createSim, step } from "../../../bossrush/sim.js";
 
 // THE HERO'S HITBOX (owner's pick, 2026-11-28): a 0.22 circle 0.10 below the hero's
