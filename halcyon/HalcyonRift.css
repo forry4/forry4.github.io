@@ -9,10 +9,10 @@
    in the side panel must be paid for in --slot's formula, or it pushes the
    inventory out of the panel — `halcyonPlay` measures that at several sizes. */
 .halcyon{
-  --g-ground:#191622;
-  --g-accent:#9d8ff2;
-  --g-ink:#120f22;
-  --g-label:#cdc6fb;
+  --g-ground:#070e21;
+  --g-accent:#e5b878;
+  --g-ink:#171827;
+  --g-label:#f2cf94;
   --gap:6px;
   /* 4.8 squares tall (4 inventory rows + the equipment row at 4/5 width); 361px is
      the panel's padding, the HP and MP bars, the stats, two titles, the name and XP
@@ -691,15 +691,12 @@ button.hr-forge-card:hover{border-color:#f08a80}
 }
 
 /* Brass rims and dark wells are shared by the equipment sheet and town windows. */
-.hr-side.fg-panel,.hr-overlay.fg-panel,.hr-loot.fg-panel,.hr-first-trip {
+.hr-first-trip {
   background:radial-gradient(ellipse at top left,#26345380,transparent 65%),#12182bf9;
   border:1px solid #af8854;border-radius:7px;
   box-shadow:inset 0 0 0 4px #111626,inset 0 0 0 5px #72563899,0 6px 18px #09091670;
 }
-.hr-overlay-hd h2,.hr-side .fg-label,.hr-loot-hd h2,.hr-ability strong{color:#f2cf94}
-.hr-overlay .btn-gold{color:#171827;background:linear-gradient(#f4d899,#d7aa68);border-color:#ffe1a2}
-.hr-overlay .btn-gold:hover:not(:disabled){filter:brightness(1.1)}
-.hr-overlay .btn-gold:disabled{opacity:.48}
+.hr-ability strong{color:var(--g-label)}
 .hr-overlay-hd{border-bottom:1px solid #b58e584f;padding-bottom:5px}
 .hr-side .hr-who{align-items:center}
 .hr-side-portrait{width:48px;padding:0;background-color:#0d1222;border-radius:4px;box-shadow:0 0 0 1px #b99460}

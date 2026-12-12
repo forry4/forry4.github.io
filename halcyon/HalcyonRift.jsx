@@ -1479,7 +1479,7 @@ function HalcyonGame({ authUser, onExit }) {
 					</div>
 				</section>
 
-				<aside className="hr-side fg-panel" aria-label="Your character" style={{ "--hr-scene": `url("${tidegate}")` }}>
+				<aside className="hr-side fg-panel fg-lit" aria-label="Your character" style={{ "--hr-scene": `url("${tidegate}")` }}>
 					<div className="hr-who">
 						{char ? <>
 							<Portrait art={"player." + char.class_id} className="hr-side-portrait" />
@@ -1982,7 +1982,7 @@ function GameMenu({ inRun, mods = [], onResume, onRecall, onMainMenu, onSettings
 
 function Overlay({ title, onClose, className = "", children }) {
 	return (
-		<section className={"hr-overlay fg-panel " + className} role="dialog" aria-label={title}>
+		<section className={"hr-overlay fg-panel fg-lit " + className} role="dialog" aria-label={title}>
 			<header className="hr-overlay-hd">
 				<h2 className="fg-label">{title}</h2>
 				<button className="hr-x" aria-label="Close" onClick={onClose}>×</button>
@@ -2888,7 +2888,7 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper, prefs, guideDodge
 			<div key={run.dungeon.level} className="hr-rift-arrival" data-calm={prefs.calm} aria-hidden="true" />
 			<div className="hr-rift-controls"><RiftStatus status={status} prefs={prefs} />{menuButton}</div>
 			{loot.length > 0 && (
-				<section className="hr-loot fg-panel" aria-label="Loot here">
+				<section className="hr-loot fg-panel fg-lit" aria-label="Loot here">
 					<header className="hr-loot-hd">
 						<h2 className="fg-label">Loot</h2>
 						<button className="btn btn-ghost btn-sm hr-loot-all" onClick={(e) => { lootApi.current?.takeAll(); e.currentTarget.blur(); }}
