@@ -33,6 +33,7 @@ import { artUrl, itemArtUrl, MANIFEST, loadArt, setArtEnabled } from "./art.js";
 import { muteRiftSound, playRiftSound, primeRiftSound } from "./sound.js";
 import { createSceneMotion } from "./motion.js";
 import cssText from "./HalcyonRift.css?inline";
+import tidegate from "./tidegate.png";
 
 /* The art gallery (ArtGallery.jsx) is a dev-server page, /halcyon?art: the
  * production build drops the import with the branch. */
@@ -1181,7 +1182,7 @@ function HalcyonGame({ authUser, onExit }) {
 		return (
 			<div className="app halcyon fg-table" style={ACCENT}><style>{styles}</style>
 				{header}
-				<main className="hr-menu">
+				<main className="hr-menu" style={{ "--hr-scene": `url("${tidegate}")` }}>
 					<Notices list={notices} onReport={(r) => { setReport(r); setTip(null); }} />
 					{!firstCharacter && <>
 						<h1 className="hr-menu-title">Your characters</h1>
@@ -1204,7 +1205,7 @@ function HalcyonGame({ authUser, onExit }) {
 							})}
 						</div>
 					</>}
-					{activeSlot != null && <section className="hr-character-menu fg-panel" aria-label="New character">
+					{activeSlot != null && <section className="hr-character-menu" aria-label="New character">
 						<h2 className="hr-menu-title">Choose your character</h2>
 						<div className="hr-class-options" role="group" aria-label="Classes">
 							{Object.entries(CLASS_INFO).map(([id, info]) => <button key={id} className={"hr-class-option hr-class-" + id}
@@ -1464,7 +1465,7 @@ function HalcyonGame({ authUser, onExit }) {
 					</div>
 				</section>
 
-				<aside className="hr-side fg-panel" aria-label="Your character">
+				<aside className="hr-side fg-panel" aria-label="Your character" style={{ "--hr-scene": `url("${tidegate}")` }}>
 					<div className="hr-who">
 						{char ? <>
 							<Portrait art={"player." + char.class_id} className="hr-side-portrait" />
@@ -2324,7 +2325,7 @@ function fitCanvas(cv) {
 	const width = Math.max(1, Math.round(r.width * dpr)), height = Math.max(1, Math.round(r.height * dpr));
 	if (cv.width !== width) cv.width = width;
 	if (cv.height !== height) cv.height = height;
-	// A tile has the same screen size in town and in a rift.
+	// Use the same base scale for the courtyard and a rift.
 	return Math.max(12, Math.min(height / (TOWN_SIZE.h + 0.4), width / (TOWN_SIZE.w + 0.4)));
 }
 
@@ -2352,7 +2353,9 @@ function Town({ st, notes, ready, onUse, onNear, onLift, onPractice, practiceGui
 		let lastHit = Math.max(0, ...st.posts.map((post) => post.hits.at(-1)?.t || 0));
 		// The whole plaza is always in view: where everything is should never be a search.
 		const fit = () => {
-			px = fitCanvas(cv);
+			const scale = fitCanvas(cv);
+			// Leave space above the north wall for the lantern towers.
+			px = Math.min(scale, cv.height / (TOWN_SIZE.h + 2.8));
 			dpr = cv.width / Math.max(1, cv.getBoundingClientRect().width);
 			cam = camera(st, cv.width, cv.height, px);          // aim is right before the first frame
 		};

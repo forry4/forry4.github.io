@@ -1,12 +1,7 @@
-/* Halcyon Rift's greybox renderer: colored shapes on a Canvas 2D (design §23,
- * art direction §2.3). It only DRAWS the simulation's state — nothing here may
- * change it, so the fight is the same whatever the frame rate.
- *
- * The color roles are the art doc's, and they are the one part of this file that
- * outlives the greybox: the environment quietest (the Shallows' sand, water and
- * rock), the player cyan/white, every enemy and every enemy shot red/orange/
- * magenta, pickups gold (loot) and green (healing).
- */
+/* Halcyon Rift's canvas renderer. All lighting and scenery are cosmetic.
+ * Keep combat signals (enemy red, friendly cyan, healing green and loot gold)
+ * separate from the low-contrast playable floor. */
+import { abyss, basalt, beachGrass, bridge, dressCourt, glow, noise, parapet, paving, ripples, skerry, surf } from "./scenery.js";
 import { recoveryLimit, STARFALL_DELAY, TPS, ABILITY_COST, MORTAR, FAULT, VENT } from "./sim.js";
 import { drawSprite, drawTile, artPx, artStamp, PALETTE, sprite } from "./art.js";
 import { cachedLayer } from "../shared/mapCache.js";
@@ -46,11 +41,11 @@ export const COLORS = {
 
 // `deep` is the dark past the walls: the inside of a wall no floor touches, and the
 // world beyond the map, so a room reads as one shape cut out of the dark.
-const SHALLOWS = { id: "shallows", floorA: COLORS.sand, floorB: COLORS.sandDark, wall: COLORS.wall, wallTop: COLORS.wallTop, deep: "#2c5058" };
+const SHALLOWS = { id: "shallows", floorA: COLORS.sand, floorB: COLORS.sandDark, wall: COLORS.wall, wallTop: COLORS.wallTop, deep: "#115778" };
 const FRACTURE = { id: "fracture", floorA: "#3d3550", floorB: "#39324b", wall: "#2b2439", wallTop: "#3a3150", deep: "#0f0c16" };
 const ASHEN = { id: "ashen", floorA: "#3b322d", floorB: "#372e29", wall: "#2e2520", wallTop: "#40332b", deep: "#120e0c" };
 export const PALETTES = { shallows: SHALLOWS, fracture: FRACTURE, ashen: ASHEN };
-export const TOWN = { id: "town", floorA: COLORS.stone, floorB: COLORS.stoneDark, wall: COLORS.townWall, wallTop: COLORS.townWallTop, deep: "#231e2b" };
+export const TOWN = { id: "town", floorA: COLORS.stone, floorB: COLORS.stoneDark, wall: COLORS.townWall, wallTop: COLORS.townWallTop, deep: "#162e59" };
 
 export function formatRiftTime(ticks) {
 	const seconds = Math.max(0, Number(ticks) || 0) / 60;
@@ -72,13 +67,16 @@ export function drawMap(g, st, ox, oy, px, width, height, pal = SHALLOWS, tick =
 	drawMapLive(g, st, ox, oy, px, width, height, pal, tick, calm);
 }
 function drawMapCached(g, st, ox, oy, px, width, height, pal, tick, calm) {
-	// Add off-map water to the same viewport-sized cache as the rock and sand.
-	const sea = pal === SHALLOWS && sprite("tile.shallows.floor") ? 20 : 0;
+	// Include scenery beyond the map in the viewport cache. Map coordinates remain
+	// unchanged so the player and collision edges align at fractional display scales.
+	const scenery = pal === TOWN ? st.wallPath && sprite("tile.town.wall") : sprite(`tile.${pal.id}.floor`);
+	const pad = scenery ? 20 : 0;
 	cachedLayer(g, [st.tiles, pal, artStamp(), st.wallPath], {
-		cols: st.w + sea * 2, rows: st.h + sea * 2, ox: ox - sea * px, oy: oy - sea * px, px, width, height,
+		cols: st.w + pad * 2, rows: st.h + pad * 2, ox: ox - pad * px, oy: oy - pad * px, px, width, height,
 	}, (c, x, y, p, w, h) => {
-		if (sea) drawShallowsSea(c, st, x + sea * p, y + sea * p, p, w, h);
-		drawMapStill(c, st, x + sea * p, y + sea * p, p, w, h, pal);
+		const left = x + pad * p, top = y + pad * p;
+		if (pad) drawSurroundings(c, st, left, top, p, w, h, pal);
+		drawMapStill(c, st, left, top, p, w, h, pal);
 	});
 	drawMapLive(g, st, ox, oy, px, width, height, pal, tick, calm);
 }
@@ -88,6 +86,27 @@ const viewTiles = (st, ox, oy, px, width, height) => ({
 });
 function drawMapLive(g, st, ox, oy, px, width, height, pal, tick, calm) {
 	const view = viewTiles(st, ox, oy, px, width, height);
+	// A sparse lattice in world space keeps sparkles fixed to water, stars or
+	// lava as the camera moves. Nothing drifts onto a combat tile.
+	if (!calm && sprite(`tile.${pal.id}.floor`)) {
+		const sea = pal === TOWN || pal === SHALLOWS;
+		const color = sea ? "#bcfff5" : pal === ASHEN ? "#ffbd6e" : "#d5bcff";
+		g.save();
+		for (let y = Math.floor(-oy / px); y < (height - oy) / px; y++) {
+			const left = Math.floor(-ox / px);
+			for (let x = left + ((y - left) & 3); x < (width - ox) / px; x += 4) {
+				if (st.tiles[y]?.[x] !== undefined && !deepWall(st, x, y)) continue;
+				const seed = noise(x, y, 42);
+				const t = ((tick + seed * 180) % 180) / 180;
+				if (t >= .5) continue;
+				g.globalAlpha = .72 * Math.sin(t * Math.PI * 2);
+				const X = ox + (x + seed + (sea ? t * .5 : 0)) * px;
+				const Y = oy + (y + .7 - (pal === ASHEN ? t : 0)) * px;
+				pixel(g, X, Y, px, color, sea ? 3 : 1);
+			}
+		}
+		g.restore();
+	}
 	for (let y = view.y0; y <= view.y1; y++) {
 		const row = st.tiles[y], Y = Math.floor(oy + y * px);
 		for (let x = view.x0; x <= view.x1; x++) {
@@ -112,11 +131,16 @@ function drawMapStill(g, st, ox, oy, px, width, height, pal) {
 		const Y = Math.floor(oy + y * px), TH = Math.floor(oy + (y + 1) * px) - Y;
 		for (let x = x0; x <= x1; x++) {
 			const t = row[x], X = Math.floor(ox + x * px), TW = Math.floor(ox + (x + 1) * px) - X;
+			const tileRect = () => pixelSpace(g, ox + x * px, oy + y * px, px);
 			const seed = Math.floor(noise(x, y) * 65536);
 			if (t === "#") {
-				if (coastal) { paintCoastalWall(g, st, x, y, X, Y, px); continue; }
-				if (townMasonry) { g.fillStyle = pal.deep; g.fillRect(X, Y, TW, TH); continue; }
-				if (deepWall(st, x, y)) { g.fillStyle = pal.deep; g.fillRect(X, Y, P, P); continue; }
+				if (coastal) { paintCoastalWall(tileRect(), st, x, y); continue; }
+				if (townMasonry) continue;
+				if (deepWall(st, x, y)) {
+					if (sprite(t0 + "floor") && (pal === ASHEN || pal === FRACTURE)) abyss(tileRect(), x, y, pal === ASHEN);
+					else { g.fillStyle = pal.deep; g.fillRect(X, Y, P, P); }
+					continue;
+				}
 				// A lit top edge where a wall meets floor below it: light comes from above.
 				const edge = (below && below[x] !== "#") || (pal === FRACTURE && (!below || deepWall(st, x, y + 1)));
 				if (edge && drawTile(g, t0 + "wallTop", X, Y, TW, TH, seed)) continue;
@@ -126,26 +150,31 @@ function drawMapStill(g, st, ox, oy, px, width, height, pal) {
 				g.fillStyle = COLORS.void; g.fillRect(X, Y, P, P);
 				if (seed % 5 === 0) { g.fillStyle = COLORS.voidSpeck; g.fillRect(X + px * 0.3, Y + px * 0.55, px * 0.08, px * 0.08); }
 			} else if (t === "~") {
-				if (coastal && st.rooms?.[0]?.feature === "Landfall" && x < st.rooms[0].x1) {
-					paintLandfallWater(pixelSpace(g, X, Y, px), st, x, y); continue;
+				if (townMasonry) {
+					const r = tileRect();
+					r(0, 0, 16, 16, "#167e9d");
+					ripples(r, x, y);
+					continue;
+				}
+				if (coastal) {
+					const rect = tileRect();
+					if (st.rooms?.[0]?.feature === "Landfall" && x < st.rooms[0].x1) paintLandfallWater(rect, st, x, y);
+					else { rect(0, 0, 16, 16, "#309d9e"); ripples(rect, x, y); }
+					continue;
 				}
 				if (!drawTile(g, t0 + "water", X, Y, TW, TH, seed)) {
 					g.fillStyle = COLORS.water; g.fillRect(X, Y, P, P);
 				}
-				if (coastal) {
-					const rect = pixelSpace(g, X, Y, px);
-					rect(0, 0, 16, 16, "rgba(97,160,156,.17)");
-					if (seed % 4 === 0) rect(3, 8, 8, 1, "#739d96");
-					if (seed % 7 === 0) rect(8, 12, 6, 1, "#a1b8a5");
-				}
 			} else {
+				if (townMasonry) { paving(tileRect(), x, y); continue; }
 				// The Fracture's broad flagstones span a 2×2 repeat.
 				const edge = row[x - 1] !== "." || row[x + 1] !== "." || st.tiles[y - 1]?.[x] !== "." || below?.[x] !== ".";
 				const floorSeed = pal === FRACTURE ? (x % 2) + 2 * (y % 2) : coastal && !edge && seed % 4 !== 0 ? 0 : seed;
 				if (!drawTile(g, t0 + "floor", X, Y, TW, TH, floorSeed)) { g.fillStyle = (x + y) % 2 ? pal.floorA : pal.floorB; g.fillRect(X, Y, P, P); }
-				if (coastal) paintCoastalSand(g, st, x, y, X, Y, px, t, seed);
+				if (coastal) paintCoastalSand(tileRect(), st, x, y, t, seed);
 				if (t === "o") {
 					if (coastal) continue;
+					if (pal === ASHEN && sprite(t0 + "rock")) { basalt(tileRect(), x, y); continue; }
 					if (!drawTile(g, t0 + "rock", X, Y, TW, TH, seed)) {
 						g.fillStyle = COLORS.rock; g.fillRect(X + px * 0.06, Y + px * 0.12, px * 0.88, px * 0.84);
 						g.fillStyle = COLORS.rockTop; g.fillRect(X + px * 0.06, Y + px * 0.12, px * 0.88, px * 0.22);
@@ -158,21 +187,42 @@ function drawMapStill(g, st, ox, oy, px, width, height, pal) {
 	if (!coastal) drawEdges(g, st, ox, oy, px, { x0, x1, y0, y1 }, fractureMasonry, townMasonry);
 	if (townMasonry) drawTownWalls(g, st, ox, oy, px);
 	if (fractureMasonry) drawFractureSupports(g, st, ox, oy, px, { x0, x1, y0, y1 });
+	if ((pal === FRACTURE || pal === ASHEN) && sprite(t0 + "floor")) {
+		const hot = pal === ASHEN;
+		for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+			if (st.tiles[y][x] !== "#" || deepWall(st, x, y)) continue;
+			const X = ox + x * px, Y = oy + y * px;
+			const r = pixelSpace(g, X, Y, px);
+			const north = st.tiles[y + 1]?.[x] === ".", south = st.tiles[y - 1]?.[x] === ".";
+			if (!north && !south) continue;
+			r(0, north ? 1 : 14, 16, 1, hot ? "#cd613d" : "#885dc8");
+			if (!hasParapet(st, x, y)) continue;
+			glow(g, X + px * .5, Y + px * .5, 3 * px, hot ? "#fc682988" : "#9251ff99");
+			if (north) parapet(r, hot, x % 4 ? 1 : -1);
+		}
+		for (const d of decorations(st)) {
+			if (d.part !== "light" || d.x < x0 - 3 || d.x > x1 + 3 || d.y < y0 - 3 || d.y > y1 + 3 || hasParapet(st, d.x, d.y)) continue;
+			glow(g, ox + (d.x + .5) * px, oy + (d.y + .6) * px, px * 2.7, hot ? "#ff752981" : "#ffad634d");
+		}
+	}
 	if (coastal) {
 		drawShallowsBanks(g, st, ox, oy, px, x0, x1, y0, y1);
 		drawShallowsCover(g, st, ox, oy, px, x0, x1, y0, y1);
+		for (const room of st.rooms || []) {
+			if (room.x1 < x0 - 3 || room.x0 > x1 + 3) continue;
+			const x = room.kind === "entrance" ? room.x0 : room.x0 + 3;
+			for (const side of [-1, 1]) {
+				const y = st.doorY + (room.kind === "entrance" ? side * 5 : side < 0 ? -8 : 9);
+				const u = x + (side > 0 ? 2 : 0);
+				if (st.tiles[y]?.[u] !== "#") continue;
+				skerry(pixelSpace(g, ox + u * px, oy + y * px, px), side);
+			}
+		}
 		drawShallowsLight(g, st, (x) => ox + x * px, (y) => oy + y * px, px, width, height);
 	}
 }
 
-function paintSeaRipples(rect, x, y) {
-	const a = noise(x, y, 19);
-	if (a > 0.36) rect(1 + Math.floor(a * 4), 4 + Math.floor(a * 7), 4, 1, "#385e64");
-	if (a > 0.68) rect(7, 12, 6, 1, "#43696c");
-	if (a > 0.93) rect(10, 11, 5, 1, "#557e79");
-}
-
-const COAST_DEPTH = ["#648c84", "#567f78", "#4c7474", "#41696c", "#365a63"];
+const COAST_DEPTH = ["#62cdbc", "#32b5af", "#189ba4", "#16849a", "#116d8c"];
 function paintLandfallWater(rect, st, x, y) {
 	rect(0, 0, 16, 16, SHALLOWS.deep);
 	const room = st.rooms?.[0];
@@ -194,11 +244,10 @@ function paintLandfallWater(rect, st, x, y) {
 			if (tier < COAST_DEPTH.length) rect(i * 4, j * 4, 4, 4, COAST_DEPTH[tier]);
 		}
 	}
-	paintSeaRipples(rect, x, y);
+	ripples(rect, x, y);
 }
 
-function paintCoastalWall(g, st, x, y, X, Y, px) {
-	const rect = pixelSpace(g, X, Y, px);
+function paintCoastalWall(rect, st, x, y) {
 	paintLandfallWater(rect, st, x, y);
 	const sand = (dx, dy) => ".o".includes(st.tiles[y + dy]?.[x + dx] ?? "#");
 	const step = Math.floor(noise(x, y, 27) * 4);
@@ -207,11 +256,14 @@ function paintCoastalWall(g, st, x, y, X, Y, px) {
 		rect(0, 12 - step, 16, 4 + step, "#6b7772");
 		rect(0, 12 - step, 16, 1, "#8c9a87");
 		rect(step + 2, 14 - step, 4, 1, "#505e59");
+		if (step === 2 && Math.abs(y - st.doorY) > 2) beachGrass(rect, x, y);
 	} else if (sand(0, -1)) {
 		rect(0, 0, 16, 9 + step, "#273b3e");
 		rect(0, 0, 16, 6 + step, "#667871");
 		rect(0, 0, 16, 1, "#9b9e83");
 		rect(step + 1, 5, 9, 2, "#495d59");
+		rect(0, 9 + step, 16, 1, "#489d99");
+		rect(step + 2, 10 + step, 7, 1, "#79c3ad");
 	} else if (sand(1, 0) || sand(-1, 0)) {
 		const right = sand(1, 0), width = 6 + step;
 		rect(right ? 16 - width : 0, 0, width, 16, "#2d4243");
@@ -220,9 +272,13 @@ function paintCoastalWall(g, st, x, y, X, Y, px) {
 	}
 }
 
-function paintCoastalSand(g, st, x, y, X, Y, px, tile, seed) {
-	const rect = pixelSpace(g, X, Y, px);
+function paintCoastalSand(rect, st, x, y, tile, seed) {
+	if (Math.abs(y - st.doorY) <= 1 && st.rooms?.some((room, i) => x >= room.x1 && x < st.rooms[i + 1]?.x0)) {
+		bridge(rect, x, y, y - st.doorY);
+		return;
+	}
 	const edge = (dx, dy) => (st.tiles[y + dy]?.[x + dx] ?? "#") === "#";
+	rect(0, 0, 16, 16, "#ffcd81a0");
 	// Weathering and a contact edge on sand. A pale lip sits above the cliff to the south.
 	if (edge(0, -1)) { rect(0, 0, 16, 2, "#7e7d65"); rect(0, 2, 16, 1, "#958b6f"); }
 	if (edge(0, 1)) { rect(0, 14, 16, 2, "#8d8d73"); rect(0, 13, 16, 1, "#b9ac8a"); }
@@ -230,10 +286,14 @@ function paintCoastalSand(g, st, x, y, X, Y, px, tile, seed) {
 	if (edge(1, 0)) rect(15, 0, 1, 16, "#87907a");
 	if (tile !== ".") return;
 	if (seed % 3 === 0) {
-		const step = seed % 7;
-		rect(step, 11, 7, 2, "#a09375");
-		rect(step + 2, 10, 7, 1, "#b5a689");
-		rect(step, 13, 2, 1, "#96896f");
+		const u = seed % 7, v = 4 + seed % 9;
+		rect(u, v, 6, 1, "#c49e69");
+		rect(u + 2, v - 1, 6, 1, "#edce91");
+		rect(u + 6, v - 1, 3, 1, "#ccaa76");
+	}
+	for (let i = 0; i < 3; i++) {
+		const u = Math.floor(noise(x, y, i + 12) * 14), v = Math.floor(noise(y, x, i + 12) * 15);
+		rect(u, v, i === 0 ? 2 : 1, 1, i ? "#eecd91" : "#b89261");
 	}
 	const wet = (dx, dy) => st.tiles[y + dy]?.[x + dx] === "~";
 	if (wet(0, 1)) rect(seed % 5, 14, 10, 2, "#9e9e81");
@@ -254,10 +314,9 @@ function drawShallowsBanks(g, st, ox, oy, px, x0, x1, y0, y1) {
 		const X = ox + x * px, Y = oy + y * px;
 		const rect = pixelSpace(g, X, Y, px);
 		// Wet sand and foam meet at the collision edge. The cutouts keep the tide line irregular.
-		if (land(0, -1)) { rect(0, 0, 16, 3, "#738e7d"); rect(1, 1, 10, 1, "#b1bfa0"); }
-		if (land(0, 1)) { rect(0, 13, 16, 3, "#819888"); rect(5, 14, 9, 1, "#bdc8ac"); }
-		if (land(-1, 0)) { rect(0, 0, 3, 16, "#738e7d"); rect(1, 4, 1, 8, "#a6b99d"); }
-		if (land(1, 0)) { rect(13, 0, 3, 16, "#819888"); rect(14, 1, 1, 7, "#b6c3a3"); }
+		for (const [dx, dy] of [[0,-1],[0,1],[-1,0],[1,0]]) {
+			if (land(dx, dy)) surf(rect, dx, dy, x + y * 3);
+		}
 		for (const [dx, dy] of corners) {
 			if (!land(dx, 0) || !land(0, dy)) continue;
 			rect(dx < 0 ? 0 : 12, dy < 0 ? 0 : 15, 4, 1, "#ab9b7c");
@@ -302,12 +361,18 @@ function drawShallowsCover(g, st, ox, oy, px, x0, x1, y0, y1) {
 	}
 }
 
-function drawShallowsSea(g, st, ox, oy, px, width, height) {
-	// Draw the coast beyond the map at world coordinates, so the entrance still tracks immediately.
-	for (let y = Math.floor(-oy / px); y <= Math.ceil((height - oy) / px); y++) {
-		for (let x = Math.floor(-ox / px); x <= Math.ceil((width - ox) / px); x++) {
-			if (x >= 0 && x < st.w && y >= 0 && y < st.h) continue;
-		paintLandfallWater(pixelSpace(g, ox + x * px, oy + y * px, px), st, x, y);
+function drawSurroundings(g, st, ox, oy, px, width, height, pal) {
+	const harbor = pal === TOWN;
+	const x0 = Math.floor(-ox / px), x1 = Math.ceil((width - ox) / px);
+	const y0 = Math.floor(-oy / px), y1 = Math.ceil((height - oy) / px);
+	for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+		if (x >= 0 && x < st.w && y >= 0 && y < st.h && (!harbor || st.tiles[y][x] !== "#")) continue;
+		const r = pixelSpace(g, ox + x * px, oy + y * px, px);
+		if (pal === SHALLOWS) paintLandfallWater(r, st, x, y);
+		else if (!harbor) abyss(r, x, y, pal === ASHEN);
+		else {
+			r(0, 0, 16, 16, TOWN.deep);
+			ripples(r, x, y, true);
 		}
 	}
 }
@@ -319,11 +384,6 @@ function drawShallowsSea(g, st, ox, oy, px, width, height) {
  * growth in a room's corners and now and then along a wall; scatter here and there on
  * open floor. All of it is drawn under everything that moves. */
 const placed = new WeakMap();
-function noise(x, y, k = 0) {
-	let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(k, 1442695041) | 0;
-	h = Math.imul(h ^ (h >>> 13), 1274126177);
-	return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
 export function decorations(st) {
 	let list = placed.get(st.tiles);
 	if (list) return list;
@@ -374,6 +434,7 @@ function drawDecor(g, st, ox, oy, px, { x0, x1, y0, y1 }, pal, tick, calm) {
 	for (const d of decorations(st)) {
 		if (d.x < x0 - 1 || d.x > x1 + 1 || d.y < y0 - 1 || d.y > y1 + 1) continue;
 		if (pal === TOWN && d.part !== "scatter") continue;
+		if ((pal === FRACTURE || pal === ASHEN) && (d.part === "light" || d.part === "hang") && hasParapet(st, d.x, d.y)) continue;
 		const fy = DECO_Y[d.part];
 		const X = ox + (d.x + (d.dx ?? 0.5)) * px, Y = oy + (d.y + (fy ?? d.dy)) * px;
 		const light = d.part === "light" && sprite(keys.light), phase = d.x * 7 + d.y * 13;
@@ -390,6 +451,7 @@ function drawDecor(g, st, ox, oy, px, { x0, x1, y0, y1 }, pal, tick, calm) {
  * since the light comes from above). The inside of a wall no floor touches is drawn
  * as the dark beyond (in drawMap), so every wall is a band one tile thick. */
 const isWall = (st, x, y) => x < 0 || y < 0 || x >= st.w || y >= st.h || st.tiles[y][x] === "#";
+const hasParapet = (st, x, y) => (x + y) % 6 === 0 && isWall(st, x - 1, y) && isWall(st, x + 1, y);
 export function deepWall(st, x, y) {
 	for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!isWall(st, x + dx, y + dy)) return false;
 	return true;
@@ -475,14 +537,23 @@ function drawTownWalls(g, st, ox, oy, px) {
 	let layer = townWallLayers.get(st.wallPath);
 	if (!layer) {
 		layer = g.canvas.ownerDocument.createElement("canvas");
-		layer.width = st.w * 16;
-		layer.height = st.h * 16;
-		paintTownWalls(layer.getContext("2d"), st.wallPath, st.wallPosts);
+		layer.width = (st.w + 4) * 16;
+		layer.height = (st.h + 4) * 16;
+		const c = layer.getContext("2d");
+		c.translate(32, 32);
+		paintTownWalls(c, st.wallPath, st.wallPosts);
+		dressCourt(pixelSpace(c, 0, 0, 16), st);
+		for (const [x, y] of st.wallPosts) glow(c, x * 16, y * 16 - 5, 26, "#ff994e55");
+		for (const s of st.stations) {
+			const hue = { shallows:"#3cebdc", fracture:"#af77ff", ashen:"#ff8045" }[s.realm];
+			glow(c, s.x * 16, s.y * 16 + 4, 46, (hue || (s.kind === "dream" ? "#6689ff" : "#ff995e")) + "55");
+		}
+		if (st.fountain) glow(c, st.fountain.x * 16, st.fountain.y * 16, 50, "#36ddd988");
 		townWallLayers.set(st.wallPath, layer);
 	}
 	g.imageSmoothingEnabled = false;
-	const left = Math.round(ox), top = Math.round(oy);
-	g.drawImage(layer, left, top, Math.round(ox + st.w * px) - left, Math.round(oy + st.h * px) - top);
+	const left = Math.round(ox - 2 * px), top = Math.round(oy - 2 * px);
+	g.drawImage(layer, left, top, Math.round(ox + (st.w + 2) * px) - left, Math.round(oy + (st.h + 2) * px) - top);
 }
 
 function paintTownWalls(g, path, posts) {
@@ -625,8 +696,9 @@ function drawDoors(g, st, ox, oy, px, motion, tick, calm) {
 		const X = Math.floor(ox + x * px), W = Math.floor(ox + (x + 1) * px) - X;
 		const cover = !calm && motion ? motion.door(room, tick) : Number(st.sealed === room);
 		if (st.roomLeft[room] > 0 && cover < 1) {
-			g.fillStyle = COLORS.veil; g.fillRect(X, Y, W, H);
-			g.fillStyle = COLORS.veilEdge; g.fillRect(X + px * 0.45, Y, Math.max(1, px * 0.1), H);
+			const coast = st.dungeonId === "shallows";
+			g.fillStyle = coast ? "#b51b4b69" : COLORS.veil; g.fillRect(X, Y, W, H);
+			g.fillStyle = coast ? "#ffac98" : COLORS.veilEdge; g.fillRect(X + px * 0.45, Y, Math.max(1, px * 0.1), H);
 		}
 		if (cover <= 0) return;
 		const height = Math.ceil(H * cover);
@@ -1358,7 +1430,8 @@ export function drawPlayer(g, p, PX, PY, px, aim, classId = "ranger", calm = fal
 	const opt = { facing, tick, stride, frame: diviner || posed ? step + column : null,
 		stretch: 1 + defeat * 0.12, squash: 1 - defeat * 0.63 };
 	const color = COLORS[classId] || COLORS.player;
-	shadow(g, PX, PY, px);
+	if (sheet) glow(g, PX, PY - px * .26, px * .98, "#9be8ff44");
+	shadow(g, PX, PY, px, .47);
 	if (charge > 0.04) {
 		g.save(); g.globalAlpha *= 0.55 * charge;
 		g.strokeStyle = color; g.lineWidth = Math.max(1, px * 0.038);
@@ -1442,22 +1515,6 @@ const PROMPT = { vault: "Open the vault", forge: "Use the forge", dream: "Practi
 
 function drawTownCourt(g, st, ox, oy, px, tick, calm) {
 	const at = (x, y) => pixelSpace(g, ox + x * px, oy + y * px, px);
-	const court = at(st.w / 2, 0);
-	// A trimmed central walk connects the gate court, arrival point and fountain.
-	court(-30, 52, 60, 108, "#504959");
-	court(-27, 52, 54, 108, "#3d364a");
-	court(-24, 52, 48, 108, "#66546d");
-	court(-22, 52, 44, 108, "#4e3c51");
-	for (let y = 66; y < 155; y += 16) {
-		for (const x of [-20, 17]) {
-			court(x, y, 3, 5, "#766076");
-			court(x - 1, y + 1, 5, 3, "#766076");
-		}
-	}
-	court(-7, 114, 14, 8, "#5e4b60");
-	court(-4, 111, 8, 14, "#5e4b60");
-	court(-2, 114, 4, 8, "#867076");
-
 	if (sprite("deco.town.light")) {
 		for (const x of [4.4, 17.6]) {
 			const X = ox + x * px, Y = oy + px * 0.55, phase = tick + x * 13;
@@ -1503,7 +1560,7 @@ export function drawTown(g, st, { width, height, px, at = here, notes = [], prom
 	if (dressed) drawTownCourt(g, st, ox, oy, px, frameTick, calm);
 	if (st.fountain) {
 		const X = sx(st.fountain.x), Y = sy(st.fountain.y);
-		if (drawSprite(g, "town.fountain", X, Y, px) && !calm) {
+		if (drawSprite(g, "town.fountain", X, Y, px, { size: 1.38 }) && !calm) {
 			for (let i = 0; i < 3; i++) {
 				const t = ((frameTick + i * 15) % 45) / 45, side = i - 1;
 				pixel(g, X + px * side * (0.09 + t * 0.24), Y - px * (0.07 + Math.sin(t * Math.PI) * 0.36),
@@ -1519,8 +1576,10 @@ export function drawTown(g, st, { width, height, px, at = here, notes = [], prom
 		const key = "town." + (s.kind === "portal" ? s.realm : s.kind);
 		const phase = frameTick + s.x * 21, pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(phase / 14);
 		if (sprite(key)) {
-			if (lit) circle(g, X, Y + px * 0.28, px * ((gate ? 0.94 : 1.15) + 0.045 * pulse), "rgba(205,198,251,.30)");
-			drawSprite(g, key, X, Y, px, { tick: frameTick, alpha: locked ? 0.53 : 1 });
+			if (lit) glow(g, X, Y + px * 0.25, px * 1.5, "#fff3be99");
+			drawSprite(g, key, X, Y, px, { tick: frameTick, alpha: locked ? 0.78 : 1, size: gate ? 1.2 : 1 });
+			if (gate && !locked) glow(g, X, Y + px * 0.18, px * (0.68 + 0.1 * pulse), s.realm === "ashen" ? "#ffae5077" : "#76faff77");
+			if (s.kind === "forge") glow(g, X + px * 0.23, Y + px * 0.38, px * (0.87 + 0.1 * pulse), "#ff913585");
 			if (!calm && gate && !locked) orbit(g, X, Y - px * 0.21, px, phase, s.realm === "ashen" ? "#ffc278" : "#c3ecff");
 			if (!calm && s.kind === "forge") ember(g, X, Y - px * 0.16, px, phase, "#ffc278");
 			if (!calm && lit && s.kind === "vault" && phase % 80 < 10) pixel(g, X, Y + px * 0.1, px, "#ffe6ac");
