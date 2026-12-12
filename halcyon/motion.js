@@ -38,6 +38,7 @@ export function createSceneMotion(st) {
 		} else {
 			m.pace = Math.max(0, m.pace - 0.24);
 		}
+		if (body.type === "boss" && body.active && m.awakenedAt == null) m.awakenedAt = st.tick;
 		if (m.tele > 0 && !(body.tele > 0) && body.active) m.releasedAt = st.tick;
 		if (body.hp <= 0 && m.defeatedAt === null) m.defeatedAt = st.tick;
 		m.x = body.x; m.y = body.y; m.tele = body.tele || 0;

@@ -195,15 +195,16 @@ test("a unique-laden run plays the same twice", () => {
 test("every item base has a name and a square pixel icon", () => {
 	const py = readFileSync(new URL("../../../halcyon/content.py", import.meta.url), "utf8");
 	const jsx = readFileSync(new URL("../../../halcyon/HalcyonRift.jsx", import.meta.url), "utf8");
-	const ids = [...py.matchAll(/^ {4}"([a-z_]+)":\s*\{"slot"/gm)].map((m) => m[1]);
-	assert.ok(ids.length >= 39, `found ${ids.length} bases`);
+	const bases = [...py.matchAll(/^ {4}"([a-z_]+)":\s*\{"slot":\s*"([a-z]+)"/gm)];
+	assert.ok(bases.length >= 48, `found ${bases.length} bases`);
 	const block = (name) => jsx.slice(jsx.indexOf(`const ${name} = {`), jsx.indexOf("};", jsx.indexOf(`const ${name} = {`)));
 	const names = block("NAMES");
-	for (const id of ids) {
+	for (const [, id, slot] of bases) {
 		const at = new RegExp(`(^|[^a-z_])${id}: "`);
 		assert.ok(at.test(names), `${id} has no name`);
 		const icon = readFileSync(new URL(`../../public/art/halcyon/items/${id}.png`, import.meta.url));
-		assert.equal(icon.readUInt32BE(16), 24, id);
-		assert.equal(icon.readUInt32BE(20), 24, id);
+		const size = slot === "key" ? 24 : 48;
+		assert.equal(icon.readUInt32BE(16), size, id);
+		assert.equal(icon.readUInt32BE(20), size, id);
 	}
 });

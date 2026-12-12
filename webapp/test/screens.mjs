@@ -11151,7 +11151,10 @@ try {
 		const lootIcon = page.getByRole("button", { name: "Show loot table" });
 		check("the portal shows the threat and an icon for inspecting loot",
 			/First rift.*mortar/s.test(await page.locator(".hr-rift-preview").textContent())
-			&& (await lootIcon.locator("img").getAttribute("src")).endsWith("/tidecaller.png")
+			&& await lootIcon.locator("img").evaluate(async (img) => {
+				await img.decode();
+				return new URL(img.src).pathname.endsWith("/tidecaller.png") && img.naturalWidth === 48;
+			})
 			&& !/Tidecaller/.test(await page.locator(".hr-rift-preview").textContent()));
 		await page.getByRole("button", { name: "Customize run" }).click();
 		check("customizing the run opens the full pool of twelve modifiers", await page.locator(".hr-rift-panel .hr-mod").count() === 12);

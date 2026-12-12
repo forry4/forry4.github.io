@@ -8,6 +8,7 @@ import { SLOTS, MANIFEST, sheetOf, frameOf, override, drawSprite, drawTile, chec
 import { ENEMY, BOSS_HP, CLASS_INFO, TPS } from "../../../halcyon/sim.js";
 import { PALETTES, drawEnemyBody, drawPlayer, drawMap, drawShots, decorations, deepWall } from "../../../halcyon/render.js";
 import { paletteFor, MASTER, isPlayerHue, isHotDanger } from "../../../halcyon/art.js";
+import { enemyPose, hostileShot } from "../../../halcyon/effects.js";
 import { createSceneMotion, gait, spriteFacing } from "../../../halcyon/motion.js";
 
 const ART_DIR = new URL("../../public/art/halcyon/", import.meta.url);
@@ -102,6 +103,22 @@ test("a picture in place is drawn at art size, on its anchor, and mirrored facin
 		assert.ok(!g.calls.some(([k]) => k === "fillRect"), "no shape under the picture");
 	} finally { override("enemy.chaser", null); }
 	assert.equal(sprite("enemy.chaser"), null);
+});
+
+test("dense class sheets sample the full release frame without changing the player footprint", () => {
+	for (const id of Object.keys(CLASS_INFO)) {
+		const key = "player." + id, entry = MANIFEST[key];
+		override(key, {}, entry);
+		try {
+			const g = fakeG(), frame = entry.frames - 1;
+			drawSprite(g, key, 100, 200, artPx(), { frame, facing: { x: 0, y: -1 } });
+			const call = g.calls.find(([op]) => op === "drawImage");
+			assert.deepEqual(call.slice(2, 6), [frame * 84, 144, 84, 72], id);
+			assert.deepEqual(call.slice(-2), [28, 24], id);
+			assert.equal(call[6], -14, id);
+			assert.ok(Math.abs(call[7] + 17.9) < 0.001, id);
+		} finally { override(key, null); }
+	}
 });
 
 test("walking lifts alternating boots from the selected facing row", () => {
@@ -335,4 +352,21 @@ test("special shots use their own art and hostile cores follow collision size", 
 			override(key, null);
 		}
 	}
+});
+
+test("enemy poses track windup, release, recovery and boss phases", () => {
+	const body = { releasedAt: 42 };
+	assert.equal(enemyPose({ active: false }, body, 43), 0);
+	assert.equal(enemyPose({ active: true, tele: 1 }, body, 43), 1);
+	assert.equal(enemyPose({ active: true }, body, 50), 2);
+	assert.equal(enemyPose({ active: true }, body, 51), 0);
+	assert.deepEqual([0, 1, 2].map(phase => enemyPose({ type: "boss", phase }, body, 43)), [1, 0, 2]);
+});
+
+test("hostile projectiles keep distinct silhouettes, with shard and heavy warnings taking priority", () => {
+	const shots = [{}, { vx: 8 }, { src: "boss:flame" }, { src: "flicker:ring" },
+		{ src: "boss:flame", dmg: 30 }, { shard: true, dmg: 30 }];
+	const keys = shots.map(b => hostileShot({ vx: 0, vy: 1, ...b }));
+	assert.deepEqual(keys, ["enemy", "enemyFast", "enemyFire", "enemyMagic", "enemyHeavy", "enemyShard"]);
+	for (const key of keys) assert.ok(SLOTS["shot." + key]);
 });

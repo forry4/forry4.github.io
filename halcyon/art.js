@@ -99,6 +99,13 @@ export const SLOTS = {
 	"shot.gale": { ...SHOT, tall: 1.0, label: "Gale arrow" },
 	"shot.flare": { ...SHOT, tall: 0.8, label: "Blue flare" },
 	"shot.power": { ...SHOT, tall: 0.8, label: "Empowered shot" },
+	landmarks: { ...TILE, label: "Realm landmarks", group: "Scenery" },
+	"ground.sand": { ...TILE, label: "Windblown sand", group: "Scenery" },
+	"ground.deck": { ...TILE, label: "Jetty planks", group: "Scenery" },
+	"ground.sanctum": { ...TILE, label: "Tidal seal", group: "Scenery" },
+	"shot.enemyFast": { ...SHOT, label: "Swift bolt" },
+	"shot.enemyFire": { ...SHOT, label: "Ember" },
+	"shot.enemyMagic": { ...SHOT, label: "Arcane bolt" },
 	"shot.enemy": { ...SHOT, label: "Enemy shot" },
 	"shot.enemyHeavy": { ...SHOT, tall: 0.6, label: "Heavy enemy shot" },
 	"shot.enemyShard": { ...SHOT, tall: 0.75, label: "Shatter shard" },
@@ -128,8 +135,9 @@ export const SLOTS = {
 /* THE PICTURES THAT EXIST live in artManifest.js, one line per file in
  * webapp/public/art/halcyon/:
  *   "enemy.chaser": { src: "enemy.chaser.png", v: 1763500000000, frames: 4, fps: 8, facings: 3 },
- * w/h/anchor default to the slot's; give them only to override. `v` changes when the
- * file does, so a browser never keeps the old picture. The gallery's "Use this"
+ * w/h/anchor default to the slot's; give them only to override. Sprite sheets
+ * can store sourceScale pixels per art pixel without moving feet or shot origins.
+ * `v` changes with the file so browsers refresh the picture. The gallery's "Use this"
  * writes that file through the dev server; it is plain data so a person can too. */
 export const MANIFEST = ART.pictures || {};
 
@@ -254,7 +262,7 @@ export function artUrl(key) {
 	const entry = MANIFEST[key];
 	return entry ? artBase() + entry.src + (entry.v ? `?v=${entry.v}` : "") : null;
 }
-export const itemArtUrl = (id) => artBase() + "items/" + encodeURIComponent(id) + ".png";
+export const itemArtUrl = (id) => artBase() + "items/" + encodeURIComponent(id) + ".png?v=2";
 export function loadArt(manifest = MANIFEST) {
 	if (typeof Image === "undefined") return;
 	for (const [key, entry] of Object.entries(manifest)) {
@@ -300,17 +308,18 @@ export function drawSprite(g, key, X, Y, px, { facing = null, tick = 0, seed = 0
 	if (rot) g.rotate(rot);
 	if (f.flip || stretch !== 1 || squash !== 1) g.scale(f.flip ? -stretch : stretch, squash);
 	const x = -s.anchor[0] * W, y = -s.anchor[1] * H;
+	const scale = rec.entry.sourceScale || 1;
 	if (Math.abs(stride) >= 0.5 && key.startsWith("player.") && s.w === 28 && s.h === 24 && s.facings === 3 && s.frames === 1) {
-		// The shipped class sheets share the same 24px frame and four boot rows.
+		// Single-pose preview sheets have no walk cycle of their own.
 		// Lift either boot by one native pixel and keep the other planted.
 		const boot = s.h - 4, half = s.w / 2, lift = Math.round(Math.abs(stride));
 		for (let side = 0; side < 2; side++) {
 			const dx = side * half, dy = (stride > 0 ? side === 0 : side === 1) ? lift : 0;
-			g.drawImage(rec.img, f.sx + dx, f.sy + boot, half, 4, x + dx * k, y + (boot - dy) * k, half * k, 4 * k);
+			g.drawImage(rec.img, (f.sx + dx) * scale, (f.sy + boot) * scale, half * scale, 4 * scale, x + dx * k, y + (boot - dy) * k, half * k, 4 * k);
 		}
-		g.drawImage(rec.img, f.sx, f.sy, s.w, boot, x, y, W, boot * k);
+		g.drawImage(rec.img, f.sx * scale, f.sy * scale, s.w * scale, boot * scale, x, y, W, boot * k);
 	} else {
-		g.drawImage(rec.img, f.sx, f.sy, s.w, s.h, x, y, W, H);
+		g.drawImage(rec.img, f.sx * scale, f.sy * scale, s.w * scale, s.h * scale, x, y, W, H);
 	}
 	g.restore();
 	return true;
@@ -337,7 +346,8 @@ export function checkManifest(manifest, sizeOf) {
 		if (!entry.src) { problems.push(`${key}: no src`); continue; }
 		const size = sizeOf(entry.src);
 		if (!size) { problems.push(`${key}: ${entry.src} is missing`); continue; }
-		const s = sheetOf(key, entry), want = [s.w * Math.max(s.frames, s.variants), s.h * s.facings];
+		const s = sheetOf(key, entry), scale = entry.sourceScale || 1;
+		const want = [s.w * Math.max(s.frames, s.variants) * scale, s.h * s.facings * scale];
 		if (size[0] !== want[0] || size[1] !== want[1])
 			problems.push(`${key}: ${entry.src} is ${size[0]}x${size[1]}, the sheet needs ${want[0]}x${want[1]}`);
 	}

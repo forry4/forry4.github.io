@@ -4,6 +4,8 @@
 import { abyss, basalt, beachGrass, bridge, dressCourt, glow, noise, parapet, paving, ripples, skerry, surf } from "./scenery.js";
 import { recoveryLimit, STARFALL_DELAY, TPS, ABILITY_COST, MORTAR, FAULT, VENT } from "./sim.js";
 import { drawSprite, drawTile, artPx, artStamp, PALETTE, sprite } from "./art.js";
+import { landmark, roomArt, harborLife, chimney } from "./realmArt.js";
+import { burningGround, enemyPose, fragments, hostileShot, transport } from "./effects.js";
 import { cachedLayer } from "../shared/mapCache.js";
 import { clamp01, DEFEAT_TICKS, gait, spriteFacing } from "./motion.js";
 
@@ -205,11 +207,24 @@ function drawMapStill(g, st, ox, oy, px, width, height, pal) {
 			glow(g, ox + (d.x + .5) * px, oy + (d.y + .6) * px, px * 2.7, hot ? "#ff752981" : "#ffad634d");
 		}
 	}
+	if (pal !== TOWN && sprite(t0 + "floor")) roomArt(g, st, ox, oy, px, pal.id, x0, x1);
 	if (coastal) {
 		drawShallowsBanks(g, st, ox, oy, px, x0, x1, y0, y1);
 		drawShallowsCover(g, st, ox, oy, px, x0, x1, y0, y1);
 		for (const room of st.rooms || []) {
 			if (room.x1 < x0 - 3 || room.x0 > x1 + 3) continue;
+			const mid = (room.x0 + room.x1) / 2;
+			if (room.feature === "Broken Jetty") {
+				landmark(g, 1, ox + mid * px, oy + (st.doorY - 2) * px, 3.4 * px);
+				landmark(g, 2, ox + (mid - .5) * px, oy + (st.doorY + 4) * px, 2.35 * px);
+				continue;
+			}
+			if (room.kind === "boss") {
+				for (const x of [room.x0 + 5, room.x1 - 5]) for (const y of [st.doorY - 3, st.doorY + 5]) {
+					if (st.tiles[y - 1]?.[x] === "o") landmark(g, 3, ox + x * px, oy + y * px, 2.7 * px);
+				}
+				continue;
+			}
 			const x = room.kind === "entrance" ? room.x0 : room.x0 + 3;
 			for (const side of [-1, 1]) {
 				const y = st.doorY + (room.kind === "entrance" ? side * 5 : side < 0 ? -8 : 9);
@@ -310,6 +325,26 @@ function drawShallowsBanks(g, st, ox, oy, px, x0, x1, y0, y1) {
 	const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
 	for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
 		if (st.tiles[y][x] !== "~") continue;
+		if (st.rooms?.[0]?.feature === "Landfall" && x < st.rooms[0].x1) {
+			// Sample the stepped bank at sub-tile intervals. The narrow strip
+			// of wet sand softens corners without hiding the traversable lane.
+			if (st.tiles[y][x + 1] !== ".") continue;
+			const rect = pixelSpace(g, ox + (x + 1) * px, oy + y * px, px);
+			for (let j = 0; j < 16; j++) {
+				const next = st.tiles[y + (j < 8 ? -1 : 1)]?.indexOf(".", st.rooms[0].x0);
+				const shift = next >= 0 && next < st.rooms[0].x1 ? next - x - 1 : 0;
+				const offset = Math.round(shift * Math.max(0, Math.abs(j - 7.5) - 3) ** 2 * .36);
+				const crest = offset + Math.round(1.3 * Math.sin((y * 16 + j) / 4) + noise(x, j));
+				if (crest > 0) rect(-1, j, crest + 1, 1, "#65d6c5");
+				if (crest < 0) rect(crest, j, 1 - crest, 1, "#e8bf7e");
+				rect(crest - 6, j, 5, 1, "#79dec9");
+				rect(crest - 3, j, 3, 1, "#b5ecce");
+				rect(crest, j, 3, 1, "#e6b475");
+				rect(crest - 1, j, 2, 1, "#fff8d4");
+				if (noise(y, j) > .5) rect(crest - 5, j, 2, 1, "#defaef");
+			}
+			continue;
+		}
 		const land = (dx, dy) => st.tiles[y + dy]?.[x + dx] === ".";
 		const X = ox + x * px, Y = oy + y * px;
 		const rect = pixelSpace(g, X, Y, px);
@@ -434,6 +469,7 @@ function drawDecor(g, st, ox, oy, px, { x0, x1, y0, y1 }, pal, tick, calm) {
 	for (const d of decorations(st)) {
 		if (d.x < x0 - 1 || d.x > x1 + 1 || d.y < y0 - 1 || d.y > y1 + 1) continue;
 		if (pal === TOWN && d.part !== "scatter") continue;
+		if (pal === SHALLOWS && st.rooms?.some(r => (r.feature === "Broken Jetty" || r.kind === "boss") && d.x >= r.x0 && d.x < r.x1)) continue;
 		if ((pal === FRACTURE || pal === ASHEN) && (d.part === "light" || d.part === "hang") && hasParapet(st, d.x, d.y)) continue;
 		const fy = DECO_Y[d.part];
 		const X = ox + (d.x + (d.dx ?? 0.5)) * px, Y = oy + (d.y + (fy ?? d.dy)) * px;
@@ -757,7 +793,7 @@ const ARENA_INK = {
 };
 
 function drawArenaMark(g, boss, sx, sy, px, realm) {
-	if (!boss) return;
+	if (!boss || (realm === "shallows" && sprite("ground.sanctum"))) return;
 	const X = sx(boss.homeX), Y = sy(boss.homeY), [shade, rim, inlay] = ARENA_INK[realm] || ARENA_INK.shallows;
 	if (X < -5 * px || X > g.canvas.width + 5 * px || Y < -4 * px || Y > g.canvas.height + 4 * px) return;
 	if (realm === "shallows") {
@@ -956,6 +992,7 @@ export function draw(g, st, { width, height, px, aim, notes = [], at = here, bag
 				drawEnemyBody(g, st, e, X, Y + px * t * 0.32, px,
 					COLORS[e.form || e.type] || COLORS.boss, true, body?.facing, null, frameTick, calm ? 0 : t);
 				g.restore();
+				if (!calm) fragments(g, X, Y, px, age, 0, COLORS[e.form || e.type] || "#f9945a", true);
 				if (boss && !calm) {
 					g.strokeStyle = "rgba(243,218,168," + ((1 - t) * 0.52) + ")";
 					g.lineWidth = Math.max(2, px * 0.05);
@@ -998,12 +1035,26 @@ export function draw(g, st, { width, height, px, aim, notes = [], at = here, bag
 		const col = e.flash > 0 ? (calm ? "#f3b9a8" : "#fff3ea")
 			: e.form === "breach" || e.form === "pyre" ? COLORS[e.form] : e.type === "smolder" && e.lit ? COLORS.smolderLit : COLORS[e.type];
 		const facing = e.tele > 0 || !body?.pace ? { x: pp.x - ep.x, y: pp.y - ep.y } : body.facing;
+		if (e.type === "boss" && e.active && !calm) {
+			const rise = clamp01((frameTick - (body?.awakenedAt ?? -Infinity)) / 68);
+			const accent = e.form === "pyre" ? "#ff943c" : e.form === "breach" ? "#ee8bff" : "#68fff2";
+			if (rise < 1 || e.phase === 0) {
+				glow(g, X, Y - px * .28, px * 2.7, accent + "66");
+				g.save();
+				for (let i = 0; i < 22; i++) {
+					const t = (frameTick / 58 + noise(i, 21)) % 1;
+					g.globalAlpha = Math.sin(Math.PI * t) * (e.phase === 0 ? .75 : 1 - rise);
+					pixel(g, X + (noise(i, 3) - .5) * px * 4, Y + (.6 - t * 3) * px, px, accent, 2);
+				}
+				g.restore();
+			}
+		}
 		drawEnemyBody(g, st, e, X, Y, px, col, calm, facing, body, frameTick);
 		if (e.ward > 0) {                                 // Warded: one pip per hit it will still ignore
 			const n = e.ward, gap = px * 0.16, w0 = (n - 1) * gap, py = Y + r + px * 0.2;
 			for (let k = 0; k < n; k++) circle(g, X - w0 / 2 + k * gap, py, Math.max(1.5, px * 0.055), COLORS.ward);
 		}
-		if (e.active && e.hp < e.maxHp) {
+		if (e.type !== "boss" && e.active && e.hp < e.maxHp) {
 			const w = Math.max(px * 0.8, r * 2);
 			g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(X - w / 2, Y - r - px * 0.28, w, px * 0.09);
 			g.fillStyle = COLORS.hp; g.fillRect(X - w / 2, Y - r - px * 0.28, w * (e.hp / e.maxHp), px * 0.09);
@@ -1012,6 +1063,7 @@ export function draw(g, st, { width, height, px, aim, notes = [], at = here, bag
 
 	const launch = drawPlayer(g, p, sx(pp.x), sy(pp.y), px, aim, st.classId, calm, frameTick, motion?.body(p), aiming);
 	if (p.hp > 0) drawPlayerBars(g, st, sx(pp.x), sy(pp.y), px);
+	if (!calm && (st.status === "recalled" || st.status === "complete")) transport(g, sx(pp.x), sy(pp.y), px, (frameTick - st.tick) / 52);
 
 	drawShots(g, st.bullets, sx, sy, px, at, calm, frameTick, { launch, flatLaunch: st.classId === "diviner" });
 	if (st.status === "dead" && st.lastHit?.x != null) {
@@ -1024,15 +1076,16 @@ export function draw(g, st, { width, height, px, aim, notes = [], at = here, bag
 	if (!calm) {
 		for (const hit of st.damageNumbers || []) {
 			const age = frameTick - (hit.until - 36);
-			if (hit.foe && age >= 0 && age < 7) {
-				drawSprite(g, "shot.impact", sx(hit.x), sy(hit.y + 0.26), px, { size: 0.8, alpha: 1 - age / 7 });
+			if (hit.foe && age >= 0 && age < 9) {
+				fragments(g, sx(hit.x), sy(hit.y + .26), px, age, Math.atan2(hit.y - pp.y, hit.x - pp.x), "#ffb34d");
+				if (age < 7) drawSprite(g, "shot.impact", sx(hit.x), sy(hit.y + 0.26), px, { size: 0.8, alpha: 1 - age / 7 });
 			}
 		}
 	}
 	drawDamageNumbers(g, st.damageNumbers || [], sx, sy, px, st.tick);
 	const hudScale = Math.max(18, Math.floor(Math.min(height / 12, width / 16)));
 	drawNotes(g, notes, width, height, hudScale);
-	drawBossBar(g, st, { width, ui: ui * dpr, name: bossName, narrow: width / dpr < 720 });
+	drawBossBar(g, st, { width, ui: ui * dpr, name: bossName, motion, calm, narrow: width / dpr < 720 });
 	drawMinimap(g, st, { width, ui, dpr, bagBest, player: pp });
 }
 
@@ -1049,9 +1102,10 @@ export function drawEnemyBody(g, st, e, X, Y, px, col, calm = false, facing = nu
 	const squash = 1 + release * 0.08 - windup * 0.12 - defeat * 0.68;
 	const stretch = 1 - release * 0.065 + windup * 0.07 + defeat * 0.13;
 	const bossShift = e.type === "boss" && e.active && e.hp > 0 && e.phase !== 1;
-	const frame = e.type === "boss" && sprite(key)?.sheet.frames === 2 ? Number(bossShift) : null;
+	const frames = sprite(key)?.sheet.frames;
+	const frame = frames === 3 ? enemyPose(e, body, tick) : e.type === "boss" && frames === 2 ? Number(bossShift) : null;
 	const opt = { facing, tick, stretch: stretch + (bossShift ? 0.045 : 0), squash, frame,
-		size: kind === "pyre" ? 1.55 : 1 };
+		size: kind === "pyre" && frames !== 3 ? 1.55 : 1 };
 	if (!defeat) shadow(g, X, Y, px, e.r * 0.92);
 	if (bossShift && e.phase === 0) {
 		g.strokeStyle = "#e0f5fa9c";
@@ -1125,11 +1179,21 @@ export function drawEnemyBody(g, st, e, X, Y, px, col, calm = false, facing = nu
 
 /* The boss's health across the top of the stage while it fights (design §19.1),
  * with a mark at half: the phase change. */
-function drawBossBar(g, st, { width, ui, name, narrow }) {
+function drawBossBar(g, st, { width, ui, name, narrow, motion, calm }) {
 	const b = st.enemies.find((e) => e.type === "boss" && e.active && e.hp > 0);
 	if (!b) return;
-	const W = Math.min(width * (narrow ? 0.48 : 0.36), 480 * ui), H = Math.max(6, 9 * ui), X = width / 2 - W / 2;
-	const Y = (narrow ? 114 : 32) * ui;
+	const W = Math.min(width * (narrow ? 0.44 : 0.36), 480 * ui), H = Math.max(6, 9 * ui), X = width / 2 - W / 2;
+	const Y = (narrow ? 114 : width / ui < 1080 ? 78 : 36) * ui;
+	const age = st.tick - (motion?.body(b)?.awakenedAt ?? -Infinity);
+	g.fillStyle = "#151429ed"; g.fillRect(X - 12 * ui, Y - 30 * ui, W + 24 * ui, H + 40 * ui);
+	g.strokeStyle = "#c29a62"; g.lineWidth = Math.max(1, ui);
+	g.strokeRect(X - 12 * ui, Y - 30 * ui, W + 24 * ui, H + 40 * ui);
+	if (!calm && age < 75) {
+		const pulse = Math.sin(Math.PI * age / 75);
+		glow(g, width / 2, Y, W * .5, "#ffe4a050");
+		g.fillStyle = "#ffdc93";
+		for (const s of [-1, 1]) g.fillRect(width / 2 + s * (W / 2 + 10 * ui), Y - 5 * ui, s * pulse * W * .15, 2 * ui);
+	}
 	g.font = `600 ${Math.round(14 * ui)}px "Cinzel", Georgia, serif`;
 	g.textAlign = "center"; g.textBaseline = "middle";
 	g.fillStyle = "rgba(10,12,14,.75)"; g.fillText(name, width / 2 + 1, Y - 11 * ui + 1.5);
@@ -1229,20 +1293,7 @@ function drawHazards(g, st, sx, sy, px, calm, motion) {
 		circle(g, sx(f.x), sy(f.y), px * f.r, `rgba(120,214,255,${((calm ? 0.12 : 0.28) * fade * flick).toFixed(3)})`);
 		circle(g, sx(f.x), sy(f.y), px * f.r * 0.55, `rgba(230,250,255,${(0.2 * fade * flick).toFixed(3)})`);
 	}
-	for (const f of st.fires || []) {
-		const left = f.until - st.tick, fade = Math.min(1, left / TPS);
-		const flick = calm ? 1 : 0.85 + 0.15 * Math.sin((st.tick + f.x * 7) * 0.35);
-		const X = sx(f.x), Y = sy(f.y), r = px * f.r;
-		const fill = `rgba(175,48,37,${0.28 + 0.35 * fade * flick})`;
-		if (g.createRadialGradient) {
-			const heat = g.createRadialGradient(X, Y, 0, X, Y, r);
-			heat.addColorStop(0, `rgba(255,177,69,${0.3 + 0.55 * fade * flick})`);
-			heat.addColorStop(0.52, `rgba(225,92,45,${0.27 + 0.53 * fade * flick})`);
-			heat.addColorStop(1, fill);
-			circle(g, X, Y, r, heat);
-		} else circle(g, X, Y, r, fill);
-		if (!calm && fade > 0.3) ember(g, X, Y, px, st.tick + Math.floor(f.x * 17), "#ffad56");
-	}
+	burningGround(g, st.fires, sx, sy, px, st.tick, calm);
 	for (const m of st.mortars || []) {
 		const k = Math.min(1, Math.max(0, 1 - (m.at - st.tick) / (m.d || MORTAR.delay)));
 		const vent = m.src === VENT.impact;
@@ -1326,7 +1377,7 @@ function shotSprite(g, b, X, Y, px) {
 	const friendly = b.owner === "p";
 	const type = friendly
 		? (b.power ? "power" : b.shard ? "blade" : PLAYER_SHOTS[b.look] || "player")
-		: (b.shard ? "enemyShard" : b.dmg >= 30 ? "enemyHeavy" : "enemy");
+		: hostileShot(b);
 	const key = "shot." + type, rec = sprite(key);
 	if (!rec) return false;
 	const size = friendly ? 1 : 2 * b.r * artPx() / Math.max(1, rec.sheet.h - 2);
@@ -1557,7 +1608,10 @@ export function drawTown(g, st, { width, height, px, at = here, notes = [], prom
 	g.fillStyle = TOWN.deep; g.fillRect(0, 0, width, height);
 	drawMapCached(g, st, ox, oy, px, width, height, TOWN, frameTick, calm);
 	const dressed = sprite("tile.town.wall") && sprite("town.fountain");
-	if (dressed) drawTownCourt(g, st, ox, oy, px, frameTick, calm);
+	if (dressed) {
+		drawTownCourt(g, st, ox, oy, px, frameTick, calm);
+		harborLife(g, sx, sy, px, frameTick, calm);
+	}
 	if (st.fountain) {
 		const X = sx(st.fountain.x), Y = sy(st.fountain.y);
 		if (drawSprite(g, "town.fountain", X, Y, px, { size: 1.38 }) && !calm) {
@@ -1581,6 +1635,7 @@ export function drawTown(g, st, { width, height, px, at = here, notes = [], prom
 			if (gate && !locked) glow(g, X, Y + px * 0.18, px * (0.68 + 0.1 * pulse), s.realm === "ashen" ? "#ffae5077" : "#76faff77");
 			if (s.kind === "forge") glow(g, X + px * 0.23, Y + px * 0.38, px * (0.87 + 0.1 * pulse), "#ff913585");
 			if (!calm && gate && !locked) orbit(g, X, Y - px * 0.21, px, phase, s.realm === "ashen" ? "#ffc278" : "#c3ecff");
+			if (!calm && s.kind === "forge") chimney(g, X, Y, px, phase);
 			if (!calm && s.kind === "forge") ember(g, X, Y - px * 0.16, px, phase, "#ffc278");
 			if (!calm && lit && s.kind === "vault" && phase % 80 < 10) pixel(g, X, Y + px * 0.1, px, "#ffe6ac");
 		} else if (gate) {
@@ -1656,6 +1711,7 @@ export function drawTown(g, st, { width, height, px, at = here, notes = [], prom
 	drawHazards(g, st, sx, sy, px, calm);              // the player's own fire (the town has no other)
 	drawAbilityFx(g, st, sx, sy, px, pp, calm);
 	const launch = drawPlayer(g, st.p, sx(pp.x), sy(pp.y), px, aim, st.classId, calm, frameTick, motion?.body(st.p), aiming);
+	if (!calm && st.arrivedAt != null) transport(g, sx(pp.x), sy(pp.y), px, .4 + (frameTick - st.arrivedAt) / 40);
 	drawShots(g, st.bullets, sx, sy, px, at, calm, frameTick, { launch, flatLaunch: st.classId === "diviner" });
 	g.font = `bold ${Math.round(Math.max(12, px * 0.4))}px "Crimson Pro", Georgia, serif`;
 	g.textAlign = "center"; g.textBaseline = "middle";

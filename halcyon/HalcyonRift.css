@@ -689,3 +689,113 @@ button.hr-forge-card:hover{border-color:#f08a80}
   .hr-menu-card{min-height:100px;padding:8px}
   .hr-class-portrait,.hr-roster-portrait{width:clamp(37px,7vw,57px)}
 }
+
+/* Brass rims and dark wells are shared by the equipment sheet and town windows. */
+.hr-side.fg-panel,.hr-overlay.fg-panel,.hr-loot.fg-panel,.hr-first-trip {
+  background:radial-gradient(ellipse at top left,#26345380,transparent 65%),#12182bf9;
+  border:1px solid #af8854;border-radius:7px;
+  box-shadow:inset 0 0 0 4px #111626,inset 0 0 0 5px #72563899,0 6px 18px #09091670;
+}
+.hr-overlay-hd h2,.hr-side .fg-label,.hr-loot-hd h2,.hr-ability strong{color:#f2cf94}
+.hr-overlay .btn-gold{color:#171827;background:linear-gradient(#f4d899,#d7aa68);border-color:#ffe1a2}
+.hr-overlay .btn-gold:hover:not(:disabled){filter:brightness(1.1)}
+.hr-overlay .btn-gold:disabled{opacity:.48}
+.hr-overlay-hd{border-bottom:1px solid #b58e584f;padding-bottom:5px}
+.hr-side .hr-who{align-items:center}
+.hr-side-portrait{width:48px;padding:0;background-color:#0d1222;border-radius:4px;box-shadow:0 0 0 1px #b99460}
+.hr-side .hr-char-name{font-size:1.18rem}
+.hr-xp>i{background:#e6bc78}
+.hr-stats>div{background:#202b45;border:1px solid #394462;border-radius:4px}
+.hr-stats>div:nth-child(1) dt{color:#ffac8a}
+.hr-stats>div:nth-child(2) dt{color:#99e2bc}
+.hr-stats>div:nth-child(3) dt{color:#90d5ff}
+.hr-stats>div:nth-child(4) dt{color:#d7b4ff}
+.hr-empty-ring{width:46%;aspect-ratio:1;border:3px double #696b82;border-radius:50%;position:relative;transform:rotate(22deg)}
+.hr-empty-ring:after{content:"";position:absolute;width:35%;aspect-ratio:1;top:-28%;left:32%;background:#696b82;transform:rotate(45deg)}
+.hr-ability{display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;line-height:1.15;
+  background:#101626;border-radius:4px;border:1px solid #525574;padding:3px 5px;color:#cdd7e8;font-size:.8rem}
+.hr-ability>span{display:grid;position:relative;flex:none}
+.hr-ability>span:after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(#111222d9 var(--wait),transparent 0)}
+.hr-ability img{width:30px}
+.hr-ability b{color:#ffc28a;text-align:right}
+.hr-ability[data-ready=true] b{color:#85ebce}
+.hr-ability kbd{border-radius:3px;padding:2px 4px;background:#242d46;color:#fff;overflow-wrap:anywhere}
+.hr-side .hr-ground{margin-top:0}
+.hr-side .hr-slot:not(.has){background:linear-gradient(155deg,#0a1021,#121b30);border:1px solid #3a445e}
+.hr-side .hr-slot:hover:not(:disabled){border-color:#f0c98f}
+.hr-vault-intro,.hr-chip{display:flex;align-items:center;gap:6px}
+.hr-vault-intro .hr-portrait{width:44px}
+.hr-vault-fams .hr-chip:first-child{min-width:33px}
+.hr-vault-fams .hr-chip.on{box-shadow:inset 0 0 0 1px #efc881;background:#473951;color:#fff2cc}
+.hr-vault-intro strong{color:#efd193}
+.hr-vault-fams .hr-chip{padding:3px 6px;border-radius:5px;justify-content:center}
+.hr-vault-fams .hr-item-icon{width:23px}
+.hr-vault-fams .hr-chip .hr-item-icon + span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.hr-vault-tools{gap:5px}
+.hr-furnace{display:grid;grid-template-columns:1fr 1fr;min-height:140px;
+  background:linear-gradient(90deg,transparent 20%,#151b2e 57%),url("./furnace.png") left center/65% auto no-repeat;
+  border:1px solid #604a46;border-radius:6px;overflow:auto}
+.hr-furnace>div{grid-column:2;align-self:center;text-align:center;padding:16px}
+.hr-furnace strong{display:block;color:#ffe5af;margin:10px auto 4px}
+.hr-forge-socket{display:inline-grid;place-items:center;background:#080f1e;border:1px dashed #b8ab90;border-radius:6px;width:62px;aspect-ratio:1}
+.hr-forge-socket img{opacity:.4;width:80%}
+.hr-rift-preview{background:linear-gradient(90deg,#10152555,#101525f2 26% 76%,#101525a6),url("./shore.png") center/cover}
+.hr-rift-preview.realm-fracture{background:radial-gradient(ellipse at left,#534285,#17132c 66%)}
+.hr-rift-preview.realm-ashen{background:linear-gradient(90deg,#2f142986,#161327f5 27% 75%,#301721aa),url("./furnace.png") center/cover}
+.hr-rift-preview .hr-rift-loot-icon{width:64px;gap:2px;padding:3px;color:#ffdfa7;font:inherit;font-size:.72rem}
+.hr-rift-preview .hr-rift-loot-icon img{width:38px}
+.hr-rift-commit .hr-mod-sum[hidden]{display:none}
+.hr-rift-commit{justify-content:flex-end}
+.hr-rift-commit .hr-customize{margin-right:auto;align-self:center}
+.hr-rift-commit>.btn-gold{order:1}
+.hr-rift-panel,.hr-forge-panel{overflow-y:auto}
+.hr-ability kbd{min-width:0}
+.hr-ability div{white-space:nowrap}
+.hr-ability>span{overflow:hidden}
+.hr-rift-commit .hr-mod-sum{grid-template-columns:repeat(2,1fr)}
+.hr-loot-grid.single{grid-template-columns:60px 1fr;align-items:center;gap:8px}
+.hr-find{display:grid;gap:2px;font-size:.8rem;line-height:1.15}
+.hr-find span{color:#bdbed4}
+.hr-find .up{color:#91dfca}
+.hr-find .down{color:#ffb39f}
+.hr-first-trip{padding:10px 12px}
+.hr-mixer{display:grid;gap:6px;padding:6px 10px;background:#101629;border:1px solid #3d4866;border-radius:6px}
+.hr-mixer label{display:grid;grid-template-columns:6em minmax(0,1fr) 3em;align-items:center;gap:8px}
+.hr-mixer input{accent-color:#8cdcc8;min-width:0;width:100%}
+.hr-mixer output{text-align:right;font-variant-numeric:tabular-nums}
+.hr-mixer button{justify-self:end}
+@media(min-width:761px){
+  .hr-side{gap:7px;overflow-y:auto;overflow-x:hidden}
+  .hr-side .hr-bar{height:19px}
+  .hr-vault{width:calc(8 * var(--vslot) + 7 * var(--gap) + 34px)}
+  .hr-vault .hr-vault-fams{order:3;flex-basis:100%}
+  .hr-loot{width:min(280px,calc(100% - 20px));padding:12px}
+}
+@media(min-width:761px) and (min-height:820px){
+  .hr-side{gap:10px}
+  .hr-side-portrait{width:58px}
+  .hr-side .hr-bar{height:23px}
+}
+@media(max-height:690px),(max-width:980px){
+  .hr-side-portrait{width:29px}
+  .hr-ability{font-size:.74rem;gap:3px}
+  .hr-ability img{width:21px}
+  .hr-side{gap:5px}
+  .hr-ability strong{display:none}
+  .hr-vault-intro .hr-portrait,.hr-vault-intro p{display:none}
+  .hr-vault-intro{font-size:.8rem}
+  .hr-vault-fams .hr-item-icon{width:18px}
+  .hr-vault-fams .hr-chip{padding:2px 4px}
+  .hr-side .hr-char-name{font-size:1rem}
+}
+@media(max-width:760px){
+  .hr-side{padding:10px}
+  .hr-side .hr-ability{font-size:.76rem}
+  .hr-ability strong{display:inline}
+  .hr-vault-tools{gap:3px}
+  .hr-vault.fg-panel{gap:5px}
+  .hr-rift-preview .hr-rift-loot-icon{width:46px}
+  .hr-rift-preview .hr-rift-loot-icon span{display:none}
+  .hr-view:has(.hr-loot) .hr-first-trip{display:none}
+  .hr-furnace>div{padding:6px}
+}

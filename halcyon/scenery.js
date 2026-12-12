@@ -62,41 +62,6 @@ function spire(r, x, y) {
 	r(x - 1, y - 35, 2, 3, "#ffdc89");
 }
 
-function bloomTree(r, x, y) {
-	disc(r, x + 3, y + 3, 22, 8, "#12112c50");
-	r(x - 16, y - 7, 32, 14, ink);
-	r(x - 15, y - 5, 30, 10, "#786581");
-	r(x - 15, y + 2, 30, 1, "#dab584");
-	r(x - 14, y - 6, 28, 7, "#243445");
-	for (const side of [-1, 1]) {
-		for (let i = 0; i < 8; i++) {
-			r(x + side * i - 2, y - i - 6, 5, 5, "#251c36");
-			r(x + side * i, y - i - 6, 2, 3, "#875065");
-		}
-	}
-	r(x - 3, y - 13, 7, 13, "#30213c");
-	r(x - 2, y - 10, 2, 10, "#a86469");
-	r(x, y - 6, 2, 5, "#6e415e");
-	// Offset tufts make each canopy asymmetric, with blossoms catching the sun at the top left.
-	for (const [dx, dy, w] of [[0,-22,13],[-10,-18,10],[10,-17,10],[0,-16,11],[-4,-25,9],[6,-22,8]]) {
-		const a = x + dx, b = y + dy + Math.floor(noise(x + dx, y) * 4);
-		disc(r, a, b, w, 8, "#341e49");
-		disc(r, a, b - 1, w - 1, 7, "#743669");
-		disc(r, a - 1, b - 3, w - 2, 5, "#b34879");
-		for (let i = 0; i < 28; i++) {
-			const u = Math.floor(noise(a, i, b) * (w * 2 - 5)) - w + 2;
-			const v = Math.floor(noise(b, i, a) * 11) - 8 + Math.floor(Math.abs(u) / 3);
-			const bright = v + u / 3 < -3;
-			r(a + u, b + v, 3, 2, bright ? "#ea7093" : "#983e73");
-			r(a + u, b + v - 1, 2, 1, bright ? "#ffb397" : "#d75c85");
-		}
-	}
-	for (let i = 0; i < 24; i++) {
-		const dx = Math.floor(noise(i, x, y) * 48) - 24;
-		r(x + dx, y + Math.floor(noise(i, y, x) * 16), 2, 1, i % 3 ? "#d67898" : "#f5ae98");
-	}
-}
-
 function runner(r, x) {
 	r(x - 27, 48, 54, 113, "#231b39");
 	r(x - 25, 48, 50, 112, "#79274b");
@@ -128,9 +93,7 @@ export function dressCourt(r, st) {
 		for (const side of [-1,1]) disc(r, x + side * (w - 3), y, 2, 1, trim);
 	}
 	for (const p of st.posts) disc(r, Math.round(p.x * 16), Math.round(p.y * 16) + 8, 7, 2, "#241d3d88");
-	for (let y = 0; y < st.h; y++) for (let x = 0; x < st.w; x++) {
-		if (st.tiles[y][x] === "o" && st.tiles[y][x - 1] !== "o") bloomTree(r, (x + 1) * 16, y * 16 + 8);
-	}
+
 	for (const [a, b] of st.wallPosts) {
 		const x = a * 16, y = b * 16;
 		if (a === 2.5 || a === 19.5 || b === 0.5) spire(r, x, y + 8);

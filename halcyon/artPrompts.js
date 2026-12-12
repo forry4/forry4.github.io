@@ -174,6 +174,11 @@ export const BATCHES = [
 			"lying on the floor. Four to a picture, one picture per place; the game places them itself. Each must be ONE connected " +
 			"object (a pile, a clump), or the cleanup cannot tell where one ends.",
 		items: [
+			{ keys: ["landmarks"], subject: "A four-by-four atlas of isolated props. Row one palm, wreck, crates, column. Row two coral, shells, sea god, fountain. Row three crystals, arch, basalt, brazier. Row four vault, smithy, flowering tree, lamp." },
+			{ keys: ["ground.sand"], subject: "A rectangular patch of sunlit sand with subtle wind ripples, viewed from above." },
+			{ keys: ["ground.deck"], subject: "A patch of weathered timber decking with bronze rivets, straight overhead." },
+			{ keys: ["ground.sanctum"], subject: "A tiled sea temple floor with a gold tidal seal and a turquoise trident inlaid in its center." },
+			{ keys: ["shot.enemyFast", "shot.enemyFire", "shot.enemyMagic"], subject: ROW("Three") + " A swift orange dart, a flame and a pink arcane orb, all flying right with bright cores and dark rims." },
 			{ keys: DECO_KEYS("shallows"), subject: DECOS("a bright daylit shore at the edge of the Rift, muted sand and gray-green stone",
 				"a small weathered bronze lantern on a wall bracket, its glass glowing warm pale yellow",
 				"a long strand of dark green kelp hanging down",
