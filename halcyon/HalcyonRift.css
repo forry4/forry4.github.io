@@ -540,6 +540,14 @@ button.hr-forge-card:hover{border-color:#f08a80}
 }
 .hr-slot .hr-item-icon{width:80%;max-width:48px;filter:drop-shadow(0 2px 0 #0d0b19aa)}
 .hr-tier{color:var(--hr-tier,#eee4e7);opacity:1;font-weight:700;line-height:1}
+.hr-slot.has{container-type:inline-size}
+.hr-slot .hr-tier{top:1px;right:2px;font-size:clamp(8px,20cqi,.66rem)}
+.hr-slot .hr-tier,.hr-slot .hr-dots{text-shadow:0 1px 1px #100f18,1px 0 1px #100f18,-1px 0 1px #100f18}
+@container (max-width:46px){
+  .hr-slot .hr-item-icon{width:72%}
+  .hr-slot.unique .hr-item-icon{transform:translate(-4%,3%)}
+  .hr-slot .hr-dots{bottom:0;font-size:8px}
+}
 .hr-forge-glyph .hr-item-icon{width:76%}
 .hr-tip-title,.hr-notice.tone-unique{display:flex;align-items:center;gap:6px}
 .hr-notice .hr-item-icon{width:23px}

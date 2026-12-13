@@ -129,7 +129,7 @@ export const BATCHES = [
 			{ keys: ["tile.town.wallTop"], tile: true, subject: "One square tile: the front face of a dark gray dressed-stone town wall seen from slightly above, lit from above. It must repeat seamlessly left to right." },
 			{ keys: ["tile.town.rock"], tile: true, subject: "One square tile seen from slightly above: a square stone planter with a small green shrub, on gray flagstone." },
 			{ keys: ["tile.town.water"], tile: true, subject: `One square tile of still fountain water seen straight from above: muted blue-gray with soft light ripples. ${SEAMLESS}` },
-			{ keys: ["town.vault", "town.forge", "town.target", "town.bag"], subject: "Four separate town props in one row, seen from slightly above: a wide brass-banded oak chest, a squat stone forge with an amber hearth, a straw archery target on a stake, and a small tied leather sack." },
+			{ keys: ["town.vault", "town.forge", "town.target", "town.bag"], subject: "Four separate town props in one row, seen from slightly above: a small slate-roofed vault with a round brass lock, a squat stone forge with an amber hearth, a straw archery target on a stake, and a small tied leather sack." },
 			{ keys: ["town.fountain"], subject: "One low carved violet-gray pedestal with short pale-blue water arcs, seen from slightly above. Draw only the centerpiece and its jets." },
 			{ keys: ["town.shallows", "town.fracture", "town.ashen", "town.dream"], subject: "Four low stone gates in one row: pale sandstone and teal water, broken plum slate and a violet fissure, basalt and an ember opening, and a silver-lavender moon arch with a blue center." },
 		],
@@ -174,10 +174,12 @@ export const BATCHES = [
 			"lying on the floor. Four to a picture, one picture per place; the game places them itself. Each must be ONE connected " +
 			"object (a pile, a clump), or the cleanup cannot tell where one ends.",
 		items: [
-			{ keys: ["landmarks"], subject: "A four-by-four atlas of isolated props. Row one palm, wreck, crates, column. Row two coral, shells, sea god, fountain. Row three crystals, arch, basalt, brazier. Row four vault, smithy, flowering tree, lamp." },
+			{ keys: ["landmarks"], subject: "A four-by-four atlas of isolated props. Row one palm, wreck, crates, column. Row two coral, seagrass, tidal pillar, blue crystals. Row three amethyst pillar, purple crystals, ember pillar, fire crystals. Row four vault, smithy, flowering tree, lamp." },
 			{ keys: ["ground.sand"], subject: "A rectangular patch of sunlit sand with subtle wind ripples, viewed from above." },
 			{ keys: ["ground.deck"], subject: "A patch of weathered timber decking with bronze rivets, straight overhead." },
-			{ keys: ["ground.sanctum"], subject: "A tiled sea temple floor with a gold tidal seal and a turquoise trident inlaid in its center." },
+			{ keys: ["ground.sanctum"], subject: "A tiled sea temple floor with a gold tidal seal and a turquoise diamond inlaid in its center." },
+			{ keys: ["ground.schism"], subject: "A violet stone floor seal, with a split diamond in its center and eight amethyst inlays around the edge." },
+			{ keys: ["ground.foundry"], subject: "A dark iron floor seal with bronze inlays and a central furnace grate." },
 			{ keys: ["shot.enemyFast", "shot.enemyFire", "shot.enemyMagic"], subject: ROW("Three") + " A swift orange dart, a flame and a pink arcane orb, all flying right with bright cores and dark rims." },
 			{ keys: DECO_KEYS("shallows"), subject: DECOS("a bright daylit shore at the edge of the Rift, muted sand and gray-green stone",
 				"a small weathered bronze lantern on a wall bracket, its glass glowing warm pale yellow",

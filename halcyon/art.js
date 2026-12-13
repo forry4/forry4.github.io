@@ -103,6 +103,8 @@ export const SLOTS = {
 	"ground.sand": { ...TILE, label: "Windblown sand", group: "Scenery" },
 	"ground.deck": { ...TILE, label: "Jetty planks", group: "Scenery" },
 	"ground.sanctum": { ...TILE, label: "Tidal seal", group: "Scenery" },
+	"ground.schism": { ...TILE, label: "Fractured seal", group: "Scenery" },
+	"ground.foundry": { ...TILE, label: "Foundry seal", group: "Scenery" },
 	"shot.enemyFast": { ...SHOT, label: "Swift bolt" },
 	"shot.enemyFire": { ...SHOT, label: "Ember" },
 	"shot.enemyMagic": { ...SHOT, label: "Arcane bolt" },
@@ -110,7 +112,7 @@ export const SLOTS = {
 	"shot.enemyHeavy": { ...SHOT, tall: 0.6, label: "Heavy enemy shot" },
 	"shot.enemyShard": { ...SHOT, tall: 0.75, label: "Shatter shard" },
 	"shot.impact": { ...SHOT, label: "Hit spark" },
-	"town.vault": { ...TOWN_PROP, w: 40, label: "Vault chest" },
+	"town.vault": { ...TOWN_PROP, w: 40, label: "Vault" },
 	"town.forge": { ...TOWN_PROP, w: 34, label: "Forge" },
 	"town.fountain": { ...TOWN_PROP, w: 24, h: 24, tall: 1.3, anchor: [0.5, 0.68], label: "Fountain centerpiece" },
 	"town.target": { ...TOWN_PROP, w: 16, h: 19, tall: 1.05, anchor: [0.5, 0.41], label: "Practice target" },
@@ -262,7 +264,7 @@ export function artUrl(key) {
 	const entry = MANIFEST[key];
 	return entry ? artBase() + entry.src + (entry.v ? `?v=${entry.v}` : "") : null;
 }
-export const itemArtUrl = (id) => artBase() + "items/" + encodeURIComponent(id) + ".png?v=2";
+export const itemArtUrl = (id) => artBase() + "items/" + encodeURIComponent(id) + ".png?v=1214782107";
 export function loadArt(manifest = MANIFEST) {
 	if (typeof Image === "undefined") return;
 	for (const [key, entry] of Object.entries(manifest)) {

@@ -8,60 +8,60 @@ export const ART = {
 			"w": 24,
 			"h": 18,
 			"frames": 3,
-			"sourceScale": 3
+			"v": 1104093438
 		},
 		"enemy.radial": {
 			"src": "enemy.radial.tide.png",
 			"w": 22,
 			"h": 19,
 			"frames": 3,
-			"sourceScale": 3
+			"v": 3217343023
 		},
 		"enemy.shooter": {
 			"src": "enemy.shooter.tide.png",
 			"w": 23,
 			"h": 20,
 			"frames": 3,
-			"sourceScale": 3
+			"v": 976546834
 		},
 		"enemy.tidewarden": {
 			"src": "enemy.tidewarden.tide.png",
 			"w": 49,
 			"h": 43,
 			"frames": 3,
-			"sourceScale": 2
+			"v": 1206472519
 		},
 		"player.diviner": {
 			"src": "player.diviner.rift.png",
-			"sourceScale": 3,
 			"w": 28,
 			"h": 24,
 			"frames": 6,
-			"facings": 3
+			"facings": 3,
+			"v": 3297748332
 		},
 		"player.ninja": {
 			"src": "player.ninja.rift.png",
-			"sourceScale": 3,
 			"w": 28,
 			"h": 24,
 			"frames": 9,
-			"facings": 3
+			"facings": 3,
+			"v": 2810571325
 		},
 		"player.paladin": {
 			"src": "player.paladin.rift.png",
-			"sourceScale": 3,
 			"w": 28,
 			"h": 24,
 			"frames": 9,
-			"facings": 3
+			"facings": 3,
+			"v": 967841786
 		},
 		"player.ranger": {
 			"src": "player.ranger.rift.png",
-			"sourceScale": 3,
 			"w": 28,
 			"h": 24,
 			"frames": 9,
-			"facings": 3
+			"facings": 3,
+			"v": 1483900884
 		},
 		"shot.enemy": {
 			"src": "shot.enemy.tide.png",
@@ -145,13 +145,13 @@ export const ART = {
 			"src": "town.vault.tide.png",
 			"w": 32,
 			"h": 32,
-			"sourceScale": 3
+			"v": 2881619833
 		},
 		"town.forge": {
 			"src": "town.forge.tide.png",
 			"w": 32,
 			"h": 32,
-			"sourceScale": 3
+			"v": 2660035185
 		},
 		"town.target": {
 			"src": "town.target.v2.png",
@@ -197,7 +197,7 @@ export const ART = {
 		},
 		"deco.town.light": {
 			"src": "deco.town.light.v2.png",
-			"v": 208481151270481,
+			"v": 1659347146,
 			"w": 14,
 			"h": 15
 		},
@@ -215,7 +215,7 @@ export const ART = {
 		},
 		"deco.town.scatter": {
 			"src": "deco.town.scatter.v2.png",
-			"v": 240240190937947,
+			"v": 1487202594,
 			"w": 9,
 			"h": 8
 		},
@@ -294,7 +294,7 @@ export const ART = {
 		},
 		"tile.fracture.floor": {
 			"src": "tile.fracture.floor.v2.png",
-			"v": 3416230314066,
+			"v": 403268063,
 			"w": 17,
 			"h": 17,
 			"variants": 4
@@ -328,35 +328,35 @@ export const ART = {
 			"w": 23,
 			"h": 20,
 			"frames": 3,
-			"sourceScale": 3
+			"v": 1777973708
 		},
 		"enemy.splitter": {
 			"src": "enemy.splitter.tide.png",
 			"w": 26,
 			"h": 23,
 			"frames": 3,
-			"sourceScale": 3
+			"v": 1965524017
 		},
 		"enemy.splinter": {
 			"src": "enemy.splinter.tide.png",
 			"w": 15,
 			"h": 13,
 			"frames": 3,
-			"sourceScale": 3
+			"v": 442149862
 		},
 		"enemy.flicker": {
 			"src": "enemy.flicker.tide.png",
 			"w": 21,
 			"h": 18,
 			"frames": 3,
-			"sourceScale": 3
+			"v": 537263196
 		},
 		"enemy.breach": {
 			"src": "enemy.breach.tide.png",
 			"w": 49,
 			"h": 43,
 			"frames": 3,
-			"sourceScale": 2
+			"v": 4155708068
 		},
 		"deco.fracture.light": {
 			"src": "deco.fracture.light.v2.png",
@@ -378,7 +378,7 @@ export const ART = {
 		},
 		"deco.fracture.scatter": {
 			"src": "deco.fracture.scatter.v2.png",
-			"v": 108539984761586,
+			"v": 3457618885,
 			"w": 10,
 			"h": 9
 		},
@@ -454,61 +454,67 @@ export const ART = {
 		"deco.ashen.scatter": {
 			"src": "deco.ashen.scatter.polish.png",
 			"w": 17,
-			"h": 17
+			"h": 17,
+			"v": 3131898723
 		},
 		"tile.ashen.floor": {
 			"src": "tile.ashen.floor.polish.png",
 			"w": 17,
 			"h": 17,
-			"variants": 5
+			"variants": 5,
+			"v": 114948764
 		},
 		"enemy.cinder": {
 			"src": "enemy.cinder.tide.png",
 			"w": 21,
 			"h": 18,
 			"frames": 3,
-			"sourceScale": 3
+			"v": 3229030165
 		},
 		"enemy.kiln": {
 			"src": "enemy.kiln.tide.png",
 			"w": 23,
 			"h": 20,
 			"frames": 3,
-			"sourceScale": 3
+			"v": 827739961
 		},
 		"enemy.smolder": {
 			"src": "enemy.smolder.tide.png",
 			"w": 21,
 			"h": 18,
 			"frames": 3,
-			"sourceScale": 3
+			"v": 1346515821
 		},
 		"enemy.pyre": {
 			"src": "enemy.pyre.tide.png",
 			"w": 48,
 			"h": 42,
 			"frames": 3,
-			"sourceScale": 2
+			"v": 3554438846
 		},
 		"landmarks": {
 			"src": "landmarks.tide.png",
-			"w": 384,
-			"h": 384
+			"w": 192,
+			"h": 192,
+			"v": 1462493343
 		},
 		"ground.sand": {
 			"src": "sand.tide.png",
-			"w": 290,
-			"h": 200
+			"w": 96,
+			"h": 96,
+			"v": 636821382
 		},
 		"ground.sanctum": {
 			"src": "sanctum.tide.png",
-			"w": 548,
-			"h": 310
+			"w": 416,
+			"h": 272,
+			"v": 955937239
 		},
 		"ground.deck": {
 			"src": "deck.tide.png",
-			"w": 284,
-			"h": 120
+			"w": 96,
+			"h": 96,
+			"v": 2266230561
 		},
 		"shot.enemyFast": {
 			"src": "shot.enemyFast.tide.png",
@@ -524,6 +530,18 @@ export const ART = {
 			"src": "shot.enemyMagic.tide.png",
 			"w": 13,
 			"h": 11
+		},
+		"ground.schism": {
+			"src": "ground.schism.png",
+			"w": 144,
+			"h": 112,
+			"v": 545249758
+		},
+		"ground.foundry": {
+			"src": "ground.foundry.png",
+			"w": 144,
+			"h": 112,
+			"v": 1695634158
 		}
 	}
 };

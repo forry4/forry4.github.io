@@ -105,7 +105,7 @@ test("a picture in place is drawn at art size, on its anchor, and mirrored facin
 	assert.equal(sprite("enemy.chaser"), null);
 });
 
-test("dense class sheets sample the full release frame without changing the player footprint", () => {
+test("native class sheets sample the full release frame without changing the player footprint", () => {
 	for (const id of Object.keys(CLASS_INFO)) {
 		const key = "player." + id, entry = MANIFEST[key];
 		override(key, {}, entry);
@@ -113,7 +113,7 @@ test("dense class sheets sample the full release frame without changing the play
 			const g = fakeG(), frame = entry.frames - 1;
 			drawSprite(g, key, 100, 200, artPx(), { frame, facing: { x: 0, y: -1 } });
 			const call = g.calls.find(([op]) => op === "drawImage");
-			assert.deepEqual(call.slice(2, 6), [frame * 84, 144, 84, 72], id);
+			assert.deepEqual(call.slice(2, 6), [frame * 28, 48, 28, 24], id);
 			assert.deepEqual(call.slice(-2), [28, 24], id);
 			assert.equal(call[6], -14, id);
 			assert.ok(Math.abs(call[7] + 17.9) < 0.001, id);

@@ -220,7 +220,7 @@ function drawMapStill(g, st, ox, oy, px, width, height, pal) {
 				continue;
 			}
 			if (room.kind === "boss") {
-				for (const x of [room.x0 + 5, room.x1 - 5]) for (const y of [st.doorY - 3, st.doorY + 5]) {
+				for (const x of [room.x0 + 6, room.x1 - 6]) for (const y of [st.doorY - 3, st.doorY + 6]) {
 					if (st.tiles[y - 1]?.[x] === "o") landmark(g, 3, ox + x * px, oy + y * px, 2.7 * px);
 				}
 				continue;
@@ -468,7 +468,7 @@ function drawDecor(g, st, ox, oy, px, { x0, x1, y0, y1 }, pal, tick, calm) {
 	if (!Object.values(keys).some(sprite)) return;
 	for (const d of decorations(st)) {
 		if (d.x < x0 - 1 || d.x > x1 + 1 || d.y < y0 - 1 || d.y > y1 + 1) continue;
-		if (pal === TOWN && d.part !== "scatter") continue;
+		if (pal === TOWN && (d.part !== "scatter" || st.stations?.some(s => Math.abs(s.x - d.x - .5) < 2 && Math.abs(s.y - d.y - .5) < 1.6))) continue;
 		if (pal === SHALLOWS && st.rooms?.some(r => (r.feature === "Broken Jetty" || r.kind === "boss") && d.x >= r.x0 && d.x < r.x1)) continue;
 		if ((pal === FRACTURE || pal === ASHEN) && (d.part === "light" || d.part === "hang") && hasParapet(st, d.x, d.y)) continue;
 		const fy = DECO_Y[d.part];
@@ -796,6 +796,10 @@ function drawArenaMark(g, boss, sx, sy, px, realm) {
 	if (!boss || (realm === "shallows" && sprite("ground.sanctum"))) return;
 	const X = sx(boss.homeX), Y = sy(boss.homeY), [shade, rim, inlay] = ARENA_INK[realm] || ARENA_INK.shallows;
 	if (X < -5 * px || X > g.canvas.width + 5 * px || Y < -4 * px || Y > g.canvas.height + 4 * px) return;
+	if (realm === "ashen" || realm === "fracture") {
+		const key = realm === "ashen" ? "ground.foundry" : "ground.schism";
+		if (drawTile(g, key, Math.round(X - px * 4.5), Math.round(Y - px * 3.5), Math.round(px * 9), Math.round(px * 7))) return;
+	}
 	if (realm === "shallows") {
 		const rx = 4.15 * px, ry = 2.75 * px;
 		g.lineWidth = px * 0.095; g.strokeStyle = "#737d70aa";
@@ -1633,7 +1637,7 @@ export function drawTown(g, st, { width, height, px, at = here, notes = [], prom
 			if (lit) glow(g, X, Y + px * 0.25, px * 1.5, "#fff3be99");
 			drawSprite(g, key, X, Y, px, { tick: frameTick, alpha: locked ? 0.78 : 1, size: gate ? 1.2 : 1 });
 			if (gate && !locked) glow(g, X, Y + px * 0.18, px * (0.68 + 0.1 * pulse), s.realm === "ashen" ? "#ffae5077" : "#76faff77");
-			if (s.kind === "forge") glow(g, X + px * 0.23, Y + px * 0.38, px * (0.87 + 0.1 * pulse), "#ff913585");
+			if (s.kind === "forge") glow(g, X, Y + px * 0.38, px * (0.87 + 0.1 * pulse), "#ff913585");
 			if (!calm && gate && !locked) orbit(g, X, Y - px * 0.21, px, phase, s.realm === "ashen" ? "#ffc278" : "#c3ecff");
 			if (!calm && s.kind === "forge") chimney(g, X, Y, px, phase);
 			if (!calm && s.kind === "forge") ember(g, X, Y - px * 0.16, px, phase, "#ffc278");

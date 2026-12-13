@@ -6,7 +6,8 @@ import { glow, noise } from "./scenery.js";
 export function landmark(g, index, x, y, size) {
 	const art = sprite("landmarks");
 	if (!art) return;
-	g.drawImage(art.img, index % 4 * 96, Math.floor(index / 4) * 96, 96, 96,
+	const cell = art.sheet.w / 4;
+	g.drawImage(art.img, index % 4 * cell, Math.floor(index / 4) * cell, cell, cell,
 		Math.round(x - size / 2), Math.round(y - size), Math.round(size), Math.round(size));
 }
 
@@ -25,7 +26,7 @@ export function roomArt(g, st, ox, oy, px, realm, x0, x1) {
 		const bottom = 2 * st.doorY - top + 1, mid = (l + r) / 2;
 		if (shore) {
 			// Draw a continuous material across each floor, cutting out every
-			// collision tile. Mirror the sand patches to keep their seams aligned.
+			// collision tile. Keep one source pixel per paving pixel across rooms.
 			const material = sprite(court ? "ground.sanctum" : jetty ? "ground.deck" : "ground.sand");
 			if (material) {
 				g.save(); g.beginPath();
@@ -40,15 +41,10 @@ export function roomArt(g, st, ox, oy, px, realm, x0, x1) {
 					}
 				}
 				g.clip();
-				const cols = court || kind === "entrance" ? 1 : 3, rows = court || kind === "entrance" ? 1 : jetty ? 4 : 3;
-				g.globalAlpha = court ? .93 : jetty ? .86 : .73;
-				for (let v = 0; v < rows; v++) for (let u = 0; u < cols; u++) {
-					const w = px * (r - l) / cols, h = px * (bottom - top) / rows;
-					g.save();
-					g.translate(Math.round(ox + l * px + (u + u % 2) * w), Math.round(oy + top * px + (v + v % 2) * h));
-					g.scale(u % 2 ? -1 : 1, v % 2 ? -1 : 1);
-					g.drawImage(material.img, 0, 0, Math.ceil(w) + 1, Math.ceil(h) + 1);
-					g.restore();
+				const stepX = material.sheet.w / 16, stepY = material.sheet.h / 16;
+				for (let y = top; y < bottom; y += stepY) for (let x = l; x < r; x += stepX) {
+					const X = Math.floor(ox + x * px), Y = Math.floor(oy + y * px);
+					g.drawImage(material.img, X, Y, Math.floor(ox + (x + stepX) * px) - X, Math.floor(oy + (y + stepY) * px) - Y);
 				}
 				g.restore();
 			}
