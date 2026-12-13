@@ -162,6 +162,59 @@ test("walking, firing and casting share the same living player anchor", () => {
 	} finally { override(key, null); }
 });
 
+function facingScene() {
+	const p = { x: 0, y: 0, hp: 10, r: 0.4 }, st = { p, tick: 0 };
+	const motion = createSceneMotion(st), body = motion.body(p);
+	return ({ walk = 0, aim = null, firing = false, shot, cast, calm = false } = {}) => {
+		st.tick++;
+		p.x += walk * 0.08;
+		if (shot) p.shotPose = { ...shot, tick: st.tick };
+		if (cast) p.castPose = { ...cast, tick: st.tick };
+		motion.advance();
+		drawPlayer(fakeG(), p, 300, 250, 48, aim, "ranger", calm, st.tick, body, firing);
+		return body.shownFacing;
+	};
+}
+
+test("walking and stopping ignore a parked or moving pointer", () => {
+	const frame = facingScene(), left = { x: -1, y: 0 }, right = { x: 1, y: 0 };
+	assert.deepEqual(frame({ walk: 1, aim: left }), right);
+	for (let i = 0; i < 8; i++) assert.deepEqual(frame({ aim: left }), right);
+	assert.deepEqual(frame({ aim: { x: 0, y: -1 } }), right);
+	assert.deepEqual(frame({ walk: -1, aim: right }), left);
+	assert.deepEqual(frame(), left);
+});
+
+test("strafing holds fire direction between shots even with the pointer over the player", () => {
+	const frame = facingScene(), left = { x: -1, y: 0 }, right = { x: 1, y: 0 };
+	assert.deepEqual(frame({ walk: 1, firing: true, shot: left }), left);
+	for (let i = 0; i < 12; i++) {
+		assert.deepEqual(frame({ walk: 1, firing: true, aim: { x: -0.05, y: 0 } }), left);
+	}
+	assert.deepEqual(frame({ walk: 1, firing: true, aim: { x: 0, y: -1 } }), { x: 0, y: -1 });
+	assert.deepEqual(frame({ walk: 1, firing: true }), { x: 0, y: -1 });
+	assert.deepEqual(frame({ walk: 1 }), right);
+});
+
+test("stopping after firing or casting keeps the last facing through recovery", () => {
+	const up = { x: 0, y: -1 }, right = { x: 1, y: 0 };
+	for (const action of ["shot", "cast"]) {
+		const frame = facingScene();
+		assert.deepEqual(frame({ walk: 1, [action]: up, calm: true }), up);
+		for (let i = 0; i < 18; i++) assert.deepEqual(frame({ aim: right, calm: true }), up);
+		assert.deepEqual(frame({ walk: 1, calm: true }), right);
+	}
+});
+
+test("an earlier cast cannot turn the player back when a newer shot ends", () => {
+	const frame = facingScene(), up = { x: 0, y: -1 }, left = { x: -1, y: 0 };
+	assert.deepEqual(frame({ cast: up }), up);
+	assert.deepEqual(frame({ shot: left }), left);
+	for (let i = 0; i < 8; i++) assert.deepEqual(frame({ walk: 1 }), left);
+	// Stop on the last recovery frame, while the walk cycle is still slowing.
+	for (let i = 0; i < 8; i++) assert.deepEqual(frame(), left);
+});
+
 test("diagonal shots to the left use the mirrored firing and recovery poses", () => {
 	for (const classId of Object.keys(CLASS_INFO)) {
 		const key = "player." + classId;

@@ -2431,7 +2431,7 @@ function Town({ st, notes, ready, onUse, onNear, onLift, onPractice, practiceGui
 		const cv = canvasRef.current;
 		const g = cv.getContext("2d");
 		const keys = new Set();
-		const mouse = { x: 0, y: 0, down: false, over: false };
+		const mouse = { x: 0, y: 0, down: false };
 		const motion = createSceneMotion(st), reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 		let px = 32, dpr = 1, raf = 0, prev = null, lastNear, lastShot, ability = false, cam = { ox: 0, oy: 0 };
 		let lastHit = Math.max(0, ...st.posts.map((post) => post.hits.at(-1)?.t || 0));
@@ -2472,11 +2472,12 @@ function Town({ st, notes, ready, onUse, onNear, onLift, onPractice, practiceGui
 			const station = STATIONS.find((s) => s.id === st.near);
 			const pp = atPos(st.p);
 			cam = camera(st, cv.width, cv.height, px, pp);
+			const aiming = mouse.down || livePrefs.current.auto;
 			drawTown(g, st, { width: cv.width, height: cv.height, px, dpr, at: atPos, notes: list, dps: (q) => postDps(st, q),
 				practiceGuide: cb.current.practiceGuide,
-				auto: livePrefs.current.auto, aiming: mouse.down || livePrefs.current.auto, motion, frameTick: st.tick + a,
+				auto: livePrefs.current.auto, aiming, motion, frameTick: st.tick + a,
 				calm: livePrefs.current.calm || reduced.matches,
-				aim: mouse.over ? { x: (mouse.x - cam.ox) / px - pp.x, y: (mouse.y - cam.oy) / px - pp.y } : null,
+				aim: aiming ? { x: (mouse.x - cam.ox) / px - pp.x, y: (mouse.y - cam.oy) / px - pp.y } : null,
 				realmLocks: cb.current.realmLocks,
 				prompt: st.nearFloor ? keysOf("interact") + " · Pick up " + (st.floor.find((f) => f.key === st.nearFloor)?.name || "item")
 					: cb.current.realmLocks[station?.realm] || promptFor(station, cb.current.ready, keysOf("interact"))
@@ -2505,10 +2506,8 @@ function Town({ st, notes, ready, onUse, onNear, onLift, onPractice, practiceGui
 		const toCanvas = (e) => {
 			const r = cv.getBoundingClientRect(), dpr = cv.width / Math.max(1, r.width);
 			mouse.x = (e.clientX - r.left) * dpr; mouse.y = (e.clientY - r.top) * dpr;
-			mouse.over = true;
 		};
 		const onMove = (e) => toCanvas(e);
-		const onLeave = () => { mouse.over = false; };
 		const onDown = (e) => { toCanvas(e); if (e.button === 0) mouse.down = true; if (e.button === 2) ability = true; };
 		const onUp = (e) => { if (e.button === 0) mouse.down = false; };
 		const noMenu = (e) => e.preventDefault();
@@ -2517,7 +2516,6 @@ function Town({ st, notes, ready, onUse, onNear, onLift, onPractice, practiceGui
 		window.addEventListener("blur", onBlur);
 		window.addEventListener("mouseup", onUp);
 		cv.addEventListener("mousemove", onMove);
-		cv.addEventListener("mouseleave", onLeave);
 		cv.addEventListener("mousedown", onDown);
 		cv.addEventListener("contextmenu", noMenu);
 		return () => {
@@ -2528,7 +2526,6 @@ function Town({ st, notes, ready, onUse, onNear, onLift, onPractice, practiceGui
 			window.removeEventListener("blur", onBlur);
 			window.removeEventListener("mouseup", onUp);
 			cv.removeEventListener("mousemove", onMove);
-			cv.removeEventListener("mouseleave", onLeave);
 			cv.removeEventListener("mousedown", onDown);
 			cv.removeEventListener("contextmenu", noMenu);
 		};
@@ -2826,7 +2823,7 @@ function Dungeon({ run, client, onEnd, notify, tips, onDeeper, prefs, guideDodge
 			cam = camera(st, cv.width, cv.height, px, pp, true);
 			const aiming = mouse.down || pf.auto;
 			draw(g, st, { width: cv.width, height: cv.height, px, at,
-				aim: mouse.over || aiming ? aimFromCenter() : null, motion, aiming,
+				aim: aiming ? aimFromCenter() : null, motion, aiming,
 				frameTick: ended ? st.tick + Math.max(0, now - endedAt) / STEP_MS : st.tick + alpha,
 				notes: ended ? [] : bagHint(), bagBest, calm: pf.calm || reduced.matches, ui: pf.ui, dpr,
 				bossName: run.dungeon.boss_name || "The boss" });

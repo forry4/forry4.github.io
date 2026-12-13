@@ -1452,30 +1452,29 @@ export function drawShots(g, bullets, sx, sy, px, at, calm = false, tick = 0, { 
 	}
 }
 
-/* The player: cyan body, white core, a tick toward the aim — or the class's picture,
- * facing the aim. A hit flashes it brighter. */
+/* The player faces travel until an attack takes over. At rest, keep the last
+ * visible direction even as the walk cycle slows or the pointer moves. */
 export function drawPlayer(g, p, PX, PY, px, aim, classId = "ranger", calm = false, tick = 0, motion = null, aiming = false) {
 	const stride = calm ? 0 : gait(motion, 1.76);
 	const shot = p.shotPose, cast = p.castPose;
 	const shotAge = tick - (shot?.tick ?? -Infinity), castAge = tick - (cast?.tick ?? -Infinity);
 	const attacking = shotAge >= 0 && shotAge < 5, casting = castAge >= 0 && castAge < 15;
 	const cursor = aim && Math.hypot(aim.x, aim.y) > 0.16 ? aim : null;
-	const walking = motion?.pace > 0.15;
 	const key = "player." + classId;
 	const sheet = sprite(key)?.sheet;
 	const diviner = classId === "diviner" && sheet?.frames === 6;
 	const posed = classId !== "diviner" && sheet?.frames === 9;
 	const shotPose = shotAge >= 0 && shotAge < 9 ? shot : null;
-	const pose = shotPose || (casting ? cast : null);
+	const pose = shotPose || (casting && castAge < shotAge ? cast : null);
 	const poseAge = pose === shot ? shotAge : castAge;
 	const release = !calm && (diviner && attacking || posed && !!pose && poseAge < 4);
 	const windingUp = aiming && p.fireCd > 0 && p.fireCd <= 5;
-	const attackAim = shotPose || (release && pose) || (aiming && cursor) || (casting && cast);
-	const direction = attackAim || (walking ? motion.facing : cursor || motion?.facing);
+	const attackAim = shotPose || (release && pose) || (aiming && cursor) || pose;
+	const previous = motion?.shownFacing ?? motion?.facing;
+	const direction = attackAim || (!aiming && motion?.moving ? motion.facing : previous);
 	// Both diagonals should start on the weapon-facing side row, even if the
 	// player was facing up or down before firing. Keep the shot's aim through recovery.
-	const facing = spriteFacing(attackAim ? { x: attackAim.x * 1.25, y: attackAim.y } : direction,
-		motion?.shownFacing ?? motion?.facing);
+	const facing = spriteFacing(attackAim ? { x: attackAim.x * 1.25, y: attackAim.y } : direction, previous);
 	if (motion) motion.shownFacing = facing;
 	const charge = !calm && casting ? Math.sin(Math.PI * castAge / 15) : 0;
 	const defeat = !calm && motion?.defeatedAt != null ? clamp01((tick - motion.defeatedAt) / DEFEAT_TICKS) : 0;

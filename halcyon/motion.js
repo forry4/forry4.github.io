@@ -31,7 +31,8 @@ export function createSceneMotion(st) {
 		}
 		const dx = body.x - m.x, dy = body.y - m.y, distance = Math.hypot(dx, dy);
 		// A teleport has a destination but no walk between the two points.
-		if (distance > 0.001 && distance < 0.45) {
+		m.moving = distance > 0.001 && distance < 0.45;
+		if (m.moving) {
 			m.travel += distance;
 			m.facing = spriteFacing({ x: dx, y: dy }, m.facing);
 			m.pace = Math.min(1, distance / 0.045);
