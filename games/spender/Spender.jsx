@@ -60,6 +60,7 @@ const PipMarket = lazyChunk("PipMarket", () => import("../pipmarket/PipMarket.js
 const Books = lazyChunk("Books", () => import("../../books/Books.jsx"));
 const Notes = lazyChunk("Notes", () => import("../../notes/Notes.jsx"));
 const Profile = lazyChunk("Profile", () => import("../../shared/Profile.jsx"));
+const Bridge = lazyChunk("Bridge", () => import("../../bridge/Bridge.jsx"));
 const BggFilter = lazyChunk("BggFilter", () => import("../../bggfilter/BggFilter.jsx"));
 const SteamFilter = lazyChunk("SteamFilter", () => import("../../steamfilter/SteamFilter.jsx"));
 const AstralGuide = lazyChunk("AstralGuide", () => import("../../astralguide/AstralGuide.jsx"));
@@ -76,7 +77,7 @@ const HalcyonRift = lazyChunk("HalcyonRift", () => import("../../halcyon/Halcyon
 const CHUNK_FOR_MODE = { coc: "CastlesOfCrimson", werewolf: "WhereWolf", duel: "SpenderDuel",
 	dontminion: "Dontminion", dissonance: "Dissonance", ragtag: "RagTag", orbit: "Orbit",
 	blackcastle: "BlackCastle", secretnames: "SecretNames", pinch: "Pinch", pipmarket: "PipMarket",
-	books: "Books", notes: "Notes", profile: "Profile", bggfilter: "BggFilter",
+	books: "Books", notes: "Notes", profile: "Profile", bridge: "Bridge", bggfilter: "BggFilter",
 	steamfilter: "SteamFilter", astral: "AstralGuide", lolstats: "LolStats",
 	animefilter: "AnimeFilter", boxpuzzles: "BoxPuzzles", halcyon: "HalcyonRift", bossrush: "BossRush" };
 const prefetchScreen = (mode) => {
@@ -156,8 +157,8 @@ const HTTP_BASE = WS_BASE.replace(/^ws/, "http").replace(/\/ws$/, "");
 // tables — GAMES[].id ≠ path for wherewolf; Spender is one site-level screen now.
 // The shell owns segment 1; each sub-game owns its own segment 2 (room id). The Spender
 // Spender's own waiting/game map to "spender" (or "puzzles" while puzzling) in applyPopRoute.
-const SCREEN_FOR_MODE = { spender: "spender", coc: "coc", werewolf: "werewolf", duel: "duel", dontminion: "dontminion", dissonance: "dissonance", ragtag: "ragtag", orbit: "orbit", blackcastle: "blackcastle", secretnames: "secretnames", pinch: "pinch", pipmarket: "pipmarket", books: "books", notes: "notes", profile: "profile", puzzles: "puzzles", bggfilter: "bggfilter", steamfilter: "steamfilter", boxpuzzles: "boxpuzzles", astral: "astral", lolstats: "lolstats", animefilter: "animefilter", halcyon: "halcyon", bossrush: "bossrush", offline: "offline", login: "login" };
-const MODE_FOR_SCREEN = { home: "home", spender: "spender", coc: "coc", werewolf: "werewolf", duel: "duel", dontminion: "dontminion", dissonance: "dissonance", ragtag: "ragtag", orbit: "orbit", blackcastle: "blackcastle", secretnames: "secretnames", pinch: "pinch", pipmarket: "pipmarket", books: "books", notes: "notes", profile: "profile", puzzles: "puzzles", bggfilter: "bggfilter", steamfilter: "steamfilter", boxpuzzles: "boxpuzzles", astral: "astral", lolstats: "lolstats", animefilter: "animefilter", halcyon: "halcyon", bossrush: "bossrush", offline: "offline", login: "login" };
+const SCREEN_FOR_MODE = { spender: "spender", coc: "coc", werewolf: "werewolf", duel: "duel", dontminion: "dontminion", dissonance: "dissonance", ragtag: "ragtag", orbit: "orbit", blackcastle: "blackcastle", secretnames: "secretnames", pinch: "pinch", pipmarket: "pipmarket", books: "books", notes: "notes", profile: "profile", puzzles: "puzzles", bridge: "bridge", bggfilter: "bggfilter", steamfilter: "steamfilter", boxpuzzles: "boxpuzzles", astral: "astral", lolstats: "lolstats", animefilter: "animefilter", halcyon: "halcyon", bossrush: "bossrush", offline: "offline", login: "login" };
+const MODE_FOR_SCREEN = { home: "home", spender: "spender", coc: "coc", werewolf: "werewolf", duel: "duel", dontminion: "dontminion", dissonance: "dissonance", ragtag: "ragtag", orbit: "orbit", blackcastle: "blackcastle", secretnames: "secretnames", pinch: "pinch", pipmarket: "pipmarket", books: "books", notes: "notes", profile: "profile", puzzles: "puzzles", bridge: "bridge", bggfilter: "bggfilter", steamfilter: "steamfilter", boxpuzzles: "boxpuzzles", astral: "astral", lolstats: "lolstats", animefilter: "animefilter", halcyon: "halcyon", bossrush: "bossrush", offline: "offline", login: "login" };
 
 // Per-game emblem — inline SVG tinted via currentColor (=the card's --accent), so no
 // raster asset / CDN (keeps the self-hosted, no-CLS constraint). Small motifs that read
@@ -838,6 +839,7 @@ function offlineReadRows(authUser, readingPack) {
 	});
 	return [
 		packed("puzzles", "Spender Puzzles", "Play"),
+		packed("bridge", "Bridge", "Read"),
 		packed("bggfilter", "BGG Filter", "Browse"),
 		packed("steamfilter", "Steam Filter", "Browse"),
 		packed("astral", "Astral Ascent Guide", "Browse"),
@@ -903,11 +905,12 @@ const OFFLINE_PACKS = {
 	// own copy whenever it is used online, and `warm` takes one now so a fresh
 	// download is complete without visiting each screen first.
 	reading: {
-		label: "Puzzles, BGG & Steam Filters, Astral Ascent Guide, LoL Stats, Anime Filter, Books, Notes & profile", size: "~3.2 MB",
+		label: "Puzzles, Bridge, BGG & Steam Filters, Astral Ascent Guide, LoL Stats, Anime Filter, Books, Notes & profile", size: "~3.2 MB",
 		urls: ["data/puzzles.json", "data/bgg-filter.json", "data/bgg-prices.json", "data/steam-filter.json", "data/steam-prices.json", "data/astral-guide.json",
 			"data/lol-worlds.json", "data/lol-champs-index.json", "data/anime-filter.json", ...OFFLINE_FONT_URLS],
 		chunks: [
 			() => import("../../books/Books.jsx"), () => import("../../notes/Notes.jsx"),
+			() => import("../../bridge/Bridge.jsx"),
 			() => import("../../shared/Profile.jsx"), () => import("../../bggfilter/BggFilter.jsx"),
 			() => import("../../steamfilter/SteamFilter.jsx"), () => import("../../astralguide/AstralGuide.jsx"),
 			() => import("../../lolstats/LolStats.jsx"), () => import("../../animefilter/AnimeFilter.jsx"),
@@ -3065,6 +3068,7 @@ export default function SpenderApp() {
 			onNotes={() => nav("notes")}
 			onProfile={() => navigateTo("profile")}
 			onLogin={() => navigateTo("login")}
+			onBridge={() => nav("bridge")}
 			onBggFilter={() => nav("bggfilter")}
 			onSteamFilter={() => nav("steamfilter")}
 			onAstral={() => nav("astral")}
@@ -3100,6 +3104,12 @@ export default function SpenderApp() {
 		<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
 			<Profile authUser={authUser}
 				onExit={() => (cameFromInsideApp() ? window.history.back() : nav("home"))} />
+		</Suspense></ScreenBoundary>
+	);
+
+	if (screen === "bridge") return (
+		<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
+			<Bridge onExit={exitRead} />
 		</Suspense></ScreenBoundary>
 	);
 

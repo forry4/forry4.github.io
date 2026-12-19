@@ -51,6 +51,7 @@ export const FEATURE_BLOCKS = {
 	"boxpuzzles": ["boxPuzzles", "boxDaily"],
 	"halcyon": ["halcyonPlay", "gameKit"],
 	"bossrush": ["bossRushPlay", "bossRushCoop", "bossRushCoopRejoin", "routeMounts"],
+	"bridge": ["bridgeGuide", "routeMounts", "formControlZoom", "offlineRead"],
 	"bggfilter": ["formControlZoom", "offlineRead", "crashScreen"],
 	"steamfilter": ["formControlZoom", "offlineRead", "steamSaved"],
 	"astralguide": ["astralGuide", "formControlZoom", "offlineRead"],

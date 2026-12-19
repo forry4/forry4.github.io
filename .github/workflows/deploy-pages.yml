@@ -33,6 +33,7 @@ on:
       - 'games/pipmarket/**'
       - 'books/**'
       - 'notes/**'
+      - 'bridge/**'
       - 'bggfilter/**'
       - 'steamfilter/**'
       - 'astralguide/**'

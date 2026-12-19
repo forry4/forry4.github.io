@@ -40,6 +40,7 @@ const EXTRA_ICON = {
 	// A box seen from above: the case, its 3x3 inset, and the four corner buttons as dots.
 	boxpuzzles: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round"><rect x="3.6" y="3.6" width="16.8" height="16.8" rx="2.6" /><path d="M8.2 8.2h7.6v7.6H8.2ZM10.73 8.2v7.6M13.27 8.2v7.6M8.2 10.73h7.6M8.2 13.27h7.6" /></svg>),
 	books: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round"><path d="M12 7.3C10.6 6 8.7 5.3 6.6 5.3H4.4v12.3h2.2c2.1 0 4 .7 5.4 2" /><path d="M12 7.3c1.4-1.3 3.3-2 5.4-2h2.2v12.3h-2.2c-2.1 0-4 .7-5.4 2" /><path d="M12 7.3v12.3" /></svg>),
+	bridge: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><path d="M12 3C10 6.2 4 9.4 4 13a4 4 0 0 0 7 2.7c-.2 1.8-1.1 3.6-2.4 4.8h6.8a8 8 0 0 1-2.4-4.8A4 4 0 0 0 20 13c0-3.6-6-6.8-8-10Z" /></svg>),
 	// A funnel, which is what the page DOES, and which survives 20px. The die it
 	// replaced was a rounded square of five pips drawn inside a rounded-square plate —
 	// three nested squares at 20px, i.e. mush.
@@ -145,13 +146,14 @@ const GO_CHEVRON = (
 
 export { SITE_NAME, GAMES, GAME_EMBLEM, HERO_RULE };
 
-export default function HomeScreen({ authUser, css, toast, onPickGame, onPuzzles, onBoxPuzzles, onBooks, onNotes, onBggFilter, onSteamFilter, onAstral, onLolStats, onAnimeFilter, onOffline, onSiteHealth, siteAlerts = 0, siteHealth = null, onProfile, onLogin, onLogout }) {
+export default function HomeScreen({ authUser, css, toast, onPickGame, onPuzzles, onBoxPuzzles, onBooks, onNotes, onBridge, onBggFilter, onSteamFilter, onAstral, onLolStats, onAnimeFilter, onOffline, onSiteHealth, siteAlerts = 0, siteHealth = null, onProfile, onLogin, onLogout }) {
 	// Built here rather than at module scope because each entry closes over a prop.
 	const games = visibleGames(authUser);
 	const extras = [
 		{ id: "puzzles", label: "Spender Puzzles", onClick: onPuzzles },
 		onBoxPuzzles && { id: "boxpuzzles", label: "Box Puzzles", onClick: onBoxPuzzles },
 		{ id: "books", label: "Books", onClick: onBooks },
+		onBridge && { id: "bridge", label: "Bridge", onClick: onBridge },
 		{ id: "bgg", label: "BGG Filter", onClick: onBggFilter },
 		onSteamFilter && { id: "steam", label: "Steam Filter", onClick: onSteamFilter },
 		onAstral && { id: "astral", label: "Astral Ascent", onClick: onAstral },

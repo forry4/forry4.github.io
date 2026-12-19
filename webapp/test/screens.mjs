@@ -77,6 +77,7 @@ const SCREENS = [
 	{ path: "/books", chunk: "Books", marker: ".bk-app" },
 	// A guest gets Notes' private notice — .nt-app is still Notes' own root.
 	{ path: "/notes", chunk: "Notes", marker: ".nt-app" },
+	{ path: "/bridge", chunk: "Bridge", marker: ".br" },
 	{ path: "/bggfilter", chunk: "BggFilter", marker: ".bgf" },
 	{ path: "/steamfilter", chunk: "SteamFilter", marker: ".stf" },
 	{ path: "/boxpuzzles", chunk: "BoxPuzzles", marker: ".bx" },
@@ -147,7 +148,7 @@ function newestSourceMtime() {
 			}
 		}
 	};
-	for (const d of ["webapp", "games", "shared", "books", "notes", "bossrush"]) walk(path.join(repoRoot, d));
+	for (const d of ["webapp", "games", "shared", "books", "notes", "bossrush", "bridge"]) walk(path.join(repoRoot, d));
 	return newest;
 }
 
@@ -3201,6 +3202,7 @@ try {
 			// Sign-in is a guest's page (an account is sent on to the menu), and the
 			// seeded identity here is a guest, so it is walked like any other path.
 			{ name: "the sign-in screen", path: "/login", wait: ".auth-field", min: 2 },
+			{ name: "/bridge", path: "/bridge", wait: ".br-lookup input", min: 2 },
 			{ name: "/bggfilter", path: "/bggfilter", wait: ".bgf-search input", min: 1 },
 			{ name: "/steamfilter", path: "/steamfilter", wait: ".stf-search input", min: 1 },
 			// The guide's whole-site search plus a tab's own filter, and the charts' number fields.
@@ -10063,10 +10065,14 @@ try {
 		check("...and it opens the offline hub", await has(".offline-hub") && new URL(page.url()).pathname === "/offline",
 			page.url());
 		const rows = await page.locator(".offline-read [data-read]").evaluateAll((els) => els.map((e) => e.dataset.read));
-		check("the hub's Read section lists all nine screens",
-			JSON.stringify(rows) === JSON.stringify(["puzzles", "bggfilter", "steamfilter", "astral", "lolstats", "animefilter", "books", "notes", "profile"]), JSON.stringify(rows));
+		check("the hub's Read section lists all ten screens",
+			JSON.stringify(rows) === JSON.stringify(["puzzles", "bridge", "bggfilter", "steamfilter", "astral", "lolstats", "animefilter", "books", "notes", "profile"]), JSON.stringify(rows));
 		check("...and still has exactly one Open button (the scorecard's)",
 			await page.getByRole("button", { name: /^Open$/ }).count() === 1);
+
+		await openRead("bridge");
+		check("Bridge opens from the hub with a solved suit", await has(".br-result"));
+		check("...and Back returns to the hub", await backToHub(".br header .btn"), page.url());
 
 		await openRead("books");
 		check("Books opens from the hub", await has(".bk-app") && (await page.locator(".bk-app").innerText()).includes("Dune"));
@@ -12146,6 +12152,72 @@ try {
 		}
 	}
 
+	async function bridgeGuide(log) {
+		for (const width of [1280, 390]) {
+			const ctx = await browser.newContext({ viewport: { width, height: 860 } });
+			const page = await ctx.newPage();
+			page.setDefaultTimeout(12_000);
+			const errors = [];
+			page.on("pageerror", e => errors.push(String(e)));
+			const check = (label, ok) => {
+				if (!ok) shell.push(`Bridge at ${width}: ${label}`);
+				log(`  ${ok ? "OK" : "FAIL"}   Bridge at ${width}: ${label}`);
+			};
+			const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+			try {
+				await page.goto(`http://localhost:${PORT}/`, { waitUntil: "networkidle" });
+				await page.locator(".home-extra", { hasText: "Bridge" }).click();
+				await page.locator(".br-result").waitFor();
+				check("Extras opens the safety example", new URL(page.url()).pathname === "/bridge"
+					&& (await page.locator(".br-result h3").innerText()).includes("3 tricks guaranteed") && await fits());
+				await page.locator(".br-choices button", { hasText: "6" }).click();
+				await page.locator(".br-choices button", { hasText: "7" }).click();
+				check("after two low cards the safety line plays toward the 9",
+					(await page.locator(".br-follow").innerText()).includes("plays 9"));
+				await page.locator(".br-goals select").selectOption("4");
+				check("changing target restarts play with the finesse",
+					(await page.locator(".br-lead").innerText()).includes("South") && !await page.locator(".br-log").count());
+				await page.getByRole("button", { name: "All patterns", exact: true }).click();
+				await page.locator(".br-filters .br-line select").first().selectOption("4");
+				for (const [card, seat] of Object.entries({ A: "N", K: "S", Q: "out", J: "N", T: "out", 9: "S" })) {
+					await page.getByLabel(`Location of ${card}`).selectOption(seat);
+				}
+				await page.locator(".br-all button").filter({ hasText: "→" }).waitFor();
+				check("the shorthand index finds one split-honor pattern and gives its safe count",
+					await page.locator(".br-all button").count() === 1 &&
+					(await page.locator(".br-all button span").nth(2).innerText()) === "3" && await fits());
+				await page.getByRole("button", { name: "9 cards", exact: true }).click();
+				await page.getByRole("button", { name: "Exact ranks", exact: true }).click();
+				await page.getByLabel("Location of Q").selectOption("out");
+				await page.locator(".br-pager button").last().click();
+				await page.locator(".br-all button").first().click();
+				await page.locator(".br-result").waitFor();
+				check("exact ranks filter and paginate without overflow",
+					!(await page.locator(".br-exact").innerText()).includes("Q") && await fits());
+				const inputs = page.locator(".br-lookup input");
+				await inputs.first().fill("A10");
+				await inputs.last().fill("A2");
+				await page.locator(".br-lookup form button").click();
+				check("rejects duplicate cards", (await page.locator(".br [role=alert]").innerText()).includes("only appear once"));
+				await inputs.last().fill("K2");
+				await page.locator(".br-lookup form button").click();
+				await page.locator(".br-result").waitFor();
+				check("recounts the suit and displays T", (await page.locator(".br-exact").innerText()).includes("AT")
+					&& (await page.locator(".br-numbers [aria-pressed=true]").innerText()) === "4");
+				await page.getByRole("button", { name: "13 cards", exact: true }).click();
+				await page.locator(".br-finish").waitFor();
+				check("a full suit finishes without a defender", await fits() && !errors.length);
+				await ctx.setOffline(true);
+				await inputs.first().fill("KJ9753");
+				await inputs.last().fill("");
+				await page.locator(".br-lookup form button").click();
+				await page.getByRole("button", { name: "Stop search" }).click();
+				check("offline users can stop a long search and retain the line and guarantee",
+					await page.locator(".br-lead").isVisible() && await page.getByRole("button", { name: "Run full search" }).isVisible());
+			} finally { await ctx.close(); }
+		}
+	}
+
 	async function astralGuide(log) {
 		const check = (name, cond, detail = "") => {
 			if (cond) log(`  OK   ${name}`);
@@ -12701,7 +12773,7 @@ try {
 		rulesModal, dissonanceScorecard, dmExpansionPicker, dmCardFace, lobbyHistory, historyRecovery, dmAdventures,
 		dmEmpires, dmRenaissance, dmInfoModal, phoneLobbyColumns, formControlZoom, lastDifficulty,
 		dissonanceQuartet, orbitPlay, lobbyFinishSync, blackCastlePlay, pinchPlay, pipMarketPlay, secretNamesPlay, lobbyChrome, gameKit,
-		notesEditor, profilePage, offlineRead, boxPuzzles, boxDaily, halcyonPlay, bossRushPlay, bossRushCoop, bossRushCoopRejoin, astralGuide, lolStats, steamSaved, updateNudgeLayout,
+		notesEditor, profilePage, offlineRead, boxPuzzles, boxDaily, halcyonPlay, bossRushPlay, bossRushCoop, bossRushCoopRejoin, bridgeGuide, astralGuide, lolStats, steamSaved, updateNudgeLayout,
 		crashScreen, bootWithoutServer];
 
 	// Seconds each block took on a full local run (2026-11-21), for balancing SHARDS
