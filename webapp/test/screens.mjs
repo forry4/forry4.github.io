@@ -12181,10 +12181,13 @@ try {
 				await page.locator(".br-discards").waitFor();
 				check("Signaling opens on first discards", new URL(page.url()).pathname === "/bridge/signaling"
 					&& (await page.locator(".br-situations details[open]").innerText()).includes("♦K82") && await fits());
-				await page.getByRole("button", { name: "♦2", exact: true }).click();
-				const readings = await page.locator(".br-discards dd").allTextContents();
-				check("low even discard changes meaning by agreement", readings[0].startsWith("Discourage")
-					&& readings[1].startsWith("Encourage") && readings.slice(2).every(r => r.includes("hearts")));
+				for (const [spot, attitude, count, suit] of [["♦8", "encourage", "even", "hearts"], ["♦2", "discourage", "odd", "clubs"]]) {
+					await page.getByRole("button", { name: spot, exact: true }).click();
+					const readings = await page.locator(".br-discards dd strong").allTextContents();
+					check(`standard signals with ${spot} depend on the situation`, readings.length === 3
+						&& readings[0].includes(`You ${attitude} diamonds`) && readings[1].includes(`an ${count} count`)
+						&& readings[2].includes(`ask for ${suit}`) && await fits());
+				}
 				await page.getByRole("button", { name: "Following suit" }).click();
 				await page.getByText("Declarer or dummy leads a side suit").click();
 				check("following suit explains count", await page.getByText(/strand dummy’s winners/).isVisible());

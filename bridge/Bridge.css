@@ -206,10 +206,8 @@
 .br-spots button{font-size:1.55rem;font-weight:600;background:#f0e5ce;color:#962e28;border-radius:6px;width:55px;height:70px;box-shadow:0 3px 8px #0006}
 .br-spots button:hover,.br-spots button[aria-pressed=true]{color:#962e28;background:#fff7e6;transform:translateY(-4px)}
 .br-spots button[aria-pressed=true]{outline:2px solid var(--mint);outline-offset:2px}
-.br-discards dl{display:grid;grid-template-columns:auto 1fr;line-height:1.25}
-.br-discards :is(dt,dd){border-bottom:1px solid var(--rule);padding:10px 0}
-.br-discards dt{color:var(--mint);padding-right:16px}
-.br-discards dd{margin:0}
+.br-discards dt{color:var(--mint);border-top:1px solid var(--rule);padding:12px 0 4px;font-weight:600}
+.br-discards dd{margin:0 0 12px}
 #br-practice{margin:30px 0 18px;background:var(--felt);border-color:#425547;scroll-margin:20px}
 .br-answers button{padding:9px 18px;border:1px solid #557460;border-radius:6px}
 .br-answers button[aria-pressed=true]{background:var(--mint);color:#15241c}

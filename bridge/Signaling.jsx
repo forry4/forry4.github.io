@@ -7,7 +7,7 @@ const situations = {
 		["First discard on partner’s winner", "Attitude",
 			"Partner cashes the ♠A and you throw the ♥2 from ♥762. You discourage hearts. You can’t encourage more spades by following high because you have none. Partner must judge whether another spade is safe."],
 		["Discard while declarer draws trumps", "Attitude",
-			"Spades are trumps. Out of spades, you discard a low club from a fresh suit. You discourage clubs. A trump echo would require you to play actual trumps."],
+			"Spades are trumps. Out of spades, you discard a low club from a fresh suit. You discourage clubs. Partner already knows you have no trumps left because you showed out."],
 		["Second discard, different suit", "Attitude",
 			"On two club winners you discard the ♦2 and then the ♥2. Each starts a message about a different suit. Partner may infer spades by elimination, but you haven’t promised a spade honor. You may simply be guarding spades."],
 		["Same suit again, first spot unclear", "Attitude",
@@ -15,11 +15,11 @@ const situations = {
 		["Suit already played, length matters", "Present count",
 			"You’ve already followed with the ♦3. Partner needs to know how many diamonds are still out. Discard the ♦8 from ♦82 to show even or the ♦2 from ♦842 to show odd. Count the cards just before this discard, including the one you throw."],
 		["Attitude clear, partner needs the length", "Present count",
-			"Your first discard, the ♥2, clearly discouraged. If partner needs to know how long to hold up the ace, agree that your next heart starts present count. With ♥94 left throw the 9. Partner can now place you with one heart left if the deal rules out four before the discard."],
+			"Your first discard, the ♥2, clearly discouraged. Now partner needs to know how long to hold up the ace. With ♥94 left throw the 9 to show an even number before this discard. If four was impossible, partner can place you with one heart left."],
 		["You want a switch but can’t spare a winner", "Attitude",
 			"At 3NT you hold four cashing spades. Don’t throw one away to attract a spade lead. If dummy has diamonds stopped and clubs are running, discourage hearts with a low heart. Partner can work out which suit is left. That’s an inference from attitude."],
 		["Dead suit, two possible switches", "Suit preference",
-			"At 3NT clubs are running. Both defenders know diamonds are useless and the count is settled. If you’ve agreed to use spare diamonds for preference here, throw a high diamond for spades or a low one for hearts. Without that agreement partner may just see a safe discard."],
+			"At 3NT clubs are running. Both defenders know diamonds are useless and the count is settled. If you can freely choose between two spare diamonds, a high one suggests spades and a low one suggests hearts. Read preference only when both defenders can rule out attitude and count."],
 		["Only one safe card to throw", "No signal",
 			"Keeping ♠Qxx behind dummy’s ♠AKJ is worth more than an elegant signal. If your only safe pitch is the ♥9, play it. Before trusting a conspicuous card, partner should check which guards and winners you had to keep."],
 	],
@@ -31,13 +31,11 @@ const situations = {
 		["Declarer or dummy leads a side suit", "Count",
 			"At 3NT declarer leads low toward dummy’s entryless ♣KQJT9. Partner has ♣Axx. Play the 8 from ♣82. If partner reads two, declarer started with three clubs and partner can take the third round to strand dummy’s winners. If you held three, declarer would have two and partner could take the second."],
 		["Partner’s ace faces a singleton in dummy", "Suit preference",
-			"Against 4♠ partner leads the ♥A and dummy has one heart. If both defenders can see that continuing serves no purpose, agree to play high for diamonds or low for clubs. Remove hearts and trumps. If forcing dummy to ruff could help, keep attitude so partner knows whether to continue."],
+			"Against 4♠ partner leads the ♥A and dummy has one heart. If both defenders can see that continuing serves no purpose, play high for diamonds or low for clubs. Remove hearts and trumps. If forcing dummy to ruff could help, keep attitude so partner knows whether to continue."],
 		["Same singleton at no trump", "Attitude",
 			"Dummy’s last heart disappears under partner’s ♥A at 3NT. Dummy can’t ruff, so partner may still be able to run hearts. Show whether you welcome that continuation."],
-		["Partner requests an unblock at NT", "Unblock or count",
-			"If you play the king as a power lead at no trump, release the requested honor under it. Without an honor to unblock, give count. Discuss which lead carries this request before treating a low card as discouraging."],
-		["Declarer’s first suit at NT with Smith", "Attitude",
-			"By agreement only, a high then low card in the first suit declarer plays encourages the original opening lead. Reverse Smith flips that order. Agree that an urgent hold-up decision in an entryless dummy suit takes priority and calls for count instead."],
+		["Declarer changes suits at no trump", "Count",
+			"Partner leads spades and declarer wins the ace. Declarer now leads a diamond toward dummy’s long suit. Following with the ♦8 from ♦82 starts an even count in diamonds. Partner can use it to decide when to take the ♦A."],
 		["You need to win, cover or unblock", "No signal",
 			"Partner leads low, dummy plays small and you hold ♠K82. If you need to play the king to win or force the ace, do that first. Partner can’t read your king as a freely chosen high spot."],
 	],
@@ -45,9 +43,9 @@ const situations = {
 		["You lead a card for partner to ruff", "Suit preference",
 			"Against 4♠ partner led a singleton heart. You won the ace and can return the ♥9 or ♥2 for a ruff. Send the 9 to ask for a diamond back, the 2 for a club. Exclude spades and hearts, then rank the remaining suits. This is a lead, even though the card carries a signal."],
 		["You return partner’s suit at NT", "Present count",
-			"At 3NT you win partner’s heart lead with the ace. Return the 9 from an original ♥A92, the higher of two left. From ♥A932 return the 2, lowest of three left. This agreement helps partner count the suit when a ruff is impossible."],
-		["Declarer leads trumps", "By agreement",
-			"With a trump echo, high then low often shows three trumps and interest in a ruff. Other pairs use trump spots for suit preference when two side suits stand out. Choose one method together. Three possible side suits can make a high trump ambiguous."],
+			"At 3NT you win partner’s heart lead with the ace. Return the 9 from an original ♥A92, the higher of two left. From ♥A932 return the 2, lowest of three left. Partner can use that length to decide whether the hearts will run."],
+		["Declarer leads trumps", "No clear signal",
+			"Against 4♠ declarer leads the ♠A and partner follows with the ♠8. Partner may need to keep a particular trump for a ruff. Don’t assume the 8 promises an even number of trumps or requests a switch."],
 		["You ruff with your only trump", "No signal",
 			"A forced ruff with the ♠9 says nothing about your preferred return. Look back at the card partner fed you for the ruff. That’s where the request for a switch may be."],
 		["You discard instead of ruffing", "Attitude",
@@ -64,7 +62,7 @@ function SituationGuide() {
 		<p className="br-chapter">{{
 			"Discards": "You can’t follow suit and throw a card from another suit without ruffing. Start with attitude in each untouched suit, whoever led.",
 			"Following suit": "If you can spare a spot, ask who led. Partner usually wants attitude. When declarer or dummy leads, give count if it helps partner.",
-			"Ruffs & trumps": "Check who is giving the ruff and who is taking it. A side-suit discard on a trump trick follows your discard agreement.",
+			"Ruffs & trumps": "Check who is giving the ruff and who is taking it. A first free discard from a fresh side suit still shows attitude when trumps are led.",
 		}[group]}</p>
 		<div key={group}>{situations[group].map(([title, signal, why], i) =>
 			<details key={title} open={i === 0}>
@@ -74,24 +72,23 @@ function SituationGuide() {
 	</section>;
 }
 
-function DiscardComparison() {
+function SpotComparison() {
 	const [spot, setSpot] = useState(8);
-	const high = spot >= 8;
-	const preference = high ? "spades" : "hearts";
+	const high = spot === 8;
 	return <section className="br-discards">
-		<h2>Same discard, different agreements</h2>
-		<p>At 3NT declarer runs clubs. You’re out of clubs and diamonds haven’t been played. Choose a diamond as your first discard of the deal.</p>
-		<div className="br-spots">{[2, 3, 8, 9].map(rank =>
+		<h2>Same card, different situations</h2>
+		<p>Choose a low or high diamond. See what partner learns from that card in three separate deals.</p>
+		<div className="br-spots">{[2, 8].map(rank =>
 			<button key={rank} aria-pressed={rank === spot} onClick={() => setSpot(rank)}>♦{rank}</button>)}</div>
 		<dl aria-live="polite">
-			<dt>Standard</dt><dd>{high ? "Encourage" : "Discourage"} diamonds.</dd>
-			<dt>Upside-down</dt><dd>{high ? "Discourage" : "Encourage"} diamonds.</dd>
-			<dt>Lavinthal</dt><dd>Discourage diamonds. Prefer {preference}.</dd>
-			<dt>Odd–even</dt><dd>{spot % 2 ? "Odd encourages diamonds." : `Even discourages diamonds. Prefer ${preference}.`}</dd>
+			<dt>Attitude</dt>
+			<dd>Declarer runs clubs at 3NT. You’re out of clubs and discard the ♦{spot} from a fresh suit. <strong>You {high ? "encourage" : "discourage"} diamonds.</strong></dd>
+			<dt>Count</dt>
+			<dd>Declarer leads diamonds at 3NT. You follow with the ♦{spot} from {high ? "♦82" : "♦852"}. <strong>You start an {high ? "even" : "odd"} count.</strong></dd>
+			<dt>Suit preference</dt>
+			<dd>Against 4♠ you lead the ♦{spot} for partner to ruff. Clubs and hearts are the two possible returns. <strong>You ask for {high ? "hearts, the higher suit" : "clubs, the lower suit"}.</strong></dd>
 		</dl>
-		<p><strong>Why {preference}?</strong> Set aside clubs and diamonds. Of the two remaining suits, {high ? "spades rank higher, so a high spot points there" : "hearts rank lower, so a low spot points there"} when the card shows preference.</p>
-		<p>Here 2 and 3 are low, 8 and 9 high. At the table compare spots with the cards you can see. A 6 may be the lowest card available.</p>
-		<p className="br-small">Agree whether special discards apply only to the first discard of the deal. Many pairs return to attitude afterward. Upside-down count starts low for even and high for odd. Suit preference usually keeps its normal direction.</p>
+		<p className="br-small">High and low are relative. Compare the spot with the cards you can see. A 6 may be the lowest card available.</p>
 	</section>;
 }
 
@@ -104,15 +101,15 @@ const questions = [
 		"Exclude diamonds and spades. Hearts rank above clubs, so partner wants a heart back."],
 	["You lead a low diamond at 3NT. Dummy takes the ace and partner freely follows with the ♦2.", "Attitude",
 		"You led the suit. Partner discourages diamonds even though dummy won."],
-	["You’re playing Lavinthal at 3NT. On the third club, partner’s first discard is the ♦2.", "Suit preference",
-		"Throwing a diamond steers you away from diamonds. The low spot asks for hearts, lower than spades."],
+	["At 3NT declarer runs clubs. Partner discards the ♦2 and then the ♥2. Both are free discards from previously untouched suits.", "Attitude",
+		"Each low card discourages its own suit. Spades may be the best switch by elimination, but partner hasn’t promised strength there."],
 	["Partner earlier followed with the ♦3. Now you need the remaining length and partner discards the ♦8 from ♦82.", "Count",
 		"Partner starts present count with the higher of two remaining cards. Count both before the discard."],
 	["Playing standard signals, partner throws the ♥9. You can place every remaining card and it was the only safe discard.", "No signal",
 		"Partner had to protect the other suits. A forced 9 gives you no reason to lead hearts."],
-	["At 3NT clubs are running. Diamonds are dead and everyone knows the count. You’ve agreed to use spare cards in a dead suit to suggest a switch. Partner throws a high diamond.", "Suit preference",
+	["At 3NT clubs are running. Diamonds are dead and everyone knows the count. Partner can spare either of two diamonds and throws the higher one. Only hearts and spades are useful switches.", "Suit preference",
 		"Neither attitude nor count would tell you anything new. Of hearts and spades, the high diamond asks for spades."],
-	["Against 4♠ you lead the ♥A. Dummy has a singleton heart and both defenders can see a second heart would help declarer. You’ve agreed to show switches here. Partner plays the ♥2.", "Suit preference",
+	["Against 4♠ you lead the ♥A. Dummy has a singleton heart and both defenders can see a second heart would help declarer. Partner freely plays the ♥2.", "Suit preference",
 		"With hearts and trumps excluded, the low spot asks for the lower minor, clubs."],
 ];
 
@@ -140,9 +137,9 @@ export default function Signaling() {
 			<div><h2>Count</h2><strong>How many do you hold?</strong><p>High–low shows even. Low–high shows odd.</p></div>
 			<div><h2>Suit preference</h2><strong>Which other suit do you want?</strong><p>High asks for the higher, low the lower. ♣ ♦ ♥ ♠</p></div>
 		</div>
-		<p className="br-agreement"><strong>Our agreement</strong> · Use standard attitude and count unless a situation specifies otherwise. Once attitude is clear, give remaining count if useful. Show preference when both players can identify the same two switches and have agreed to do so. Protect your tricks first.</p>
-		<div className="br-work br-defense"><SituationGuide /><DiscardComparison /></div>
+		<p className="br-agreement"><strong>Standard signaling</strong> · Your first free discard in a fresh suit shows attitude toward that suit. Once attitude is clear, give remaining count if useful. When both are clear and partner needs a switch, show suit preference. Protect your tricks first.</p>
+		<div className="br-work br-defense"><SituationGuide /><SpotComparison /></div>
 		<Practice />
-		<p className="br-small">Further reading · <a href="https://www.advinbridge.com/this-week-in-bridge/473">Robert Todd on discards</a> · <a href="https://kwbridge.com/signals.htm">Karen Walker on carding agreements</a> · <a href="https://larryco.com/bridge-articles/defensive-carding">Larry Cohen on defensive carding</a></p>
+		<p className="br-small">Further reading · <a href="https://larryco.com/bridge-articles/defensive-signals-signaling?p=true">Larry Cohen on defensive signals</a></p>
 	</>;
 }
