@@ -12179,35 +12179,58 @@ try {
 					(await page.locator(".br-lead").innerText()).includes("South") && !await page.locator(".br-log").count());
 				await page.getByRole("link", { name: "Signaling", exact: true }).click();
 				await page.locator(".br-discards").waitFor();
-				check("Signaling opens on first discards", new URL(page.url()).pathname === "/bridge/signaling"
-					&& (await page.locator(".br-situations details[open]").innerText()).includes("♦K82") && await fits());
-				const situation = title => page.locator(".br-situations details").filter({ hasText: title });
+				check("Signaling opens on protecting the fourth diamond at no trump", new URL(page.url()).pathname === "/bridge/signaling"
+					&& (await page.locator(".br-defense details[open]").innerText()).includes("♦AKQ8 at 3NT · Keep the 8") && await fits());
+				const agreements = page.locator(".br-agreements");
+				await agreements.locator("summary").click();
+				check("guide distinguishes the two approaches to later discards",
+					(await agreements.innerText()).includes("only to the first discard") && await fits());
+				await agreements.locator("summary").click();
+				const situation = title => page.locator(".br-situations details").filter({ has: page.locator("summary", { hasText: title }) });
 				const honors = situation("Dummy has ♦AKQJT at 3NT and no other entry");
 				await honors.locator("summary").click();
 				check("visible winners can leave count as the useful discard signal",
-					await honors.locator("p").isVisible() && await honors.locator("strong").innerText() === "Count if useful");
+					await honors.locator("p").isVisible() && await honors.locator("strong").innerText() === "Count by agreement");
+				check("a solid dummy alone cannot establish the meaning of a spot",
+					await situation("Same ♦AKQJT").locator("strong").innerText() === "Unclear"
+					&& await situation("Dummy wins from ♦AKQJT").locator("strong").innerText() === "By agreement");
+				const topics = page.locator(".br-defense .br-tabs");
+				await topics.getByRole("button", { name: "Suit contracts" }).click();
+				check("a suit contract can make the fourth diamond expendable",
+					(await page.locator(".br-defense details[open]").innerText()).includes("♦AKQ8 against 4♠ · Throw the 8"));
 				const voidSuit = situation("Dummy is void in the suit discarded");
 				await voidSuit.locator("summary").click();
 				check("distinguishes a void in the discarded suit from a void in the led suit",
 					(await voidSuit.innerText()).includes("force out a vital trump")
 					&& await situation("Dummy is void in the suit led").locator("strong").innerText() === "Usually attitude" && await fits());
+				await topics.getByRole("button", { name: "No signal" }).click();
+				check("forced discards and uncertain signals are distinct",
+					await situation("Only one safe discard").locator("strong").innerText() === "No signal"
+					&& await situation("The ♦6 could be high or low").locator("strong").innerText() === "Unclear" && await fits());
 				for (const [spot, attitude, count, suit] of [["♦8", "encourage", "even", "hearts"], ["♦2", "discourage", "odd", "clubs"]]) {
 					await page.getByRole("button", { name: spot, exact: true }).click();
 					const readings = await page.locator(".br-discards dd strong").allTextContents();
-					check(`standard signals with ${spot} depend on the situation`, readings.length === 3
+					check(`standard signals with ${spot} depend on the situation`, readings.length === 4
 						&& readings[0].includes(`You ${attitude} diamonds`) && readings[1].includes(`an ${count} count`)
-						&& readings[2].includes(`ask for ${suit}`) && await fits());
+						&& readings[2].includes(`ask for ${suit}`) && readings[3].includes("no message") && await fits());
 				}
-				await page.getByRole("button", { name: "Following suit" }).click();
 				await page.getByText("Declarer or dummy leads a side suit").click();
 				check("following suit explains count", await page.getByText(/strand dummy’s winners/).isVisible());
-				await page.getByRole("button", { name: "Ruffs & trumps" }).click();
-				check("giving a ruff shows preference", (await page.locator(".br-situations details[open] strong").innerText()) === "Suit preference");
+				check("giving a ruff shows preference", await situation("You lead a card for partner to ruff").locator("strong").innerText() === "Suit preference");
 				await page.getByRole("button", { name: "Count", exact: true }).click();
 				check("practice explains the discard exception", (await page.locator("#br-practice [role=status]").innerText()).includes("Attitude."));
-				await page.getByRole("button", { name: /Next situation/ }).click();
-				await page.getByRole("button", { name: "Count", exact: true }).click();
-				check("next situation changes the answer", (await page.locator("#br-practice [role=status]").innerText()).includes("Correct.") && await fits());
+				const practice = page.locator("#br-practice");
+				const answers = ["Count", "No signal", "Attitude", "No signal", "Unclear", "Suit preference",
+					"Attitude", "Count", "Unclear", "Attitude", "Count", "No signal", "Suit preference",
+					"Suit preference", "Attitude", "Unclear", "No signal"];
+				for (const answer of answers) {
+					await practice.getByRole("button", { name: /Next situation/ }).click();
+					await practice.getByRole("button", { name: answer, exact: true }).click();
+					check(`${await practice.locator("h2").innerText()} recognizes ${answer}`, (await practice.getByRole("status").innerText()).includes("Correct.") && await fits());
+				}
+				await practice.getByRole("button", { name: "Start again" }).click();
+				check("practice restarts with feedback cleared", (await practice.locator("h2").innerText()).includes("1 of ")
+					&& !(await practice.getByRole("status").innerText()));
 				await page.goBack();
 				await page.locator(".br-result").waitFor();
 				check("Back restores the trick target", await page.locator(".br-goals select").inputValue() === "4");

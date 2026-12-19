@@ -182,22 +182,26 @@
 .br header nav a{padding:7px 16px;color:var(--quiet);text-decoration:none;border-radius:6px;text-align:center;font-size:1.04rem}
 .br header nav a[aria-current]{background:#204234;color:var(--mint)}
 .br header nav a:hover{color:var(--gold-light)}
-.br-signals{display:grid;grid-template-columns:repeat(3,1fr);padding:19px 0}
+.br-signals{display:grid;grid-template-columns:repeat(4,1fr);padding:19px 0}
 .br-signals>div{padding:0 20px}
 .br-signals>div+div{border-left:1px solid #ffffff29}
 .br-signals h2{color:var(--mint);margin-bottom:6px}
 .br-signals p{color:#d0dfd4;margin-top:2px;font-size:1.05rem}
 .br-agreement{color:var(--quiet);margin:16px 0}
 .br-agreement strong,.br-situations strong,#br-practice strong{color:var(--mint)}
+.br-agreements summary{color:var(--gold-light);cursor:pointer;padding:6px 0}
+.br-agreements p{max-width:80ch;margin:10px 0;color:var(--quiet)}
+.br-agreements strong{color:var(--text)}
 .br-defense{grid-template-columns:1.32fr 1fr}
 .br-situations .br-tabs{margin-top:10px}
+.br-situations .br-tabs button{min-height:42px}
 .br-situations details{border-top:1px solid var(--rule)}
 .br-situations summary{display:flex;align-items:center;gap:10px;cursor:pointer;padding:13px 0;list-style:none}
 .br-situations summary::-webkit-details-marker{display:none}
 .br-situations summary:hover,.br-situations details[open] summary{color:var(--gold-light)}
 .br-situations summary:after{content:"+";color:var(--quiet);width:14px;text-align:center}
 .br-situations details[open] summary:after{content:"−"}
-.br-situations strong{margin-left:auto;font-weight:500;text-align:right;font-size:1rem;flex:none}
+.br-situations strong{margin-left:auto;font-weight:500;text-align:right;font-size:1rem;flex:none;max-width:36%}
 .br-situations details p{border-left:2px solid #557460;padding-left:14px;margin:0 0 16px;color:var(--quiet)}
 .br-discards,#br-practice{border-radius:var(--radius-lg);border:1px solid var(--rule);background:#1b1915;padding:22px}
 .br-discards p,#br-practice p{margin-top:12px}
@@ -213,14 +217,16 @@
 .br-answers button[aria-pressed=true]{background:var(--mint);color:#15241c}
 #br-practice .br-link{margin-top:14px}
 @media(max-width:850px){
-	.br-signals{grid-template-columns:1fr;padding:6px 16px}
-	.br-signals>div{padding:10px 0}
-	.br-signals>div+div{border-left:0;border-top:1px solid #ffffff29}
-	.br-signals h2{display:inline;margin-right:12px}
-	.br-signals strong{font-size:1.02rem}
+	.br-signals{grid-template-columns:1fr 1fr;padding:4px 0}
+	.br-signals>div{padding:10px 14px}
+	.br-signals>div:nth-child(3){border-left:0}
+	.br-signals>div:nth-child(n+3){border-top:1px solid #ffffff29}
+	.br-signals strong{display:none}
 	.br-defense{grid-template-columns:1fr;gap:22px}
+	.br-situations+.br-situations{margin-top:24px}
 	.br-answers{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 	.br-answers button{padding:10px 4px}
+	.br-answers button:last-child{grid-column:1/-1}
 }
 @media(max-width:730px){
 	.br header{flex-wrap:wrap}
@@ -229,7 +235,8 @@
 	.br-discards,#br-practice{padding:16px}
 }
 @media(max-width:550px){
-	.br-signals strong{display:none}
+	.br-signals>div{padding:10px}
+	.br-signals h2{font-size:.9rem}
 	.br-signals p,.br-agreement,.br-situations,.br-discards,#br-practice{font-size:1rem}
 	.br-situations summary{gap:6px}
 	.br-situations strong{max-width:31%;line-height:1.1}

@@ -345,7 +345,7 @@ export default function Bridge({ onExit }) {
 			</header>
 			<div className="br-hero">
 				{signaling ? <div><h1>Defensive signaling</h1>
-					<p>Did partner follow suit, discard or lead for a ruff? Start there before reading the spot.</p></div> :
+					<p>Before reading a spot card, ask what else partner could safely have played.</p></div> :
 					<div><h1>Suit combinations</h1>
 						<p>Count your cards and dummy’s together. Choose a holding or enter your own.</p></div>}
 				<Fan />
