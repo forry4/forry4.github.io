@@ -12177,6 +12177,27 @@ try {
 				await page.locator(".br-goals select").selectOption("4");
 				check("changing target restarts play with the finesse",
 					(await page.locator(".br-lead").innerText()).includes("South") && !await page.locator(".br-log").count());
+				await page.getByRole("link", { name: "Signaling", exact: true }).click();
+				await page.locator(".br-discards").waitFor();
+				check("Signaling opens on first discards", new URL(page.url()).pathname === "/bridge/signaling"
+					&& (await page.locator(".br-situations details[open]").innerText()).includes("♦K82") && await fits());
+				await page.getByRole("button", { name: "♦2", exact: true }).click();
+				const readings = await page.locator(".br-discards dd").allTextContents();
+				check("low even discard changes meaning by agreement", readings[0].startsWith("Discourage")
+					&& readings[1].startsWith("Encourage") && readings.slice(2).every(r => r.includes("hearts")));
+				await page.getByRole("button", { name: "Following suit" }).click();
+				await page.getByText("Declarer or dummy leads a side suit").click();
+				check("following suit explains count", await page.getByText(/strand dummy’s winners/).isVisible());
+				await page.getByRole("button", { name: "Ruffs & trumps" }).click();
+				check("giving a ruff shows preference", (await page.locator(".br-situations details[open] strong").innerText()) === "Suit preference");
+				await page.getByRole("button", { name: "Count", exact: true }).click();
+				check("practice explains the discard exception", (await page.locator("#br-practice [role=status]").innerText()).includes("Attitude."));
+				await page.getByRole("button", { name: /Next situation/ }).click();
+				await page.getByRole("button", { name: "Count", exact: true }).click();
+				check("next situation changes the answer", (await page.locator("#br-practice [role=status]").innerText()).includes("Correct.") && await fits());
+				await page.goBack();
+				await page.locator(".br-result").waitFor();
+				check("Back restores the trick target", await page.locator(".br-goals select").inputValue() === "4");
 				await page.getByRole("button", { name: "All patterns", exact: true }).click();
 				await page.locator(".br-filters .br-line select").first().selectOption("4");
 				for (const [card, seat] of Object.entries({ A: "N", K: "S", Q: "out", J: "N", T: "out", 9: "S" })) {

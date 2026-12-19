@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { baseCss } from "../shared/theme.js";
+import { buildPath, navigateTo, parsePath, subscribe } from "../shared/router.js";
 import css from "./Bridge.css?inline";
+import Signaling from "./Signaling.jsx";
 import Solver from "./analysis.worker.js?worker&inline";
 import { breaks, holding, round } from "./suits.js";
 import { catalogue } from "./index.js";
@@ -308,6 +310,10 @@ function Technique({ choose }) {
 }
 
 export default function Bridge({ onExit }) {
+	const [signaling, setSignaling] = useState(() => parsePath().room === "SIGNALING");
+	useEffect(() => subscribe(route => {
+		if (route.game === "bridge") setSignaling(route.room === "SIGNALING");
+	}), []);
 	const [selected, setSelected] = useState(examples[8][0]);
 	const [mode, setMode] = useState("Key plays");
 	const count = selected[0].length + selected[1].length;
@@ -326,25 +332,39 @@ export default function Bridge({ onExit }) {
 			<header className="br-line">
 				<button className="btn btn-ghost btn-sm" onClick={onExit}>← Back</button>
 				<span>Bridge</span>
-				<button className="br-link" onClick={() => jump("br-guide")}>Declarer’s guide ↓</button>
+				<nav aria-label="Bridge sections">
+					{[["Suit combinations", null], ["Signaling", "signaling"]].map(([label, segment]) =>
+						<a key={label} href={buildPath("bridge", segment)} aria-current={signaling === !!segment ? "page" : undefined}
+							onClick={e => {
+								if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+								e.preventDefault();
+								navigateTo("bridge", segment);
+							}}>{label}</a>)}
+				</nav>
+				{signaling ? <button className="br-link" onClick={() => jump("br-practice")}>Practice ↓</button> :
+					<button className="br-link" onClick={() => jump("br-guide")}>Declarer’s guide ↓</button>}
 			</header>
 			<div className="br-hero">
-				<div><h1>Suit combinations</h1>
-					<p>Count your cards and dummy’s together. Choose a holding or enter your own.</p></div>
+				{signaling ? <div><h1>Defensive signaling</h1>
+					<p>Did partner follow suit, discard or lead for a ruff? Start there before reading the spot.</p></div> :
+					<div><h1>Suit combinations</h1>
+						<p>Count your cards and dummy’s together. Choose a holding or enter your own.</p></div>}
 				<Fan />
 			</div>
-			<Lengths count={count} onPick={n => setSelected(examples[n][0])} />
-			<div className="br-mobile br-shortcuts">
-				<button onClick={() => jump("br-reference")}>Quick reference ↓</button>
-				<button onClick={() => jump("br-lookup")}>Enter a hand ↓</button>
-			</div>
-			<div className="br-work">
-				<Reference key={count} count={count} selected={selected} mode={mode} setMode={setMode} choose={choose} />
-				<Explorer key={selected.slice(0, 2).join("/")} selected={selected} choose={choose}
-					setGoal={t => setSelected([selected[0], selected[1], t])} />
-			</div>
-			<p className="br-assumptions">The figures assume unlimited entries, no ruffs and best defense. <button className="br-link" onClick={() => jump("br-guide")}>How to use the odds ↓</button></p>
-			<Technique choose={choose} />
+			{signaling ? <Signaling /> : <>
+				<Lengths count={count} onPick={n => setSelected(examples[n][0])} />
+				<div className="br-mobile br-shortcuts">
+					<button onClick={() => jump("br-reference")}>Quick reference ↓</button>
+					<button onClick={() => jump("br-lookup")}>Enter a hand ↓</button>
+				</div>
+				<div className="br-work">
+					<Reference key={count} count={count} selected={selected} mode={mode} setMode={setMode} choose={choose} />
+					<Explorer key={selected.slice(0, 2).join("/")} selected={selected} choose={choose}
+						setGoal={t => setSelected([selected[0], selected[1], t])} />
+				</div>
+				<p className="br-assumptions">The figures assume unlimited entries, no ruffs and best defense. <button className="br-link" onClick={() => jump("br-guide")}>How to use the odds ↓</button></p>
+				<Technique choose={choose} />
+			</>}
 		</div>
 	</main>;
 }
