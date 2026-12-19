@@ -12181,6 +12181,16 @@ try {
 				await page.locator(".br-discards").waitFor();
 				check("Signaling opens on first discards", new URL(page.url()).pathname === "/bridge/signaling"
 					&& (await page.locator(".br-situations details[open]").innerText()).includes("♦K82") && await fits());
+				const situation = title => page.locator(".br-situations details").filter({ hasText: title });
+				const honors = situation("Dummy has ♦AKQJT at 3NT and no other entry");
+				await honors.locator("summary").click();
+				check("visible winners can leave count as the useful discard signal",
+					await honors.locator("p").isVisible() && await honors.locator("strong").innerText() === "Count if useful");
+				const voidSuit = situation("Dummy is void in the suit discarded");
+				await voidSuit.locator("summary").click();
+				check("distinguishes a void in the discarded suit from a void in the led suit",
+					(await voidSuit.innerText()).includes("force out a vital trump")
+					&& await situation("Dummy is void in the suit led").locator("strong").innerText() === "Usually attitude" && await fits());
 				for (const [spot, attitude, count, suit] of [["♦8", "encourage", "even", "hearts"], ["♦2", "discourage", "odd", "clubs"]]) {
 					await page.getByRole("button", { name: spot, exact: true }).click();
 					const readings = await page.locator(".br-discards dd strong").allTextContents();
