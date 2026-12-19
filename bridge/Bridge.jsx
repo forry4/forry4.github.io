@@ -202,7 +202,7 @@ function Analysis({ selected, goal, setGoal }) {
 	const rows = useMemo(() => [[n, s]], [n, s]);
 	const data = useSolver(rows, false);
 	if (data?.error) return <p role="alert">Calculation failed. Try another holding or reload the guide.</p>;
-	if (!data) return <p role="status" className="br-computing">Checking defensive layouts…</p>;
+	if (!data) return <div className="br-computing" aria-busy="true" />;
 	const { north, south, goals, safe, limited } = data.results[0];
 	const line = goals[goal];
 	const chance = line.chances[goal];
@@ -266,7 +266,6 @@ function Explorer({ selected, choose, setGoal }) {
 			<label>South · Declarer<input value={south} onChange={e => setSouth(e.target.value)} autoComplete="off" spellCheck="false" placeholder="Void" /></label>
 			<button className="btn btn-gold">Analyze</button>
 		</form>
-		<p className="br-small">T means ten. Each x takes the lowest free rank, North first. Blank means void.</p>
 		{error && <p role="alert">{error}</p>}
 		{dirty && <p className="br-small">Analyze to update the line below.</p>}
 		<Analysis selected={selected} goal={goal} setGoal={setGoal} />
