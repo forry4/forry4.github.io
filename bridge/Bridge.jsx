@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { barCss, HeaderTabs, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
+import { extrasCss, PageIntro } from "../shared/extras.jsx";
 import { buildPath, navigateTo, parsePath, subscribe } from "../shared/router.js";
 import css from "./Bridge.css?inline";
 import { Tabs } from "./parts.jsx";
@@ -329,13 +330,13 @@ export default function Bridge({ onExit }) {
 	useEffect(() => subscribe(route => { if (route.game === "bridge") setRoom(route.room); }), []);
 	const section = SECTIONS.find(s => s.id === room) || SECTIONS[0];
 	return <div className="br-page">
-		<style>{baseCss + barCss + css}</style>
+		<style>{baseCss + barCss + extrasCss + css}</style>
 		<LobbyHeader page title="Bridge" onTitle={() => navigateTo("bridge")} onBack={onExit}>
 			<HeaderTabs label="Bridge" value={section.id} onPick={id => navigateTo("bridge", SECTIONS.find(s => s.id === id).segment)}
 				tabs={SECTIONS.map(({ id, segment, label }) => ({ id, label, href: buildPath("bridge", segment) }))} />
 		</LobbyHeader>
 		<main className="br">
-			<div className={"br-title" + (section.segment ? " br-read" : "")}><h1>{section.label}</h1><p>{section.intro}</p></div>
+			<PageIntro title={section.label} className={"br-title" + (section.segment ? " br-read" : "")}>{section.intro}</PageIntro>
 			<section.Page key={section.id} {...(section.segment ? {} : { selected, setSelected })} />
 		</main>
 	</div>;

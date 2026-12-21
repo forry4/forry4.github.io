@@ -1,7 +1,4 @@
 .stf{min-height:100vh;background:var(--bg);color:var(--text);padding:0 0 80px;}
-.stf-hero{text-align:center;padding:26px 20px 22px;}
-.stf-tagline{color:var(--text-soft);margin:0 auto;font-style:italic;font-size:1.02rem;
-	max-width:60ch;line-height:1.55;}
 
 .stf-wrap{max-width:1200px;margin:0 auto;padding:0 20px;}
 .stf-num{font-variant-numeric:tabular-nums;}
@@ -14,7 +11,7 @@
 .stf-phead h2{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.78rem;letter-spacing:.12em;
 	text-transform:uppercase;color:var(--text-dim);font-weight:700;margin:0;}
 .stf-knobs{display:grid;gap:14px 22px;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));}
-.stf-knob label{display:block;font-size:.76rem;color:var(--text-dim);
+.stf-knob label{display:block;font-size:.84rem;color:var(--text-dim);
 	letter-spacing:.04em;margin:0 0 4px;}
 .stf-knob .stf-v{float:right;color:var(--gold);font-weight:700;}
 .stf-knob input[type=range]{width:100%;display:block;margin:0;
@@ -30,18 +27,9 @@
 .stf-effect b{color:var(--text);}
 
 /* ── categories + Switch ───────────────────────────────────────────────── */
-.stf-mhead{margin:18px 0 8px;font-size:.76rem;color:var(--text-dim);letter-spacing:.04em;}
+.stf-mhead{margin:18px 0 8px;font-size:.84rem;color:var(--text-dim);letter-spacing:.04em;}
 .stf-mhead em{color:var(--text-muted);font-style:normal;}
 .stf-chips{display:flex;flex-wrap:wrap;gap:6px;}
-.stf-chip,.stf-seg button{font:inherit;font-size:.8rem;cursor:pointer;color:var(--text-dim);
-	background:var(--surface2);border:1px solid var(--border);border-radius:999px;
-	padding:5px 11px;line-height:1.2;}
-.stf-chip span{margin-left:6px;color:var(--text-muted);font-size:.72rem;}
-.stf-chip:hover,.stf-seg button:hover{color:var(--text);}
-.stf-chip[aria-pressed="true"],.stf-seg button[aria-pressed="true"]{color:var(--bg);
-	background:var(--gold);border-color:var(--gold);font-weight:700;}
-.stf-chip[aria-pressed="true"] span{color:var(--bg);opacity:.75;}
-.stf-chip:focus-visible,.stf-seg button:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
 .stf-seg{display:inline-flex;flex-wrap:wrap;gap:6px;}
 
 /* ── controls ──────────────────────────────────────────────────────────── */
@@ -105,8 +93,8 @@
 	margin:0 0 10px;padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius);
 	background:var(--surface2);font-size:.84rem;color:var(--text-dim);}
 .stf-undo b{color:var(--text);}
-.stf-seg button .stf-num{margin-left:6px;font-size:.72rem;opacity:.8;}
-.stf-was{display:block;font-size:.68rem;color:var(--text-muted);margin-top:2px;}
+.stf-seg button .stf-num{margin-left:6px;font-size:.8rem;opacity:.8;}
+.stf-was{display:block;font-size:.8rem;color:var(--text-muted);margin-top:2px;}
 
 .stf-empty{padding:44px 16px;text-align:center;color:var(--text-dim);}
 .stf-empty b{display:block;color:var(--text);font-size:1rem;margin-bottom:6px;}
@@ -127,7 +115,6 @@
 .stf-notes b{color:var(--text);}
 
 @media(max-width:640px){
-	.stf-hero{padding:26px 16px 18px;}
 	.stf-wrap{padding:0 12px;}
 	.stf-panel{padding:14px 14px;}
 }
@@ -140,7 +127,7 @@
 }
 
 /* under the game's name: its categories, and a Switch badge first */
-.stf-tags{display:block;font-size:.7rem;color:var(--text-muted);margin-top:3px;line-height:1.35;}
+.stf-tags{display:block;font-size:.8rem;color:var(--text-muted);margin-top:3px;line-height:1.35;}
 .stf-switch{font-style:normal;font-weight:700;color:#ff5d5d;border:1px solid currentColor;
 	border-radius:3px;padding:0 4px;margin-right:6px;font-size:.62rem;letter-spacing:.04em;
 	text-transform:uppercase;}

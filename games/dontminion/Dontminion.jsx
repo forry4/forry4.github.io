@@ -12,7 +12,7 @@ import {
   LobbyCreateRow, lobbyCreateRowCss, useProgressiveList, LobbyTabs, useLastDifficulty,
   LobbyHero, LobbyUser, useListFade,
   RulesModal, rulesModalCss, LobbyBotTier, LobbyOpenTitle, LobbyOpenActions, seatStateOf,
-  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive
+  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory
 } from "../../shared/lobby.jsx";
 // Only the shared CARD FRAME (sizing vars + .card chrome). Dontminion's card face
 // is its own markup — no gems here, but the frame keeps all five games' cards the
@@ -2409,7 +2409,7 @@ export default function Dontminion({ myId, authUser, onExit }) {
             })}
             {historyMore}
             </div>
-            {history.length === 0 && <div className="lby-empty">No finished games yet.</div>}
+            {history.length === 0 && <LobbyNoHistory user={authUser} />}
           </div>
         </div>
         </div></div>

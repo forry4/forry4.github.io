@@ -4,10 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { baseCss } from "../../shared/theme.js";
 import {
   lobbyCss, LobbyHeader, LobbyHero, LobbyCreateRow, LobbyUser, LobbySectionHd,
-  LobbyEmpty, LobbyAction, LobbyTabs, CreateModal, CmRow, CmSeg, RulesModal,
+  LobbyAction, LobbyTabs, CreateModal, CmRow, CmSeg, RulesModal,
   rulesModalCss, createModalCss, lobbyCreateRowCss, gameMenuCss,
   LobbyBotTier, LobbyMatchup, LobbyOpenTitle, LobbyOpenActions, seatStateOf, useLastDifficulty, useProgressiveList, notWaiting,
-  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive
+  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory
 } from "../../shared/lobby.jsx";
 import { GAME_ACCENTS } from "../../shared/accents.js";
 import { buildPath, pushPath } from "../../shared/router.js";
@@ -67,7 +67,7 @@ function Lobby({ myId, authUser, openGames, activeGames, history, onRefresh, ref
           <div className="lby-list">{active.map((g) => <div className="lby-card" key={g.id}><div className="lby-card-info"><LobbyMatchup placeholder="Opponent" seats={[{ name: g.player1_name || "Clan", you: true }, { name: g.player2_name || "Opponent", you: false }]} /><div className="lby-card-meta"><LobbyBotTier tier={g.ai_difficulty} labels={BLACK_CASTLE_AI_LABELS} /></div></div><div className="lby-card-actions"><LobbyAction onClick={() => onJoin(g.id)}>Resume</LobbyAction></div></div>)}</div>
         </section>
         <section className="lby-col-history"><LobbySectionHd title="History" note={`${history.length} finished`} />
-          {!history.length && <LobbyEmpty>{authUser && !authUser.guest ? "Your finished games will appear here." : "Log in to keep your game history."}</LobbyEmpty>}
+          {!history.length && <LobbyNoHistory user={authUser} />}
           <div className="lby-list">{visibleHistory.map((g) => <div className="lby-card lby-card-hist" key={g.id}><div className="lby-card-info"><div className="lby-card-title">{g.outcome || "Finished"} · {g.player1_name || "Clan"}</div><div className="lby-card-meta"><LobbyBotTier tier={g.ai_difficulty} labels={BLACK_CASTLE_AI_LABELS} /></div></div></div>)}{historySentinel}</div>
         </section>
       </div>

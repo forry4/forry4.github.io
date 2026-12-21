@@ -526,6 +526,12 @@ export function LobbyNoOpen() {
 	return <LobbyEmpty>No open games — create one.</LobbyEmpty>;
 }
 
+// A guest's finished games are not kept, so theirs says how to keep them. `user.guest`, not
+// `!user`: everyone has an identity, and four lobbies testing for none never said it.
+export function LobbyNoHistory({ user }) {
+	return <LobbyEmpty>{!user || user.guest ? "Log in to keep your game history." : "No finished games yet."}</LobbyEmpty>;
+}
+
 export function LobbyNoActive() {
 	return <LobbyEmpty>No games in progress.</LobbyEmpty>;
 }

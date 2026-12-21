@@ -541,18 +541,18 @@ export default function Notes({ authUser, onExit }) {
 
 	// ── screens ──
 	if (access === "denied") return (
-		<div className="nt-app nt-private">
+		<div className="nt-app nt-private site-ground">
 			<style>{baseCss + barCss + css}</style>
 			<LobbyHeader page title="Notes" onBack={onExit} />
-			<div className="nt-empty">
-				<p>Notes is a private notebook for your account: folders, notes and screenshots only you can see.</p>
-				<p className="nt-dim">{authUser.guest
-					? "Log in or create an account to start one."
+			<section className="nt-gate">
+				<h1>Your private notebook</h1>
+				<p>{authUser.guest
+					? "Keep folders, notes and screenshots that only you can see, on any device you log in from."
 					: "Your sign-in has expired. Sign in again to open your notes."}</p>
 				{authUser.guest && (
-					<button type="button" className="btn btn-gold btn-sm" onClick={() => navigateTo("login")}>Log in</button>
+					<button type="button" className="btn btn-gold" onClick={() => navigateTo("login")}>Log in or register</button>
 				)}
-			</div>
+			</section>
 		</div>
 	);
 

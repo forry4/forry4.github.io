@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef, Fragment } from "react";
 import { barCss, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
+import { extrasCss, PageIntro, updatedOn } from "../shared/extras.jsx";
 import { rangePointer } from "../shared/rangePointer.js";
 import { fetchData } from "../shared/dataUrl.js";
 import { SITES, ALL_SITES, DUB, FORMAT, rescore, seasonRows, showRows, passes, matches, sorter } from "./derive.js";
@@ -75,7 +76,7 @@ function Seg({ label, options, value, onPick }) {
 	return (
 		<div className="anf-seg" role="group" aria-label={label}>
 			{options.map(([k, l]) => (
-				<button type="button" key={k} aria-pressed={value === k} onClick={() => onPick(k)}>{l}</button>
+				<button type="button" className="xt-chip" key={k} aria-pressed={value === k} onClick={() => onPick(k)}>{l}</button>
 			))}
 		</div>
 	);
@@ -253,17 +254,12 @@ export default function AnimeFilter({ authUser, onExit }) {
 
 	return (
 		<>
-			<style>{baseCss + barCss + css}</style>
-			<div className="anf site-ground">
+			<style>{baseCss + barCss + extrasCss + css}</style>
+			<div className="anf xt site-ground">
 				<LobbyHeader page title="Anime Filter" onBack={onExit}
-					user={<span className="lby-head-note">{data?.collected ? `collected ${data.collected}` : ""}</span>} />
+					user={<span className="lby-head-note">{data?.collected ? updatedOn(data.collected) : ""}</span>} />
 
-				<div className="anf-hero">
-					<p className="anf-tagline">
-						The top {data?.top || 1000} anime by MyAnimeList, AniList and Kitsu together, with each
-						show’s seasons averaged into one score. Filter by genre, tag, year and English dub.
-					</p>
-				</div>
+				<div className="anf-wrap"><PageIntro>The top {fmt(data?.top || 1000)} anime across MyAnimeList, AniList and Kitsu, with each show’s seasons averaged into one score.</PageIntro></div>
 
 				<div className="anf-wrap">
 					{err && <div className="anf-loading">Couldn’t load the anime data ({err}).</div>}
@@ -272,11 +268,11 @@ export default function AnimeFilter({ authUser, onExit }) {
 						<>
 							<section className={`anf-panel${dialsOpen ? "" : " is-folded"}`}>
 								<div className="anf-phead">
-									<h2>Dials</h2>
+									<h2>Filters</h2>
 									<button type="button" className="btn btn-ghost btn-sm anf-fold" aria-expanded={dialsOpen}
-										onClick={() => setDialsOpen((o) => !o)}>{dialsOpen ? "Hide dials" : "Show dials"}</button>
+										onClick={() => setDialsOpen((o) => !o)}>{dialsOpen ? "Hide filters" : "Show filters"}</button>
 									<button type="button" className="btn btn-ghost btn-sm"
-										onClick={() => { setD({ ...DEFAULTS }); setLimit(PAGE); }}>Reset all dials</button>
+										onClick={() => { setD({ ...DEFAULTS }); setLimit(PAGE); }}>Reset filters</button>
 								</div>
 								<div className="anf-knobs">
 									<Dial id="anf-yfrom" label="First aired from" min={YMIN} max={YMAX} step={1}
@@ -314,7 +310,7 @@ export default function AnimeFilter({ authUser, onExit }) {
 								<p className="anf-mhead">Sites in the score — <em>switch one off to see the list without it</em></p>
 								<div className="anf-chips">
 									{SITES.map((s) => (
-										<button type="button" key={s.k} className="anf-chip" aria-pressed={siteOn(s.k)}
+										<button type="button" key={s.k} className="anf-chip xt-chip" aria-pressed={siteOn(s.k)}
 											onClick={() => toggleSite(s.k)}>{s.label}</button>
 									))}
 								</div>
@@ -322,7 +318,7 @@ export default function AnimeFilter({ authUser, onExit }) {
 								<p className="anf-mhead">Genres — <em>a show must have every one you pick</em></p>
 								<div className="anf-chips">
 									{genres.map((g) => (
-										<button type="button" key={g} className="anf-chip" aria-pressed={picked.genres.includes(g)}
+										<button type="button" key={g} className="anf-chip xt-chip" aria-pressed={picked.genres.includes(g)}
 											onClick={() => toggle("genres", g)}>
 											{g}<span className="anf-num">{fmt(counts.g[g] || 0)}</span>
 										</button>
@@ -333,7 +329,7 @@ export default function AnimeFilter({ authUser, onExit }) {
 									<summary>Tags{picked.tags.length ? ` · ${picked.tags.length} picked` : ""} — <em>AniList’s, the strongest few per show</em></summary>
 									<div className="anf-chips">
 										{tags.map((t) => (
-											<button type="button" key={t} className="anf-chip" aria-pressed={picked.tags.includes(t)}
+											<button type="button" key={t} className="anf-chip xt-chip" aria-pressed={picked.tags.includes(t)}
 												onClick={() => toggle("tags", t)}>
 												{t}<span className="anf-num">{fmt(counts.t[t] || 0)}</span>
 											</button>
@@ -343,16 +339,16 @@ export default function AnimeFilter({ authUser, onExit }) {
 
 								<p className="anf-effect">
 									{pool.length
-										? <><b>{fmt(pool.length)}</b> of {fmt(rows.length)} {view === "seasons" ? "seasons and films" : "shows"} clear these dials.</>
-										: <>Nothing clears every dial. Loosen one.</>}
+										? <><b>{fmt(pool.length)}</b> of {fmt(rows.length)} {view === "seasons" ? "seasons and films" : "shows"} match these filters.</>
+										: <>Nothing matches these filters. Loosen one.</>}
 								</p>
 							</section>
 
 							<div className="anf-controls">
 								<div className="anf-seg" role="group" aria-label="Show">
-									<button type="button" aria-pressed={show === "all"}
+									<button type="button" className="xt-chip" aria-pressed={show === "all"}
 										onClick={() => { setShow("all"); setLimit(PAGE); }}>All shows</button>
-									<button type="button" aria-pressed={show === "saved"}
+									<button type="button" className="xt-chip" aria-pressed={show === "saved"}
 										onClick={() => { setShow("saved"); setLimit(PAGE); }}>
 										Saved<span className="anf-num">{fmt(nSaved)}</span>
 									</button>
@@ -397,7 +393,7 @@ export default function AnimeFilter({ authUser, onExit }) {
 													? (nSaved
 														? <><b>No saved show matches that title.</b>Clear the title filter to see them all.</>
 														: <><b>No saved shows yet.</b>Tap the ☆ beside a show to keep it here for later.</>)
-													: <><b>Nothing clears every dial.</b>Drop a genre or tag, or widen the years.</>}
+													: <><b>Nothing matches these filters.</b>Drop a genre or tag, or widen the years.</>}
 											</td></tr>
 										)}
 										{list.slice(0, limit).map((r, i) => {
@@ -504,8 +500,8 @@ export default function AnimeFilter({ authUser, onExit }) {
 										MyAnimeList (counting their most-watched season), rated on at least two of the three
 										sites. TV, web series and films; specials and OVAs are left out. English titles
 										where one exists.</p>
-									<p>Your dial settings are remembered in this browser. Tap <b>☆</b> beside a show
-										to keep it, and <b>Saved</b> above the list to see them all — the dials don’t hide a
+									<p>Your filters are remembered in this browser. Tap <b>☆</b> beside a show
+										to keep it, and <b>Saved</b> above the list to see them all — the filters don’t hide a
 										saved show. Signed in, your saved shows follow your account to any device.</p>
 								</div>
 							</section>

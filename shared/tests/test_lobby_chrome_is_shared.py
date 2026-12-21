@@ -165,6 +165,25 @@ def test_every_extras_page_mounts_the_shared_bar():
                 f"{d}: an Extras page has one bar, `<LobbyHeader page …>`"
 
 
+def test_extras_open_and_filter_with_the_shared_kit():
+    """Three filters centered an italic line, two pages had a heading at the left, and one
+    repeated its title; the chips were solid gold on two pages and tinted on two."""
+    for d in ("books", "bridge", "bggfilter", "steamfilter", "animefilter", "lolstats", "astralguide"):
+        src = "".join(p.read_text(encoding="utf-8") for p in (ROOT / d).glob("*.jsx"))
+        assert "<PageIntro" in src and "extrasCss" in src, f"{d}: open with PageIntro (shared/extras.jsx)"
+    for d in ("steamfilter", "animefilter", "lolstats"):
+        src = "".join(p.read_text(encoding="utf-8") for p in (ROOT / d).glob("*.jsx"))
+        assert "xt-chip" in src and not re.search(r'className="(stf|anf|lol)-chip"', src), f"{d}: filter chips wear xt-chip"
+
+
+def test_every_history_column_says_the_same_when_empty():
+    for p in sorted((ROOT / "games").glob("*/*.jsx")):
+        src = p.read_text(encoding="utf-8")
+        assert not re.search(r"Log in to keep|No finished (games|fights) yet", src), f"{p.name}: use LobbyNoHistory"
+        if "lby-col-history" in src:
+            assert "<LobbyNoHistory" in src, f"{p.name}: no LobbyNoHistory in its History column"
+
+
 def test_no_game_builds_its_own_bar():
     """Five boards had a bar of their own; the shared one is `LobbyHeader menu={…}`."""
     for d in sorted(p.parent for p in (ROOT / "games").glob("*/main.py")):

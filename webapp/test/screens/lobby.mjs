@@ -715,8 +715,12 @@ export async function extrasBar(log) {
 	const PAGES = { books: "Books", notes: "Notes", bridge: "Bridge", bggfilter: "BGG Filter", steamfilter: "Steam Filter",
 		animefilter: "Anime Filter", lolstats: "LoL Stats", astral: "Astral Ascent Guide", boxpuzzles: "Box Puzzles", offline: "Offline" };
 	const TABBED = ["bridge", "lolstats", "astral"];
+	// What the page shows once its data is in, so nothing below is measured on a loader.
+	const READY = { bggfilter: ".bgf-rank", steamfilter: ".stf-tags", animefilter: ".anf-tags", lolstats: ".lol-chip" };
+	const INTRO = ["books", "bridge", ...Object.keys(READY)];
 	for (const width of [1280, 390]) {
-		const ctx = await browser.newContext({ viewport: { width, height: 700 } });
+		const phone = width < 500;
+		const ctx = await browser.newContext({ viewport: { width, height: 700 }, isMobile: phone, hasTouch: phone });
 		await ctx.addInitScript(() => localStorage.setItem("spender_user", JSON.stringify({ id: "bar-harness", name: "Harness", guest: true })));
 		const seen = {}, errors = [];
 		const visit = async (id) => {
@@ -725,8 +729,10 @@ export async function extrasBar(log) {
 			await page.goto(`http://localhost:${PORT}/${id === "astral" ? "astral/tiers" : id}`, { waitUntil: "load" });
 			if (id === "astral") await page.waitForSelector(".lby-navtab small", { timeout: 20_000 }).catch(() => {});
 			await page.waitForSelector(".lby-topbar .lby-back", { timeout: 20_000 }).catch(() => {});
+			if (INTRO.includes(id)) await page.waitForSelector(".xt-intro", { timeout: 20_000 }).catch(() => {});
+			if (READY[id]) await page.waitForSelector(READY[id], { timeout: 20_000 }).catch(() => {});
 			await page.evaluate(() => document.fonts.ready);
-			seen[id] = await page.evaluate(() => {
+			seen[id] = await page.evaluate((small) => {
 				const get = (sel, props) => {
 					const e = document.querySelector(sel);
 					return e && props.map((p) => `${p}=${getComputedStyle(e)[p]}`).join(" ");
@@ -734,14 +740,21 @@ export async function extrasBar(log) {
 				const type = ["fontFamily", "fontSize", "fontWeight", "letterSpacing", "textTransform", "color"];
 				const bar = document.querySelector(".lby-topbar"), title = document.querySelector(".lby-title")?.getBoundingClientRect();
 				const tab = document.querySelector('.lby-navtab[aria-selected="true"],.lby-navtab[aria-current="page"]')?.getBoundingClientRect();
+				const lum = (c) => c.map((v) => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((n, v, i) => n + v * [.2126, .7152, .0722][i], 0);
+				const rgb = (c) => c.match(/[\d.]+/g).slice(0, 3).map(Number);
+				const fine = small && document.querySelector(small), ground = document.querySelector('[class$="-tablewrap"],.lol-controls');
+				const chips = [...document.querySelectorAll(".xt-chip")].map((e) => e.offsetHeight).filter(Boolean), table = document.querySelector(".bgf-tablewrap");
 				return {
+					intro: get(".xt-intro", ["textAlign", "paddingTop"]), introType: get(".xt-intro p", ["fontFamily", "fontStyle"]),
+					chip: chips.length ? Math.min(...chips) : null, cut: table ? table.scrollWidth - table.clientWidth : 0,
+					contrast: fine && ground ? +((lum(rgb(getComputedStyle(fine).color)) + .05) / (lum(rgb(getComputedStyle(ground).backgroundColor)) + .05)).toFixed(2) : null,
 					name: document.querySelector(".lby-title")?.textContent, bars: document.querySelectorAll(".lby-topbar").length,
 					bar: get(".lby-header", ["paddingLeft", "backgroundImage", "borderBottomWidth", "borderBottomColor"]),
 					title: get(".lby-title", type), back: get(".lby-back", [...type, "height", "borderRadius"]), tabs: get(".lby-navtab", type.slice(0, 5)),
 					sticky: bar && getComputedStyle(bar).position, offCenter: title && Math.round(Math.abs(title.left + title.width / 2 - innerWidth / 2)),
 					sideways: document.documentElement.scrollWidth - innerWidth, tabIn: !tab || (tab.left >= 0 && tab.right <= innerWidth),
 				};
-			});
+			}, READY[id]);
 			await page.close();
 		};
 		const ids = Object.keys(PAGES);
@@ -752,6 +765,11 @@ export async function extrasBar(log) {
 		for (const part of ["bar", "title", "back"]) all(`the ${part} looks the same on every page`, (s) => s[part] && s[part] === seen.books[part]);
 		all("the bar stays put and the title is centered", (s) => s.sticky === "sticky" && s.offCenter <= 12);
 		all("nothing scrolls sideways and the current tab is in view", (s) => s.sideways <= 0 && s.tabIn);
+		const some = (name, list, test) => { const b = list.filter((id) => !test(seen[id])).map((id) => `${id}: ${JSON.stringify(seen[id])}`).join(" || ").slice(0, 900); check(`${width}px: ${name}`, !b, b); };
+		some("the pages open the same way, with a line at the left", INTRO, (s) => s.intro && s.intro === seen.books.intro && /textAlign=(left|start)/.test(s.intro) && s.introType === seen.books.introType);
+		some("the filter chips are tall enough to hit", ["lolstats", "steamfilter", "animefilter"], (s) => s.chip >= (phone ? 40 : 32));
+		some("the small print can be read", Object.keys(READY), (s) => s.contrast >= 4.5);
+		if (!phone) check("1280px: the BGG table shows its price without scrolling", seen.bggfilter.cut <= 0, `${seen.bggfilter.cut}px cut off`);
 		check(`${width}px: the tab strip looks the same on the pages that have one`, TABBED.every((id) => seen[id].tabs && seen[id].tabs === seen.lolstats.tabs),
 			TABBED.map((id) => seen[id].tabs).join(" || "));
 		// A puzzle is a board, so it has the slim bar; its way out says the same as everyone's.
@@ -765,8 +783,6 @@ export async function extrasBar(log) {
 		});
 		check(`${width}px: a puzzle's bar says Back and Spender Puzzles, with every button clear`,
 			puz.back === "← Back" && puz.title === "Spender Puzzles" && puz.buttons === 6 && !puz.off && !puz.hit, JSON.stringify(puz));
-		if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/puz-${width}.png` });
-		if (process.env.SHOT) { await page.goto(`http://localhost:${PORT}/offline`); await page.waitForTimeout(900); await page.screenshot({ path: `${process.env.SHOT}/off-${width}.png` }); }
 		check(`${width}px: no page errors`, !errors.length, errors[0]);
 		await ctx.close();
 	}

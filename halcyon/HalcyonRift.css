@@ -683,7 +683,7 @@ button.hr-forge-card:hover{border-color:#f08a80}
   .hr-in-run .hr-first-trip p{font-size:.68rem}
 }
 @media (pointer:coarse){
-  .hr-desktop-note{display:block;margin:0;color:#d9c9ac;font-size:.85rem;text-align:center}
+  .hr-desktop-note{display:block;width:fit-content;margin:0 auto;padding:7px 14px;border-radius:8px;background:rgba(9,13,30,.86);color:#f0e4cc;font-size:.95rem;text-align:center}
 }
 
 @media(max-width:760px){

@@ -4,12 +4,12 @@ import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { baseCss } from "../../shared/theme.js";
 import {
-  lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup, LobbyLoading, LobbyEmpty,
+  lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup, LobbyLoading,
   LobbyAction, LobbyTabs, notWaiting, GameMenu, gameMenuCss,
   createModalCss, CreateModal, CmRow, CmSeg, LobbyCreateRow, lobbyCreateRowCss,
   RulesModal, rulesModalCss, useProgressiveList, LobbyHero, LobbyUser, useListFade,
   readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame, timeAgo, useLastDifficulty,
-  LobbyBotTier, LobbyOpenTitle, LobbyOpenActions, seatStateOf, WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive
+  LobbyBotTier, LobbyOpenTitle, LobbyOpenActions, seatStateOf, WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory
 } from "../../shared/lobby.jsx";
 import { GAME_ACCENTS } from "../../shared/accents.js";
 import { buildPath, pushPath, replacePath, subscribe } from "../../shared/router.js";
@@ -820,7 +820,7 @@ function Lobby({ authUser, myId, onExit, openGames, myGames, history, historySho
         </div>
         <div className="lby-col-history">
           <LobbySectionHd title="History" note={`${history.length} finished`} />
-          {!history.length && <LobbyEmpty>{authUser ? "No finished games yet." : "Log in to keep your game history."}</LobbyEmpty>}
+          {!history.length && <LobbyNoHistory user={authUser} />}
           <div className="lby-list">{historyShown.map((g) => <div className="lby-card lby-card-hist" key={g.id}>
             <div className="lby-card-info"><div className="lby-card-title"><span className={`hist-result ${g.outcome}`}>{g.outcome === "won" ? "Won" : g.outcome === "draw" ? "Draw" : "Lost"}</span>
               <span className="hist-scores"> vs {g.you_are_p1 ? g.player2_name : g.player1_name}</span></div>

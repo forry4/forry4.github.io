@@ -1,7 +1,4 @@
 .anf{min-height:100vh;background:var(--bg);color:var(--text);padding:0 0 80px;}
-.anf-hero{text-align:center;padding:26px 20px 22px;}
-.anf-tagline{color:var(--text-soft);margin:0 auto;font-style:italic;font-size:1.02rem;
-	max-width:60ch;line-height:1.55;}
 
 .anf-wrap{max-width:1200px;margin:0 auto;padding:0 20px;}
 .anf-num{font-variant-numeric:tabular-nums;}
@@ -14,7 +11,7 @@
 .anf-phead h2{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.78rem;letter-spacing:.12em;
 	text-transform:uppercase;color:var(--text-dim);font-weight:700;margin:0;}
 .anf-knobs{display:grid;gap:14px 22px;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));}
-.anf-knob label{display:block;font-size:.76rem;color:var(--text-dim);
+.anf-knob label{display:block;font-size:.84rem;color:var(--text-dim);
 	letter-spacing:.04em;margin:0 0 4px;}
 .anf-knob .anf-v{float:right;color:var(--gold);font-weight:700;}
 .anf-knob input[type=range]{width:100%;display:block;margin:0;
@@ -30,18 +27,9 @@
 .anf-effect b{color:var(--text);}
 
 /* ── categories + Switch ───────────────────────────────────────────────── */
-.anf-mhead{margin:18px 0 8px;font-size:.76rem;color:var(--text-dim);letter-spacing:.04em;}
+.anf-mhead{margin:18px 0 8px;font-size:.84rem;color:var(--text-dim);letter-spacing:.04em;}
 .anf-mhead em{color:var(--text-muted);font-style:normal;}
 .anf-chips{display:flex;flex-wrap:wrap;gap:6px;}
-.anf-chip,.anf-seg button{font:inherit;font-size:.8rem;cursor:pointer;color:var(--text-dim);
-	background:var(--surface2);border:1px solid var(--border);border-radius:999px;
-	padding:5px 11px;line-height:1.2;}
-.anf-chip span{margin-left:6px;color:var(--text-muted);font-size:.72rem;}
-.anf-chip:hover,.anf-seg button:hover{color:var(--text);}
-.anf-chip[aria-pressed="true"],.anf-seg button[aria-pressed="true"]{color:var(--bg);
-	background:var(--gold);border-color:var(--gold);font-weight:700;}
-.anf-chip[aria-pressed="true"] span{color:var(--bg);opacity:.75;}
-.anf-chip:focus-visible,.anf-seg button:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
 .anf-seg{display:inline-flex;flex-wrap:wrap;gap:6px;}
 
 /* ── controls ──────────────────────────────────────────────────────────── */
@@ -101,7 +89,6 @@
 .anf-notes b{color:var(--text);}
 
 @media(max-width:640px){
-	.anf-hero{padding:26px 16px 18px;}
 	.anf-wrap{padding:0 12px;}
 	.anf-panel{padding:14px 14px;}
 }
@@ -118,8 +105,8 @@
 .anf-rowset{display:flex;flex-wrap:wrap;gap:0 28px;}
 
 /* under the title: the romaji or the parent show, then format · demographic · genres, then tags */
-.anf-of{display:block;font-size:.74rem;color:var(--text-dim);margin-top:2px;font-style:italic;}
-.anf-tags{display:block;font-size:.7rem;color:var(--text-muted);margin-top:3px;line-height:1.35;}
+.anf-of{display:block;font-size:.82rem;color:var(--text-dim);margin-top:2px;font-style:italic;}
+.anf-tags{display:block;font-size:.8rem;color:var(--text-muted);margin-top:3px;line-height:1.35;}
 .anf-tagline2{display:block;opacity:.8;}
 .anf-dub{font-style:normal;font-weight:700;color:#7fb8ff;border:1px solid currentColor;
 	border-radius:3px;padding:0 4px;margin-left:8px;font-size:.6rem;letter-spacing:.04em;
@@ -140,7 +127,7 @@
 .anf-part .anf-score{color:var(--text);font-weight:600;}
 
 .anf-more-tags{margin:14px 0 0;}
-.anf-more-tags summary{cursor:pointer;font-size:.76rem;color:var(--text-dim);letter-spacing:.04em;
+.anf-more-tags summary{cursor:pointer;font-size:.84rem;color:var(--text-dim);letter-spacing:.04em;
 	margin:0 0 8px;}
 .anf-more-tags summary em{color:var(--text-muted);font-style:normal;}
 .anf-more-tags summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
@@ -160,4 +147,10 @@
 	color:var(--text-muted);padding:6px 5px;border-radius:4px;vertical-align:middle;}
 .anf-save:hover,.anf-save[aria-pressed="true"]{color:var(--gold);}
 .anf-mark button:focus-visible{outline:2px solid var(--gold);outline-offset:1px;}
-.anf-seg button .anf-num{margin-left:6px;font-size:.72rem;opacity:.8;}
+.anf-seg button .anf-num{margin-left:6px;font-size:.8rem;opacity:.8;}
+
+/* The score is the column people come for; at the usual widths a phone cut it in half. */
+@media(max-width:640px){
+	.anf thead th,.anf tbody td{padding-inline:8px}
+	.anf .anf-title{min-width:215px}
+}

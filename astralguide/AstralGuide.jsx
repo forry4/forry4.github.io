@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback, Fragment } from "react";
 import { barCss, HeaderTabs, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
+import { extrasCss, PageIntro } from "../shared/extras.jsx";
 import { buildPath, parsePath, pushPath, subscribe } from "../shared/router.js";
 import {
 	ELEMENTS, RARITIES, KEYWORDS, TYPE_LABEL, buildModel, search, matches, keyOf, slug,
@@ -632,10 +633,7 @@ function StartTab({ ctx }) {
 		["bosses", "Bosses", "Every Zodiac and Star Guardian's attacks"],
 	];
 	return (<>
-		<div className="aag-hero">
-			<p className="aag-tag">Every aura, gambit, imprint, spell, echo and boss from the community wiki, searchable in one place.
-				Press <kbd className="aag-kbd">/</kbd> to search from anywhere, and tap any highlighted effect or spell to open it.</p>
-		</div>
+		<PageIntro className="aag-hero">Every aura, gambit, imprint, spell, echo and boss from the community wiki. Tap anything highlighted to open it.</PageIntro>
 		<div className="aag-quick">
 			{quick.map(([id, label, sub]) => (
 				<button type="button" key={id} className="aag-qtile" onClick={() => ctx.go(id)}>
@@ -1674,8 +1672,8 @@ export default function AstralGuide({ onExit }) {
 
 	return (
 		<>
-			<style>{baseCss + barCss + css}</style>
-			<div className="aag">
+			<style>{baseCss + barCss + extrasCss + css}</style>
+			<div className="aag xt">
 				<LobbyHeader page title="Astral Ascent Guide" onTitle={() => go("start")} onBack={onExit}
 					user={ctx && <GlobalSearch ctx={ctx} inputRef={searchRef} />}>
 					<HeaderTabs tabs={TABS.map((t) => ({ ...t, count: counts[t.id] }))} value={tab} onPick={go} label="Guide sections" />

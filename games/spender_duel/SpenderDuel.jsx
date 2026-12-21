@@ -9,7 +9,7 @@ import { lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup, LobbyLo
   RulesModal, rulesModalCss,
   useProgressiveList, LobbyTabs, notWaiting, LobbyAction, useLastDifficulty,
   LobbyHero, LobbyUser, useListFade, LobbyBotTier, LobbyOpenTitle, LobbyOpenActions, seatStateOf,
-  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive } from "../../shared/lobby.jsx";
+  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory } from "../../shared/lobby.jsx";
 // The gems, jewel cards and move log are SHARED with Spender (same game family, so
 // they must look the same). Duel adds only what Splendor Duel needs on top: pearls,
 // crowns, wild bonuses and ability glyphs — all optional props on the same CardView.
@@ -1688,7 +1688,7 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
           </div>
           <div className="duel-section lby-col-history">
             <LobbySectionHd title="History" note={`${history.length} finished`} />
-            {history.length === 0 && <div className="lby-empty">{authUser ? "No finished games yet." : "Log in to keep your game history."}</div>}
+            {history.length === 0 && <LobbyNoHistory user={authUser} />}
             <div className="lby-list">
             {historyShown.map((g) => (
               <div className="lby-card lby-card-hist" key={g.id}>

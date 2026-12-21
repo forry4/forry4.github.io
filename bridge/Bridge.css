@@ -25,10 +25,7 @@
 .br .br-note{color:var(--soft);font-size:1.02rem}
 .br [role=alert]{color:#ffb8a5}
 
-/* Title */
-.br-title{padding:28px 0 28px}
-.br h1{font:700 clamp(1.5rem,3.4vw,2.1rem)/1.2 'Cinzel','Cinzel Fallback',serif;color:var(--gold)}
-.br-title p{color:var(--soft);font-size:1.2rem;margin-top:6px}
+/* Title: the shared PageIntro; this only sets its measure. */
 .br-read{max-width:720px;margin-inline:auto}
 
 /* Shared pieces */
@@ -191,8 +188,6 @@
 }
 @media(max-width:600px){
 	.br{padding-inline:16px;font-size:1.08rem}
-	.br-title{padding:16px 0 22px}
-	.br-title p{font-size:1.1rem}
 	.br-entry{grid-template-columns:1fr auto 1fr;gap:8px}
 	.br-entry .btn{grid-column:1/-1;height:46px}
 	.br-entry input{font-size:1.35rem;padding-inline:10px}

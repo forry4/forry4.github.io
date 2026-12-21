@@ -7,12 +7,12 @@ import { baseCss } from "../../shared/theme.js";
 import ragtagCssText from "./RagTag.css?inline";
 import RagTagRules from "./rules.jsx";
 import {
-  lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup, LobbyLoading, LobbyEmpty,
+  lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup, LobbyLoading,
   LobbyAction, LobbyTabs, notWaiting, GameMenu, gameMenuCss,
   createModalCss, CreateModal, CmRow, CmSeg, LobbyCreateRow, lobbyCreateRowCss,
   RulesModal, rulesModalCss, useProgressiveList, LobbyHero, LobbyUser, useListFade,
   readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame,
-  LobbyOpenTitle, LobbyOpenActions, seatStateOf, WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive
+  LobbyOpenTitle, LobbyOpenActions, seatStateOf, WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory
 } from "../../shared/lobby.jsx";
 import { buildPath, pushPath, replacePath, subscribe } from "../../shared/router.js";
 import {
@@ -1819,7 +1819,7 @@ export default function RagTag({ myId, authUser, onExit }) {
           <div className="lby-col-history">
             <LobbySectionHd title="History" note={`${history.length} finished`} />
             {history.length === 0 && (
-              <LobbyEmpty>{authUser ? "No finished fights yet." : "Log in to keep your game history."}</LobbyEmpty>
+              <LobbyNoHistory user={authUser} />
             )}
             <div className="lby-list">
               {historyShown.map((g) => (

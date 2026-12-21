@@ -1,0 +1,18 @@
+/* What every Extras page shares below its top bar: how it opens, its filter chips, and a
+   small-text color that can be read. Placed after baseCss and before the page's own sheet. */
+/* The site's --text-muted is 2.4:1 on a panel, fine for a divider and too faint for the
+   genres, ranks and counts these pages are full of. Both of these pass 4.5:1. */
+.xt{--text-muted:#9c8f7a;--text-dim:#aa9c84}
+.xt-intro{margin:0;padding:20px 0 16px;text-align:left}
+.xt-intro h1{margin:0 0 6px;font:700 clamp(1.35rem,3.4vw,1.9rem)/1.2 'Cinzel','Cinzel Fallback',serif;letter-spacing:.04em;color:var(--gold);text-wrap:balance}
+.xt-intro p{margin:0;max-width:92ch;font-size:1.05rem;line-height:1.5;color:var(--text-soft)}
+/* On = tinted with a gold edge, not solid: some rows are all on by default, and a row of
+   solid gold reads as a row of buttons to press. */
+.xt-chip{display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;border:1px solid var(--border);border-radius:999px;
+	background:var(--surface2);color:var(--text-soft);font:inherit;font-size:.9rem;line-height:1.2;font-variant-numeric:tabular-nums;cursor:pointer}
+.xt-chip:hover{border-color:var(--text-dim);color:var(--text)}
+.xt-chip[aria-pressed="true"]{background:rgba(201,168,76,.18);border-color:var(--gold);color:var(--gold-light)}
+.xt-chip:focus-visible{outline:2px solid var(--gold-light);outline-offset:2px}
+.xt-chip span{margin-left:6px;font-size:.8rem;color:var(--text-muted)}
+.xt-chip[aria-pressed="true"] span{color:inherit}
+@media(pointer:coarse){.xt-chip{min-height:40px;padding-inline:14px}}

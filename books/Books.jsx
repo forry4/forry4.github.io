@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { barCss, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
+import { extrasCss, PageIntro } from "../shared/extras.jsx";
 
 // CSS lives in the sibling .css file(s) imported below, NOT in a JS template
 // literal. `?inline` hands us the stylesheet as a STRING, so it is still injected
@@ -607,8 +608,8 @@ export default function Books({ authUser, onExit }) {
 
 	return (
 		<>
-			<style>{baseCss + barCss + css}</style>
-			<div className="bk-app site-ground">
+			<style>{baseCss + barCss + extrasCss + css}</style>
+			<div className="bk-app xt site-ground">
 				<LobbyHeader page title="Books" onBack={onExit} user={<>
 						{canEdit && !editing && <button className="btn btn-outline btn-sm" onClick={startEdit}>Edit ranking</button>}
 						{editing && (
@@ -621,9 +622,7 @@ export default function Books({ authUser, onExit }) {
 						)}
 				</>} />
 
-				<div className="bk-hero">
-					<div className="bk-logo">My Bookshelf</div>
-				</div>
+				<div className="bk-intro"><PageIntro>Books I’ve read, ranked best first.</PageIntro></div>
 				{offlineAt && (
 					<div className="bk-offline-note" role="status">
 						Offline — showing the copy saved {new Date(offlineAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}.

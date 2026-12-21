@@ -621,7 +621,11 @@ is fine; a game looking like a different PRODUCT is what the owner called jarrin
   Bridge's own green theme went with its bar. **The button at the bar's left always says "← Back"**
   and `LobbyHeader` takes no label for it (`compact` + `onBack` is a board with a Back instead of the
   menu: a puzzle, a review). Any other way out names where it really goes: "Back to lobby", or
-  "Back to Offline" in an offline game. Five boards and nine Extras each had a bar of their own.
+  "Back to Offline" in an offline game.
+  Below the bar an Extras page uses `shared/extras.jsx`: `PageIntro` (one plain line at the left, a
+  heading only where the bar does not already say it), `xt-chip` for filter chips, `updatedOn` for a
+  data date, and `xt` on the root, which lifts the small-text colors to a readable contrast. A
+  lobby's empty History column is `LobbyNoHistory`. Five boards and nine Extras each had a bar of their own.
   Gates: `test_lobby_chrome_is_shared.py` (who mounts it, and no sheet repaints it), and in a browser
   `gameKit` (all twelve boards) and `extrasBar` (all nine pages, desktop and phone).
 

@@ -10,12 +10,11 @@
 .lol input{font-size:16px;}
 .lol button:focus-visible,.lol .lol-cell.pick:focus-visible{outline:2px solid var(--gold-light);outline-offset:2px;}
 
-.lol-main{max-width:1240px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));}
+.lol-main{max-width:1240px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));}
 .lol-loading{padding:70px 0;text-align:center;color:var(--text-soft);}
 .lol-loading-sm{padding:20px 0;text-align:left;}
 
 /* ── type ────────────────────────────────────────────────────────────── */
-.lol-intro{margin:4px 0 16px;}
 .lol-h1{font-family:'Cinzel','Cinzel Fallback',serif;font-size:clamp(1.35rem,4.2vw,1.9rem);font-weight:700;color:var(--gold);
 	letter-spacing:.04em;margin:0;text-wrap:balance;line-height:1.15;}
 .lol-h2{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.86rem;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);margin:0;font-weight:700;}
@@ -30,10 +29,6 @@
 	border:1px solid var(--border);border-radius:var(--radius);}
 .lol-chips{display:flex;flex-wrap:wrap;align-items:center;gap:5px;}
 .lol-chips-lbl{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.66rem;letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim);margin-right:3px;}
-.lol-chip{font-variant-numeric:tabular-nums;font-size:.9rem;padding:3px 10px;border-radius:999px;border:1px solid var(--border);
-	background:transparent;color:var(--text-soft);cursor:pointer;line-height:1.35;}
-.lol-chip:hover{border-color:var(--text-dim);color:var(--text);}
-.lol-chip[aria-pressed="true"]{background:rgba(201,168,76,.16);border-color:var(--gold);color:var(--gold-light);}
 .lol-count{color:var(--text-soft);font-size:.88rem;font-variant-numeric:tabular-nums;margin-left:auto;}
 
 /* ── heat tables ─────────────────────────────────────────────────────── */

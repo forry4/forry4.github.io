@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { barCss, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
+import { extrasCss, PageIntro, updatedOn } from "../shared/extras.jsx";
 import { rangePointer } from "../shared/rangePointer.js";
 import { fetchData } from "../shared/dataUrl.js";
 import { attachPrices, underPrice, money, itemUrl, countryName, PRICE_STOPS } from "./prices.js";
@@ -220,17 +221,12 @@ export default function BggFilter({ onExit }) {
 
 	return (
 		<>
-			<style>{baseCss + barCss + css}</style>
-			<div className="bgf site-ground">
+			<style>{baseCss + barCss + extrasCss + css}</style>
+			<div className="bgf xt site-ground">
 				<LobbyHeader page title="BGG Filter" onBack={onExit}
-					user={<span className="lby-head-note">{meta ? `collected ${meta.collected}` : ""}</span>} />
+					user={<span className="lby-head-note">{meta ? updatedOn(meta.collected) : ""}</span>} />
 
-				<div className="bgf-hero">
-					<p className="bgf-tagline">
-						Every ranked game on BoardGameGeek with 100 or more ratings. Dial in complexity,
-						ratings, year, and how strongly players vouch for the game at two, three or four.
-					</p>
-				</div>
+				<div className="bgf-wrap"><PageIntro>Every ranked board game with 100 or more ratings. Filter by complexity, year and player count.</PageIntro></div>
 
 				<div className="bgf-wrap">
 					{err && <div className="bgf-loading">Couldn’t load the game data ({err}).</div>}
@@ -240,11 +236,11 @@ export default function BggFilter({ onExit }) {
 						<>
 							<section className={`bgf-panel${dialsOpen ? "" : " is-folded"}`}>
 								<div className="bgf-phead">
-									<h2>The game itself</h2>
+									<h2>Filters</h2>
 									<button type="button" className="btn btn-ghost btn-sm bgf-fold" aria-expanded={dialsOpen}
-										onClick={() => setDialsOpen((o) => !o)}>{dialsOpen ? "Hide dials" : "Show dials"}</button>
+										onClick={() => setDialsOpen((o) => !o)}>{dialsOpen ? "Hide filters" : "Show filters"}</button>
 									<button type="button" className="btn btn-ghost btn-sm"
-										onClick={() => { setD({ ...DEFAULTS }); setLimit(PAGE); }}>Reset all dials</button>
+										onClick={() => { setD({ ...DEFAULTS }); setLimit(PAGE); }}>Reset filters</button>
 								</div>
 								<div className="bgf-knobs">
 									<Dial id="wmin" label="Complexity from" min={1} max={5} step={0.1}
@@ -277,8 +273,8 @@ export default function BggFilter({ onExit }) {
 
 								<p className="bgf-effect">
 									{pool.length
-										? <><b>{fmt(pool.length)}</b> of {fmt(games.length)} games clear these dials — <b>{fmt(solid)}</b> with a poll of 100+ votes behind them.</>
-										: <>No game clears every dial. Loosen one.</>}
+										? <><b>{fmt(pool.length)}</b> of {fmt(games.length)} games match these filters — <b>{fmt(solid)}</b> with a poll of 100+ votes behind them.</>
+										: <>No game matches these filters. Loosen one.</>}
 								</p>
 							</section>
 
@@ -318,7 +314,7 @@ export default function BggFilter({ onExit }) {
 									<tbody>
 										{!view.length && (
 											<tr><td className="bgf-empty" colSpan={11}>
-												<b>Nothing clears every dial.</b>Loosen one — the player-count minimums bite hardest.
+												<b>Nothing matches these filters.</b>Loosen one — the player-count minimums bite hardest.
 											</td></tr>
 										)}
 										{view.slice(0, limit).map((g, i) => (
@@ -362,7 +358,7 @@ export default function BggFilter({ onExit }) {
 										Recommended, independently. <b>Best</b> is the share of people who expressed an
 										opinion about that count and called it the best; <b>Best or Recommended</b> adds
 										those who said it merely works.</p>
-									<p>The two dials stack: asking for 60% Best and 90% Best-or-Recommended finds games
+									<p>The two filters stack: asking for 60% Best and 90% Best-or-Recommended finds games
 										genuinely at their peak there that almost nobody thinks are bad there.</p>
 								</div>
 								<div>
@@ -381,8 +377,8 @@ export default function BggFilter({ onExit }) {
 									<p><b>{fmt(games.length)}</b> ranked games with 100+ ratings. Alternate editions and
 										big boxes are excluded — BGG leaves them out of its ranking, so their Geek ratings
 										aren’t comparable.</p>
-									<p>The year dial floors at 1970, where it means <em>any year</em>; older games and
-										those with no year on file sit below it. Your dial settings are remembered in this
+									<p>The year filter starts at 1970, where it means <em>any year</em>; older games and
+										those with no year on file sit below it. Your filters are remembered in this
 										browser.</p>
 								</div>
 								{prices && (
@@ -394,7 +390,7 @@ export default function BggFilter({ onExit }) {
 											known; a US store’s price leaves out shipping when the store doesn’t say. Click
 											a price for every seller.</p>
 										<p>Many older and rarer games have no price: no tracked store has an English copy
-											in stock. They sort last, and the price dial leaves them out once it is set.</p>
+											in stock. They sort last, and the price filter leaves them out once it is set.</p>
 									</div>
 								)}
 							</section>

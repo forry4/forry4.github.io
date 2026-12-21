@@ -35,7 +35,7 @@
 /* The kit's own controls are exempt from every reset below. `lby-`/`cm-`/`rl-`/`gm-`
    is the whole shared class vocabulary (shared/lobby.jsx), so this is the seam
    between "Black Castle's chrome" and "the site's chrome", stated once. */
-.blackcastle button:not([class*="lby-"],[class*="cm-"],[class*="rl-"],[class*="gm-"],[class*="wr-"],[class*="btn"]),.blackcastle input{font-family:inherit}
+.blackcastle button:not([class*="lby-"],[class*="cm-"],[class*="rl-"],[class*="gm-"],[class*="wr-"],[class*="btn"]),.blackcastle input:not([class*="lby-"],[class*="cm-"]){font-family:inherit}
 .blackcastle button{touch-action:manipulation}.blackcastle button:disabled{cursor:default}.blackcastle svg{flex-shrink:0;vertical-align:middle}
 .blackcastle button:not([class*="lby-"],[class*="cm-"],[class*="rl-"],[class*="gm-"],[class*="wr-"],[class*="btn"]):focus-visible,.blackcastle a:focus-visible,.blackcastle summary:focus-visible{outline:3px solid #f6d896;outline-offset:4px}
 .bc-play h1,.bc-play h2,.bc-play h3,.bc-play p,.bc-waiting h1,.bc-waiting p{margin:0}

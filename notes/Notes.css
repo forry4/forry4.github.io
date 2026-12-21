@@ -125,7 +125,12 @@
 .nt-empty{text-align:center;color:var(--text-soft);padding:60px 20px;display:flex;flex-direction:column;
 	align-items:center;gap:14px;font-size:1.05rem;}
 .nt-empty .btn svg{width:15px;height:15px;}
-.nt-private .nt-empty{flex:1;justify-content:center;}
+/* Signed out: a panel in the sign-in page's materials, where its button leads. */
+.nt-gate{width:min(420px,calc(100% - 32px));margin:clamp(32px,12vh,120px) auto auto;padding:28px 26px;text-align:center;display:grid;gap:14px;
+	border:1px solid var(--border);border-radius:var(--radius-lg);background:linear-gradient(158deg,#272319 0%,#1d1a15 62%);
+	box-shadow:inset 0 1px 0 rgba(255,240,215,.075),0 26px 50px -28px #000;}
+.nt-gate h1{margin:0;font:700 1.35rem/1.25 'Cinzel','Cinzel Fallback',serif;color:var(--gold);}
+.nt-gate p{margin:0;color:var(--text-soft);font-size:1.05rem;line-height:1.5;}
 
 .nt-editor{min-height:100%;display:flex;flex-direction:column;}
 /* the toolbar and the find bar stick TOGETHER at the top of the note */

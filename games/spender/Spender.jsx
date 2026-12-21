@@ -18,7 +18,7 @@ import { lobbyCss, LobbyHeader, LobbyLoading, useBackendAwake, useOnBackendAwake
 	timeAgo, createModalCss, CreateModal, CmRow, CmSeg, LobbyCreateRow, lobbyCreateRowCss, LobbyHero, LobbyUser,
 	RulesModal, rulesModalCss,
 	useProgressiveList, LobbySectionHd, LobbyOpenTitle, LobbyTabs, TurnBadge, LobbyMatchup, LobbyAction, useListFade,
-	WaitingRoom, waitingRoomCss, LobbyOpenActions, seatStateOf, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive } from "../../shared/lobby.jsx";
+	WaitingRoom, waitingRoomCss, LobbyOpenActions, seatStateOf, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory } from "../../shared/lobby.jsx";
 import SpenderRules from "./rules.jsx";
 import { GemToken, CardView, GEM_COLORS, GEM_LABELS, GEM_HEX,
 	splendorPanelCss, splendorCardCss, splendorCardExtraCss, splendorPillCss,
@@ -2365,10 +2365,8 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 					</div>
 					<div className="browser-section lby-col-history">
 						<LobbySectionHd title="History" note={`${historyGames.length} finished`} />
-						{authUser.guest ? (
-							<div className="lby-empty">Log in to keep your game history.</div>
-						) : historyGames.length === 0 ? (
-							<div className="lby-empty">No finished games yet.</div>
+						{historyGames.length === 0 ? (
+							<LobbyNoHistory user={authUser} />
 						) : (
 							<div className="lby-list">
 								{historyShown.map(g => {

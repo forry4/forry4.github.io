@@ -5,13 +5,13 @@ import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
 import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { baseCss } from "../../shared/theme.js";
 import {
-  lobbyCss, LobbyHeader, LobbySectionHd, LobbyEmpty, TurnBadge, LobbyMatchup, LobbyLoading,
+  lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup, LobbyLoading,
   LobbyTabs, GameMenu, gameMenuCss, readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame,
   createModalCss, CreateModal, CmRow, CmSeg, LobbyCreateRow, lobbyCreateRowCss,
   RulesModal, rulesModalCss,
   useProgressiveList, notWaiting, LobbyAction, useLastDifficulty, LobbyHero,
   SCORECARD_GLYPH, LobbyUser, useListFade, LobbyBotTier, LobbyOpenTitle, LobbyOpenActions, seatStateOf,
-  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive
+  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory
 } from "../../shared/lobby.jsx";
 import DissonanceRules from "./rules.jsx";
 import DissonanceScorecard from "./scorecard.jsx";
@@ -2237,7 +2237,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
       <div className="lby-col-history">
         <LobbySectionHd title="History" note={`${visibleHistory.length} finished`} />
         <div className="lby-list" ref={historyMore}>
-          {visibleHistory.length === 0 && <LobbyEmpty>No finished games yet.</LobbyEmpty>}
+          {visibleHistory.length === 0 && <LobbyNoHistory user={authUser} />}
           {historyShown.map((g) => {
             const line = histLine(g);
             return (

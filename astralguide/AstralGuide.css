@@ -44,8 +44,6 @@
 .aag-loading{padding:80px 20px;text-align:center;color:var(--text-dim);}
 
 /* ── type ────────────────────────────────────────────────────────────── */
-.aag-hero{text-align:center;padding:22px 0 18px;}
-.aag-tag{color:var(--text-soft);margin:0 auto;font-style:italic;font-size:1.04rem;max-width:62ch;line-height:1.55;}
 .aag-sec{margin:28px 0 0;}
 .aag-h2{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.86rem;letter-spacing:.12em;text-transform:uppercase;
 	color:var(--gold);margin:0 0 6px;font-weight:700;}
@@ -111,7 +109,7 @@
 .aag-chips-lbl{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.64rem;letter-spacing:.1em;text-transform:uppercase;color:var(--text-dim);
 	min-width:64px;}
 .aag-chips-lbl[data-el]{color:var(--el);}
-.aag-chip{background:var(--bg);border:1px solid var(--border);border-radius:999px;cursor:pointer;padding:4px 11px;font-size:.86rem;
+.aag-chip{background:var(--bg);min-height:32px;border:1px solid var(--border);border-radius:999px;cursor:pointer;padding:4px 11px;font-size:.86rem;
 	color:var(--text-soft);line-height:1.35;}
 .aag-chip:hover{border-color:var(--text-dim);color:var(--text);}
 .aag-chip[data-el]{color:color-mix(in oklab,var(--el) 80%,var(--text));}
@@ -378,10 +376,13 @@ button.aag-wins{cursor:pointer;}
 	.aag-dpm{min-width:0;}
 }
 @media (pointer:coarse){
-	.aag-chip{padding:6px 12px;}
+	.aag-chip,.aag-seg button{min-height:40px;padding:6px 12px;}
 	.aag-nf input[type=range]{height:40px;}
 }
 
 /* a spell whose numbers come from the game rather than the wiki */
 .aag-ingame{display:inline-block;margin-left:6px;font-size:.66rem;padding:0 6px;border-radius:999px;vertical-align:middle;
 	color:var(--gold-light);border:1px solid color-mix(in oklab,var(--gold) 55%,transparent);}
+
+/* the main column already pads its top */
+.aag-hero{padding-top:2px}

@@ -4,13 +4,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { baseCss } from "../../shared/theme.js";
 import {
   lobbyCss, LobbyHeader, LobbyHero, LobbyCreateRow, LobbyUser, LobbySectionHd,
-  LobbyEmpty, LobbyAction, LobbyTabs, LobbyMatchup, LobbyBotTier, TurnBadge,
+  LobbyAction, LobbyTabs, LobbyMatchup, LobbyBotTier, TurnBadge,
   LobbyOpenTitle, LobbyOpenActions, seatStateOf, notWaiting, timeAgo,
   CreateModal, CmRow, CmSeg, RulesModal, GameMenu,
   createModalCss, lobbyCreateRowCss, rulesModalCss, gameMenuCss,
   WaitingRoom, waitingRoomCss, useProgressiveList, useListFade,
   readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame, useLastDifficulty,
-  LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive,
+  LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory,
 } from "../../shared/lobby.jsx";
 import { GAME_ACCENTS } from "../../shared/accents.js";
 import { buildPath, pushPath, subscribe } from "../../shared/router.js";
@@ -662,7 +662,7 @@ function Lobby({ myId, authUser, openGames, myGames, history, refreshing, onRefr
           </div>)}</div>
         </section>
         <section className="lby-col-history"><LobbySectionHd title="History" note={`${history.length} finished`} />
-          {!history.length && <LobbyEmpty>{authUser && !authUser.guest ? "Your finished games will appear here." : "Log in to keep your game history."}</LobbyEmpty>}
+          {!history.length && <LobbyNoHistory user={authUser} />}
           <div className="lby-list">{shownHistory.map((game) => <div className="lby-card lby-card-hist" key={game.id}>
             <div className="lby-card-info"><div className="lby-card-title">{historyTitle(game)}</div>
               <div className="lby-card-meta">{(game.standings || []).map((s) => s.name).join(", ")}<LobbyBotTier tier={game.ai_difficulty} labels={PM_AI_LABELS} /></div></div>

@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { barCss, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
+import { extrasCss, PageIntro, updatedOn } from "../shared/extras.jsx";
 import { rangePointer } from "../shared/rangePointer.js";
 import { fetchData } from "../shared/dataUrl.js";
 import { attachPrices, onSale, money, day, span } from "./prices.js";
@@ -330,18 +331,12 @@ export default function SteamFilter({ authUser, onExit }) {
 
 	return (
 		<>
-			<style>{baseCss + barCss + css}</style>
-			<div className="stf site-ground">
+			<style>{baseCss + barCss + extrasCss + css}</style>
+			<div className="stf xt site-ground">
 				<LobbyHeader page title="Steam Filter" onBack={onExit}
-					user={<span className="lby-head-note">{meta?.collected ? `collected ${meta.collected}` : ""}</span>} />
+					user={<span className="lby-head-note">{meta?.collected ? updatedOn(meta.collected) : ""}</span>} />
 
-				<div className="stf-hero">
-					<p className="stf-tagline">
-						Every game on Steam whose English reviews are {minPct}% or more positive, from {fmt(floor)}{" "}
-						reviews up. Dial in how many reviews and which years, and rank by a score that weighs
-						the share against how many people wrote one.
-					</p>
-				</div>
+				<div className="stf-wrap"><PageIntro>Every Steam game with {fmt(floor)} or more English reviews, at least {minPct}% of them positive.</PageIntro></div>
 
 				<div className="stf-wrap">
 					{err && <div className="stf-loading">Couldn’t load the game data ({err}).</div>}
@@ -350,11 +345,11 @@ export default function SteamFilter({ authUser, onExit }) {
 						<>
 							<section className={`stf-panel${dialsOpen ? "" : " is-folded"}`}>
 								<div className="stf-phead">
-									<h2>Dials</h2>
+									<h2>Filters</h2>
 									<button type="button" className="btn btn-ghost btn-sm stf-fold" aria-expanded={dialsOpen}
-										onClick={() => setDialsOpen((o) => !o)}>{dialsOpen ? "Hide dials" : "Show dials"}</button>
+										onClick={() => setDialsOpen((o) => !o)}>{dialsOpen ? "Hide filters" : "Show filters"}</button>
 									<button type="button" className="btn btn-ghost btn-sm"
-										onClick={() => { setD({ ...DEFAULTS }); setLimit(PAGE); }}>Reset all dials</button>
+										onClick={() => { setD({ ...DEFAULTS }); setLimit(PAGE); }}>Reset filters</button>
 								</div>
 								<div className="stf-knobs">
 									<Dial id="stf-rev" label="Minimum English reviews" min={0} max={REVIEWS.length - 1} step={1}
@@ -373,7 +368,7 @@ export default function SteamFilter({ authUser, onExit }) {
 											{cats.map((c) => {
 												const on = picked.includes(c.id);
 												return (
-													<button type="button" key={c.id} className="stf-chip" aria-pressed={on}
+													<button type="button" key={c.id} className="stf-chip xt-chip" aria-pressed={on}
 														onClick={() => toggleCat(c.id)}>
 														{c.label}<span className="stf-num">{fmt(catCount[c.id])}</span>
 													</button>
@@ -382,7 +377,7 @@ export default function SteamFilter({ authUser, onExit }) {
 										</div>
 										<p className="stf-mhead">Nintendo Switch</p>
 										<div className="stf-seg" role="group" aria-label="Nintendo Switch">
-											<button type="button" aria-pressed={d.sw === "yes"}
+											<button type="button" className="xt-chip" aria-pressed={d.sw === "yes"}
 												onClick={() => { setD((prev) => ({ ...prev, sw: prev.sw === "yes" ? "any" : "yes" })); setLimit(PAGE); }}>
 												On Switch
 											</button>
@@ -394,7 +389,7 @@ export default function SteamFilter({ authUser, onExit }) {
 										<p className="stf-mhead">{title} — <em>tap again to clear</em></p>
 										<div className="stf-seg" role="group" aria-label={title}>
 											{SALE.map(([k, label]) => (
-												<button type="button" key={k} aria-pressed={d[key] === k}
+												<button type="button" className="xt-chip" key={k} aria-pressed={d[key] === k}
 													onClick={() => { setD((prev) => ({ ...prev, [key]: prev[key] === k ? null : k })); setLimit(PAGE); }}>
 													{label}
 												</button>
@@ -406,8 +401,8 @@ export default function SteamFilter({ authUser, onExit }) {
 									{!games.length
 										? <>The Steam list hasn’t been harvested yet.</>
 										: pool.length
-											? <><b>{fmt(pool.length)}</b> of {fmt(games.length)} games clear these dials.</>
-											: <>No game clears every dial. Loosen one.</>}
+											? <><b>{fmt(pool.length)}</b> of {fmt(games.length)} games match these filters.</>
+											: <>No game matches these filters. Loosen one.</>}
 									{games.length > 0 && nHidden > 0 && (
 										<> {fmt(nHidden)} you’re not interested in {nHidden === 1 ? "is" : "are"} left out.</>
 									)}
@@ -416,13 +411,13 @@ export default function SteamFilter({ authUser, onExit }) {
 
 							<div className="stf-controls">
 								<div className="stf-seg" role="group" aria-label="Show">
-									<button type="button" aria-pressed={show === "all"}
+									<button type="button" className="xt-chip" aria-pressed={show === "all"}
 										onClick={() => { setShow("all"); setLimit(PAGE); }}>All games</button>
-									<button type="button" aria-pressed={show === "saved"}
+									<button type="button" className="xt-chip" aria-pressed={show === "saved"}
 										onClick={() => { setShow("saved"); setLimit(PAGE); }}>
 										Saved<span className="stf-num">{fmt(nSaved)}</span>
 									</button>
-									<button type="button" aria-pressed={show === "hidden"}
+									<button type="button" className="xt-chip" aria-pressed={show === "hidden"}
 										onClick={() => { setShow("hidden"); setLimit(PAGE); }}>
 										Not interested<span className="stf-num">{fmt(nHidden)}</span>
 									</button>
@@ -481,7 +476,7 @@ export default function SteamFilter({ authUser, onExit }) {
 														? <><b>No hidden game matches that title.</b>Clear the title filter to see them all.</>
 														: <><b>Nothing hidden.</b>Tap the crossed-out eye beside a game you know you won’t like, and it leaves the list.</>)
 													: games.length
-													? <><b>Nothing clears every dial.</b>Drop a category, loosen the review minimum or widen the years.</>
+													? <><b>Nothing matches these filters.</b>Drop a category, loosen the review minimum or widen the years.</>
 													: <><b>No data yet.</b>The Steam list hasn’t been harvested.</>}
 											</td></tr>
 										)}
@@ -580,7 +575,7 @@ export default function SteamFilter({ authUser, onExit }) {
 								<div>
 									<h3>Saved and not interested</h3>
 									<p>Tap <b>☆</b> beside a game to keep it, and <b>Saved</b> above the list to see
-										them all — the dials don’t hide a saved game. Tap the <b>crossed-out eye</b> on a
+										them all — the filters don’t hide a saved game. Tap the <b>crossed-out eye</b> on a
 										game you know you won’t like and it leaves the list for good; <b>Not
 										interested</b> lists those, to bring one back.</p>
 									<p>{member
@@ -591,9 +586,9 @@ export default function SteamFilter({ authUser, onExit }) {
 									<h3>Scope</h3>
 									<p><b>{fmt(games.length)}</b> games, each {minPct}%+ positive across{" "}
 										{fmt(floor)}+ English reviews. Games under that line were never collected,
-										so the review dial can only tighten it.</p>
-									<p>The year dials stop at {YMIN}, where they mean <em>any year</em>, and at{" "}
-										{YMAX}, where they mean <em>up to now</em>. Your dial settings are remembered in
+										so the review filter can only tighten it.</p>
+									<p>The year filters stop at {YMIN}, where they mean <em>any year</em>, and at{" "}
+										{YMAX}, where they mean <em>up to now</em>. Your filters are remembered in
 										this browser.</p>
 								</div>
 							</section>

@@ -1,8 +1,5 @@
 .bk-app{min-height:100vh;background:var(--bg);color:var(--text);padding:0 0 80px;}
-.bk-hero{text-align:center;padding:40px 20px 26px;}
-.bk-logo{font-family:'Cinzel','Cinzel Fallback',serif;font-size:clamp(2rem,6vw,2.8rem);font-weight:700;
-	color:var(--gold);letter-spacing:.06em;}
-.bk-tagline{color:var(--text-dim);margin:10px 0 0;font-style:italic;font-size:1.02rem;}
+.bk-intro{max-width:1160px;margin:0 auto;padding:0 20px;}
 .bk-list{max-width:720px;margin:0 auto;padding:0 20px;}
 /* two-column layout: bookshelf left, suggestions top-right (stacks on narrow screens) */
 .bk-columns{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:32px;align-items:start;
@@ -11,6 +8,7 @@
 .bk-columns>.bk-section{max-width:none;margin:0;padding:0;border-top:none;}
 @media(max-width:920px){
 	.bk-columns{display:block;max-width:720px;}
+	.bk-intro{max-width:720px;}
 	.bk-columns>.bk-section{margin-top:40px;padding-top:24px;border-top:1px solid var(--border);}
 }
 .bk-empty{text-align:center;color:var(--text-dim);padding:30px 0;font-style:italic;}

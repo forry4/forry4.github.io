@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { barCss, HeaderTabs, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
+import { extrasCss, PageIntro } from "../shared/extras.jsx";
 import { buildPath, parsePath, pushPath, subscribe } from "../shared/router.js";
 import * as D from "./derive.js";
 import { fetchData } from "../shared/dataUrl.js";
@@ -52,7 +53,7 @@ function Chips({ label, options, value, onToggle, multi = false }) {
 		<div className="lol-chips" role="group" aria-label={label}>
 			<span className="lol-chips-lbl">{label}</span>
 			{options.map(([v, text]) => (
-				<button type="button" key={String(v)} className="lol-chip"
+				<button type="button" key={String(v)} className="lol-chip xt-chip"
 					aria-pressed={multi ? value.includes(v) : value === v} onClick={() => onToggle(v)}>{text}</button>
 			))}
 		</div>
@@ -115,10 +116,9 @@ function SeedsTab() {
 
 	return (
 		<>
-			<div className="lol-intro">
-				<h1 className="lol-h1">How each regional seed fares at Worlds</h1>
-				<p className="lol-sub">Worlds 2020–2025, sorted by the seed each team brought from its region. Blue won more than half its {m}, red lost more than half. On a desktop, hover a cell for both records.</p>
-			</div>
+			<PageIntro title="How each regional seed fares at Worlds">
+				Worlds {D.SEED_YEARS[0]}–{D.SEED_YEARS[D.SEED_YEARS.length - 1]}, by the seed each team brought from its region. Blue won more than half its {m}, red lost more than half.
+			</PageIntro>
 			<div className="lol-controls">
 				<Chips label="Years" multi options={D.SEED_YEARS.map((y) => [y, y])} value={f.years}
 					onToggle={(y) => set({ years: toggleIn(f.years, y, D.SEED_YEARS) })} />
@@ -578,11 +578,10 @@ function ChampionsTab({ champ, onOpen, onClose }) {
 
 	return (
 		<>
-			<div className="lol-intro">
-				<h1 className="lol-h1">{champ ? "Champion stats" : "Champions in pro play"}</h1>
-				<p className="lol-sub">LCK, LPL, LEC and LCS regular seasons and playoffs, plus Worlds, MSI and First Stand.
-					{latest && latest.year === thisYear ? ` ${latest.year} data runs through ${monthDay(latest.last)}.` : ""}</p>
-			</div>
+			<PageIntro title={champ ? "Champion stats" : "Champions in pro play"}>
+				LCK, LPL, LEC and LCS regular seasons and playoffs, plus Worlds, MSI and First Stand.
+				{latest && latest.year === thisYear ? ` ${latest.year} data runs through ${monthDay(latest.last)}.` : ""}
+			</PageIntro>
 			<div className="lol-controls">
 				<ChampSearch names={names} onPick={onOpen} inputRef={searchRef} />
 				<Chips label="Year" options={[...(index || []).map((y) => [y.year, y.year]), ["all", "All"]]} value={year} onToggle={setYear} />
@@ -636,8 +635,8 @@ export default function LolStats({ onExit }) {
 
 	return (
 		<>
-			<style>{baseCss + barCss + css}</style>
-			<div className="lol">
+			<style>{baseCss + barCss + extrasCss + css}</style>
+			<div className="lol xt">
 				<LobbyHeader page title="LoL Stats" onTitle={() => go("seeds")} onBack={onExit}>
 					<HeaderTabs tabs={TABS} value={tab} onPick={go} label="LoL Stats sections" />
 				</LobbyHeader>

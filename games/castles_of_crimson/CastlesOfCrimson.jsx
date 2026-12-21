@@ -8,7 +8,7 @@ import { lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup, LobbyLo
   RulesModal, rulesModalCss,
   useProgressiveList, LobbyTabs, useLastDifficulty, LobbyHero,
   LobbyAction, LobbyUser, useListFade, LobbyBotTier, LobbyOpenTitle, LobbyOpenActions, seatStateOf,
-  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive } from "../../shared/lobby.jsx";
+  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory } from "../../shared/lobby.jsx";
 import CocRules from "./rules.jsx";
 import { parsePath, buildPath, pushPath, replacePath, subscribe } from "../../shared/router.js";
 import { useAutoReconnect } from "../../shared/useAutoReconnect.js";
@@ -2203,10 +2203,8 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
 
             <div className="coc-lobby-col lby-col-history">
               <LobbySectionHd title="History" note={`${history.length} finished`} />
-              {!authUser ? (
-                <div className="lby-empty">Log in to keep your game history.</div>
-              ) : history.length === 0 ? (
-                <div className="lby-empty">No finished games yet.</div>
+              {history.length === 0 ? (
+                <LobbyNoHistory user={authUser} />
               ) : (
                 <div className="lby-list">
                 {historyShown.map((g) => (
