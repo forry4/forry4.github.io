@@ -63,6 +63,7 @@
 .br-options button:hover{border-color:var(--accent)}
 .br-options [aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--g-ink)}
 .br-answer strong{color:var(--accent)}
+.br-answer .br-wrong{color:#ffb8a5}
 .br-answer+.br-link{margin-top:14px}
 
 /* Suit combinations */
@@ -177,6 +178,11 @@
 /* Fixed middle row, so the table holds still while the choices move across it. */
 .br-table{grid-template-rows:auto minmax(164px,auto) auto;margin:12px 0 4px}
 .br-ending{margin-bottom:48px}
+.br-ending button.br-card{box-shadow:inset 0 0 0 2px #2f9a70}
+.br-ending button.br-card:hover{background:var(--accent)}
+.br-ending .br-answer{min-height:3.4rem}
+.br-again{justify-content:flex-start;margin-top:14px}
+.br-again>:first-child{margin-right:0}
 .br-steps{padding:0 0 0 22px;margin:14px 0 24px;color:var(--soft)}
 .br-steps li{padding:7px 0 7px 6px}
 .br-steps li::marker{color:var(--accent)}

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { analyze, breaks, holding, RANKS, round } from "../../../bridge/suits.js";
 import { catalogue } from "../../../bridge/index.js";
 import { chapters, examples } from "../../../bridge/lessons.js";
-import { ending, questions, SUITS } from "../../../bridge/squeezes.js";
+import { ending, lead, questions, SUITS } from "../../../bridge/squeezes.js";
 import { parsePath } from "../../../shared/router.js";
 
 test("Bridge route, rank notation and placeholders", () => {
@@ -212,14 +212,38 @@ test("every squeeze ending is a legal deal that needs, and wins with, the squeez
 	}
 });
 
+test("the declarer exercise calls each lead right exactly when it takes every trick", () => {
+	for (const suits of all(SUITS)) for (const target of ["East", "West"]) {
+		const deal = ending(suits, target);
+		const check = (hands, thrown) => {
+			for (const card of hands.South) {
+				const { right, trick, squeeze } = lead(deal, thrown, card);
+				assert.equal(best(hands, "South", c => c === card) === hands.South.length, right);
+				for (const cards of trick ? [trick] : [squeeze(deal.upper), squeeze(deal.lone)]) {
+					assert.deepEqual(cards.map(p => p.seat).sort(), [...ORDER].sort());
+					for (const { seat, card: played } of cards) {
+						assert.ok(hands[seat].includes(played), "played from hand");
+						assert.ok(played.suit === card.suit || !hands[seat].some(c => c.suit === card.suit), "follows suit");
+					}
+				}
+			}
+		};
+		check(deal.hands, null);
+		for (const thrown of [deal.upper, deal.lone]) {
+			const gone = lead(deal, null, deal.hands.South[2]).squeeze(thrown).map(p => p.card);
+			check(Object.fromEntries(Object.entries(deal.hands).map(([seat, h]) => [seat, h.filter(c => !gone.includes(c))])), thrown);
+		}
+	}
+});
+
 test("squeeze questions name each suit's own cards and give both kinds of answer", () => {
 	const list = questions(SUITS);
 	assert.ok(list.some(q => q.works) && list.some(q => !q.works));
-	for (const q of list) assert.ok(q.text.endsWith("?") && !/undefined/.test(q.text + q.why));
+	for (const q of list) assert.ok(q.text.includes("You are South") && q.text.endsWith("?") && !/undefined/.test(q.text + q.why));
 	// The first question is the ending above with West to discard.
 	const { hands } = ending([SUITS[0], SUITS[1], SUITS[2], SUITS[3]], "West");
 	for (const seat of ["North", "South", "West"]) {
 		const cards = [...new Set(hands[seat].map(c => c.suit))].map(s => s.glyph + hands[seat].filter(c => c.suit === s).map(c => c.rank).join("")).join(" ");
-		assert.ok(list[0].text.includes(`${seat} has ${cards}`), cards);
+		assert.ok(list[0].text.includes(`${seat === "South" ? "You are South, on lead with" : seat + " has"} ${cards}`), cards);
 	}
 });

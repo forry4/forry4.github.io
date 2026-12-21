@@ -208,10 +208,11 @@ function Practice() {
 	return <section className="br-panel br-quiz">
 		<h2>Read partner’s card</h2>
 		<span className="br-count">{index + 1} of {questions.length}</span>
+		<p className="br-note">You are South and partner is North. East–West are declaring.</p>
 		<p className="br-question">{question}</p>
 		<div className="br-options">{["Attitude", "Count", "Suit preference", "No signal", "Unclear"].map(option =>
 			<button key={option} aria-pressed={choice === option} onClick={() => setChoice(option)}>{option}</button>)}</div>
-		<p className="br-answer" role="status">{choice && <><strong>{choice === answer ? "Correct." : answer + "."}</strong> {why}</>}</p>
+		<p className="br-answer" role="status">{choice && <><strong className={choice === answer ? "" : "br-wrong"}>{choice === answer ? "Correct." : answer + "."}</strong> {why}</>}</p>
 		{choice ? <button className="br-link" onClick={() => {
 			setChoice(null);
 			setIndex((index + 1) % questions.length);

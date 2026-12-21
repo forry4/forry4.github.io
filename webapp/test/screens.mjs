@@ -12250,20 +12250,23 @@ try {
 				for (let deal = 0; deal < 3; deal++) {
 					const seats = await squeeze.locator(".br-seat").evaluateAll(xs => xs.map(x => x.querySelectorAll(".br-card").length));
 					check(`squeeze ending ${deal + 1} deals three cards to every hand`, seats.length === 4 && seats.every(n => n === 3));
-					// The lead and every card before yours are on the table, and marked in the hands.
-					const trick = () => squeeze.locator(".br-trick .br-card").evaluateAll(xs => xs.map(x => x.getAttribute("aria-label")));
-					const intro = await squeeze.locator("p").first().innerText();
-					const before = await trick(), due = intro.includes("you are East") ? 3 : 1;
-					check(`squeeze ending ${deal + 1} shows the cards already played`, before.length === due
-						&& before[0] === `South played ${intro.match(/leads the (.A)/)?.[1]}`
-						&& await squeeze.locator(".gone").count() === due, JSON.stringify({ intro, before }));
-					check(`squeeze ending ${deal + 1} marks your hand`, (await squeeze.locator(".br-mine .br-seat-name").allInnerTexts()).join()
-						=== `You · ${due === 3 ? "East" : "West"}`);
-					for (const discard of [0, 1]) {
-						await squeeze.locator(".br-options button").nth(discard).click();
-						check(`squeeze ending ${deal + 1} works against discard ${discard + 1}`,
-							(await squeeze.getByRole("status").innerText()).includes("takes all three")
-							&& (await trick()).length === 4 && await squeeze.locator(".gone").count() === 4 && await fits());
+					// You are always South: cash the squeeze card, then lead the suit the defender gave up.
+					check(`squeeze ending ${deal + 1} seats you as South`,
+						(await squeeze.locator(".br-mine .br-seat-name").allInnerTexts()).join() === "You · South");
+					const mine = squeeze.locator(".br-mine .br-card"), status = squeeze.getByRole("status");
+					const onTable = () => squeeze.locator(".br-trick .br-card").count();
+					await mine.nth(1).click();
+					check(`squeeze ending ${deal + 1} explains a wrong lead`, (await status.innerText()).includes("loses a trick") && await onTable() === 4);
+					await squeeze.getByRole("button", { name: "Try again" }).click();
+					await mine.nth(2).click();
+					for (const discard of [1, 2]) {
+						check(`squeeze ending ${deal + 1} shows discard ${discard} on the table`, await onTable() === 4 && await squeeze.locator(".gone").count() === 4);
+						const lone = await mine.nth(1).locator("i").innerText();
+						const gave = (await squeeze.locator("p").first().innerText()).match(/threw the (.)/)?.[1];
+						await mine.nth(gave === lone ? 1 : 0).click();
+						check(`squeeze ending ${deal + 1} works against discard ${discard}`,
+							(await status.innerText()).includes("You take all three") && await fits(), await status.innerText());
+						if (discard === 1) await squeeze.getByRole("button", { name: "Try the other discard" }).click();
 					}
 					await squeeze.getByRole("button", { name: "New deal" }).click();
 				}
