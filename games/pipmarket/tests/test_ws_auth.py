@@ -115,7 +115,7 @@ def test_stale_socket_release_cannot_displace_a_reconnect():
     token = m.ROOMS["room"]["meta"]["alice"]["token"]
     current = FakeWS()
     assert run(m._handle_reconnect(current, "room", "alice", {"token": token}))
-    m._release_socket("room", "alice", old)
+    m.SEATS.release("room", "alice", old)
     assert m.ROOMS["room"]["sockets"]["alice"] is current
 
 

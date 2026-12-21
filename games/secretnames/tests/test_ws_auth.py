@@ -272,7 +272,7 @@ def test_a_dropped_socket_does_not_evict_the_live_one_for_the_same_seat():
     first, second = FakeWS(), FakeWS()
     room["sockets"]["alice"] = first
     room["sockets"]["alice"] = second
-    m._release_socket("R1", "alice", first)
+    m.SEATS.release("R1", "alice", first)
     assert m.ROOMS["R1"]["sockets"]["alice"] is second
 
 

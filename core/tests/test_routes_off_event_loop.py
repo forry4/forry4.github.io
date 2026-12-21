@@ -150,7 +150,7 @@ def _async_offenders(source: str, label: str, names=WS_BLOCKING):
 
 def test_game_ws_handlers_make_no_blocking_auth_calls():
     total, bad = 0, []
-    for path in sorted(REPO.glob("games/*/main.py")):
+    for path in [REPO / "core/seats.py", *sorted(REPO.glob("games/*/main.py"))]:
         n, b = _async_offenders(path.read_text(encoding="utf-8"), str(path.relative_to(REPO)))
         total += n
         bad += b

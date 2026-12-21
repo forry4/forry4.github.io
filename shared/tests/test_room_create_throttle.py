@@ -2,14 +2,14 @@
 
 A `create` is the one WebSocket message that writes a NEW row — an open lobby
 that sits in the DB for 48h and in every lobby's Open list — and the connect and
-message throttles alone allow about sixty a minute from one address. Each game
-has its own dispatcher, so the throttle is one line in eleven places, and
-forgetting it in the twelfth compiles, creates tables perfectly, and is the one
-door a lobby flood goes through.
+message throttles alone allow about sixty a minute from one address. Forgetting
+the throttle compiles, creates tables perfectly, and opens the one door a lobby
+flood goes through.
 
-The roster is DERIVED from the tree (every games/*/main.py with a `create`
-branch), so a new game joins it the day it ships. Read as an AST, not text: the
-check is that the throttle is the FIRST thing the branch does.
+The shared dispatcher (`core/seats.py`) holds it for every game served by
+`SEATS.serve`; a game with a dispatcher of its own must hold it itself. The roster is
+DERIVED from the tree, so a new game joins it the day it ships. Read as an AST, not
+text: the check is that the throttle is the FIRST thing the `create` branch does.
 """
 import ast
 import asyncio
@@ -35,11 +35,20 @@ def _calls_throttle(stmt) -> bool:
     return any(isinstance(n, ast.Attribute) and n.attr == "reject_room_create" for n in ast.walk(stmt))
 
 
+def _serves_through_the_shared_dispatcher(tree) -> bool:
+    return any(isinstance(n, ast.Await) and ast.unparse(n.value) == "SEATS.serve(websocket, room, player)"
+               for n in ast.walk(tree))
+
+
 def _roster():
+    shared = [n for n in ast.walk(ast.parse((ROOT / "core" / "seats.py").read_text(encoding="utf-8")))
+              if _is_create_branch(n)]
     out = {}
     for main in sorted((ROOT / "games").glob("*/main.py")):
         tree = ast.parse(main.read_text(encoding="utf-8"))
         branches = [n for n in ast.walk(tree) if _is_create_branch(n)]
+        if _serves_through_the_shared_dispatcher(tree):
+            branches += shared
         if branches:
             out[main.parent.name] = branches
     return out
@@ -55,7 +64,7 @@ def test_the_roster_is_every_game():
 def test_create_is_throttled_before_anything_else(game):
     for branch in _roster()[game]:
         assert _calls_throttle(branch.body[0]), (
-            f"games/{game}/main.py: the `create` branch must call "
+            f"{game}: the `create` branch it is served by must call "
             "_rooms.reject_room_create(websocket) as its first statement")
 
 

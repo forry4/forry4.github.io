@@ -307,17 +307,24 @@ def test_every_game_socket_passes_through_the_connect_gate():
     the tree, so the next game is held to it the day it ships."""
     import ast
     from pathlib import Path
-    mains = sorted((Path(__file__).resolve().parents[2] / "games").glob("*/main.py"))
+    root = Path(__file__).resolve().parents[2]
+    mains = sorted((root / "games").glob("*/main.py"))
     assert len(mains) >= 12, mains
+
+    def gated(fn):
+        return any(isinstance(n, ast.Attribute) and n.attr == "reject_if_connecting_too_fast"
+                   for n in ast.walk(fn))
+    shared = next(n for n in ast.walk(ast.parse((root / "core" / "seats.py").read_text(encoding="utf-8")))
+                  if isinstance(n, ast.AsyncFunctionDef) and n.name == "serve")
+    assert gated(shared), "core/seats.py serve() must call reject_if_connecting_too_fast"
     for main in mains:
         tree = ast.parse(main.read_text(encoding="utf-8"))
         sockets = [n for n in ast.walk(tree) if isinstance(n, ast.AsyncFunctionDef)
                    and any(".websocket(" in ast.unparse(d) for d in n.decorator_list)]
         assert sockets, f"{main}: no websocket endpoint found"
         for fn in sockets:
-            assert any(isinstance(n, ast.Attribute) and n.attr == "reject_if_connecting_too_fast"
-                       for n in ast.walk(fn)), (
-                f"{main}: {fn.name}() must call _rooms.reject_if_connecting_too_fast(websocket)")
+            assert gated(fn) or "await SEATS.serve(websocket, room, player)" in ast.unparse(fn), (
+                f"{main}: {fn.name}() must be served by core.seats, or call the connect gate itself")
 
 
 def test_a_missing_room_token_never_matches_a_seat_that_has_none():
