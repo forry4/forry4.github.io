@@ -12171,6 +12171,15 @@ try {
 				check("Extras opens the safety example", new URL(page.url()).pathname === "/bridge"
 					&& (await page.locator(".br-result h2").innerText()).includes("3 tricks guaranteed") && await fits());
 				await page.locator(".br-choices button", { hasText: "6" }).click();
+				const table = await page.evaluate(() => {
+					const at = q => { const b = document.querySelector(".br-table " + q)?.getBoundingClientRect(); return b && [b.x + b.width / 2, b.y + b.height / 2]; };
+					return { N: at(".br-north"), S: at(".br-south"), W: at(".br-west"), E: at(".br-east"), trick: at(".br-trick"),
+						played: document.querySelectorAll(".br-trick .br-card").length, gaps: document.querySelectorAll(".br-table .gone").length,
+						narrow: [...document.querySelectorAll(".br-table .br-hand .br-card")].filter(c => c.offsetWidth < 24).length };
+				});
+				check("every hand sits on its own side with the trick in the middle",
+					Math.abs(table.N[0] - table.S[0]) < 2 && Math.abs(table.N[0] - table.trick[0]) < 2 && table.W[0] < table.trick[0] && table.trick[0] < table.E[0]
+					&& table.N[1] < table.trick[1] && table.trick[1] < table.S[1] && table.played === 3 && table.gaps === 2 && !table.narrow, JSON.stringify(table));
 				await page.locator(".br-choices button", { hasText: "7" }).click();
 				check("after two low cards the safety line plays toward the 9",
 					(await page.locator(".br-follow").innerText()).includes("plays 9"));
@@ -12241,11 +12250,20 @@ try {
 				for (let deal = 0; deal < 3; deal++) {
 					const seats = await squeeze.locator(".br-seat").evaluateAll(xs => xs.map(x => x.querySelectorAll(".br-card").length));
 					check(`squeeze ending ${deal + 1} deals three cards to every hand`, seats.length === 4 && seats.every(n => n === 3));
+					// The lead and every card before yours are on the table, and marked in the hands.
+					const trick = () => squeeze.locator(".br-trick .br-card").evaluateAll(xs => xs.map(x => x.getAttribute("aria-label")));
+					const intro = await squeeze.locator("p").first().innerText();
+					const before = await trick(), due = intro.includes("you are East") ? 3 : 1;
+					check(`squeeze ending ${deal + 1} shows the cards already played`, before.length === due
+						&& before[0] === `South played ${intro.match(/leads the (.A)/)?.[1]}`
+						&& await squeeze.locator(".gone").count() === due, JSON.stringify({ intro, before }));
+					check(`squeeze ending ${deal + 1} marks your hand`, (await squeeze.locator(".br-mine .br-seat-name").allInnerTexts()).join()
+						=== `You · ${due === 3 ? "East" : "West"}`);
 					for (const discard of [0, 1]) {
 						await squeeze.locator(".br-options button").nth(discard).click();
 						check(`squeeze ending ${deal + 1} works against discard ${discard + 1}`,
 							(await squeeze.getByRole("status").innerText()).includes("takes all three")
-							&& await squeeze.locator(".gone").count() === 4 && await fits());
+							&& (await trick()).length === 4 && await squeeze.locator(".gone").count() === 4 && await fits());
 					}
 					await squeeze.getByRole("button", { name: "New deal" }).click();
 				}

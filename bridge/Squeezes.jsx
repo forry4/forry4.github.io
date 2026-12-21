@@ -4,9 +4,17 @@ import { Views } from "./parts.jsx";
 
 const same = (a, b) => a.suit === b.suit && a.rank === b.rank;
 
+// The trick on the table. Each card lies on the side of the player it came from.
+function Trick({ played }) {
+	return <div className="br-trick" role="group" aria-label="Cards played">{played.map(({ seat, card }) =>
+		<span key={seat} aria-label={`${seat} played ${card.suit.glyph}${card.rank}`} role="img"
+			className={"br-card br-from-" + seat.toLowerCase() + (card.suit.red ? " red" : "")}>{card.rank}<i>{card.suit.glyph}</i></span>)}</div>;
+}
+
 function Seat({ deal, seat, gone }) {
-	return <div className={"br-seat br-" + seat.toLowerCase()}>
-		<span className="br-seat-name">{seat}</span>
+	const mine = seat === deal.target;
+	return <div className={"br-seat br-" + seat.toLowerCase() + (mine ? " br-mine" : "")}>
+		<span className="br-seat-name">{mine ? `You · ${seat}` : seat}</span>
 		<span className="br-hand">{deal.hands[seat].map(card =>
 			<span key={card.suit.glyph + card.rank} className={"br-card" + (card.suit.red ? " red" : "") + (gone.some(g => same(g, card)) ? " gone" : "")}>
 				{card.rank}<i>{card.suit.glyph}</i></span>)}</span>
@@ -19,15 +27,21 @@ function Ending() {
 	const { upper, lone, squeeze, target } = deal;
 	const suit = upper.name.slice(0, -1);
 	const other = target === "East" ? "West" : "East";
-	const gone = !thrown ? [] : [
-		{ suit: squeeze, rank: "A" }, deal.hands.North[2], deal.hands[other][2],
-		thrown === "upper" ? { suit: upper, rank: "Q" } : { suit: lone, rank: "K" },
-	];
+	// Play goes South, West, North, East, so East chooses with three cards on the table
+	// and West with only the lead.
+	const cards = {
+		South: { suit: squeeze, rank: "A" }, North: deal.hands.North[2], [other]: deal.hands[other][2],
+		[target]: thrown === "upper" ? { suit: upper, rank: "Q" } : { suit: lone, rank: "K" },
+	};
+	const order = ["South", "West", "North", "East"];
+	const played = order.slice(0, thrown ? 4 : order.indexOf(target)).map(seat => ({ seat, card: cards[seat] }));
+	const gone = played.map(p => p.card);
 	return <section className="br-panel br-ending">
 		<h2>Try it as the defender</h2>
 		<p>Three cards each, no trump. South leads the {squeeze.glyph}A and you are {target}. What do you throw?</p>
 		<div className="br-compass">
 			{["North", "West", "East", "South"].map(seat => <Seat key={seat} deal={deal} seat={seat} gone={gone} />)}
+			<Trick played={played} />
 		</div>
 		<div className="br-options">
 			<button aria-pressed={thrown === "upper"} onClick={() => setThrown("upper")}>Throw a {suit}</button>

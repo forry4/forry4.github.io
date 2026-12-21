@@ -113,11 +113,22 @@ function Browse({ count, setCount, selected, choose }) {
 	</section>;
 }
 
-function Seat({ name, role, cards, lead, play }) {
-	return <div className="br-seat">
-		<span className="br-seat-name">{name} · {role}</span>
+// North and South show their cards, with a gap where one is on the table. A
+// defender shows a face-down hand until it is their turn, then what they may hold.
+function Seat({ name, role, cards, onTable }) {
+	return <div className={"br-seat br-" + name.toLowerCase()}>
+		<span className="br-seat-name">{role === "you" ? `You · ${name}` : `${name} · ${role}`}</span>
 		<span className="br-hand">{cards.length ? cards.map(r =>
-			<span key={r} className={"br-card" + (r === lead || r === play ? " lit" : "")}>{r}</span>) : <span className="br-void">Void</span>}</span>
+			<span key={r} className={"br-card" + (r === onTable ? " gone" : "")}>{r}</span>) : <span className="br-void">Void</span>}</span>
+	</div>;
+}
+
+function Defender({ name, options, pick, out }) {
+	return <div className={"br-seat br-" + name.toLowerCase()}>
+		<span className="br-seat-name">{options ? <b>{name} plays</b> : name}</span>
+		{options ? <div className="br-choices" role="group" aria-label={`${name} plays`}>{options.map(card =>
+			<button key={card} className="br-card" onClick={() => pick(card)}>{card || "Void"}</button>)}</div> :
+			out ? <span className="br-void">Void</span> : <span className="br-backs" aria-hidden="true"><i /><i /><i /></span>}
 	</div>;
 }
 
@@ -136,8 +147,17 @@ function Follow({ plan, north, south }) {
 		grouped.get(c.play).push(cardName(c.card));
 	}
 	const left = (seat, cards) => [...cards].filter(r => !history.some(({ step: p, choice: c }) => (p.from === seat ? p.lead : c.play) === r));
-	const seat = (name, role, cards) => <Seat name={name} role={role} cards={left(name, cards)}
-		lead={step.from === name && step.lead} play={step.to === name && choice?.play} />;
+	// The cards on the table so far. "" is a discard.
+	const trick = done ? {} : { [step.from]: step.lead, ...(choice && { [step.second]: first, [step.to]: choice.play }) };
+	const seat = (name, role, cards) => <Seat name={name} role={role} cards={left(name, cards)} onTable={trick[name]} />;
+	const defender = name => <Defender name={name} out={done || trick[name] === "" || last?.voidSeat === name[0].toLowerCase()}
+		options={done ? null : !choice && step.second === name ? step.choices.map(c => c.card)
+			: choice && step.fourth === name ? choice.answers.map(a => a.card) : null}
+		pick={card => {
+			if (!choice) return setFirst(card);
+			setHistory([...history, { step, choice, answer: choice.answers.find(a => a.card === card) }]);
+			setFirst(null);
+		}} />;
 	return <div className="br-follow">
 		<div className="br-line">
 			<h3>{done ? "Finished" : `Round ${history.length + 1}`}</h3>
@@ -149,7 +169,6 @@ function Follow({ plan, north, south }) {
 				<button className="br-link" onClick={() => { setHistory([]); setFirst(null); }}>Start over</button>
 			</>}
 		</div>
-		{seat("North", "dummy", north)}
 		<div className="br-middle">
 			{done ? <p className="br-finish">
 				{!!step.cash && <>Both defenders are out. Cash the remaining {tricks(step.cash)}. </>}
@@ -161,19 +180,22 @@ function Follow({ plan, north, south }) {
 					[...grouped].map(([play, cards]) => <p key={play}>If {step.second} {cards[0] === "Void" ? "shows out" :
 						`plays ${cards.filter(c => c !== "Void").join(", ")}${cards.includes("Void") ? " or shows out" : ""}`}, {step.to} plays <b>{play}</b>.</p>))}
 				{choice && <p>{step.second} {first ? `plays the ${first}` : "shows out"}. {step.to} {choice.play ? <>plays the <b>{choice.play}</b></> : "discards"}.</p>}
-				<div className="br-choices">
-					<span>{choice ? step.fourth : step.second} plays</span>
-					{choice ? choice.answers.map(a => <button key={a.card} onClick={() => {
-						setHistory([...history, { step, choice, answer: a }]); setFirst(null);
-					}}>{cardName(a.card)}</button>) : step.choices.map(c =>
-						<button key={c.card} onClick={() => setFirst(c.card)}>{cardName(c.card)}</button>)}
-				</div>
 			</>}
 		</div>
-		{seat("South", "you", south)}
+		{!(done && !step.cash) && <div className="br-compass br-table">
+			{seat("North", "dummy", north)}
+			{defender("West")}
+			<div className="br-trick" role="group" aria-label="Cards played">{Object.entries(trick).map(([name, card]) =>
+				<span key={name} role="img" aria-label={`${name} ${card ? "played " + card : "discarded"}`}
+					className={"br-card br-from-" + name.toLowerCase() + (card ? name === step.from ? " lit" : "" : " gone")}>{card || "–"}</span>)}</div>
+			{defender("East")}
+			{seat("South", "you", south)}
+		</div>}
 		{history.length > 0 && <ol className="br-history">{history.map(({ step: prev, choice: c, answer }, i) => <li key={i} className="br-log">
-			<span>{prev.from[0]} {prev.lead} · {prev.second[0]} {cardName(c.card)} · {prev.to[0]} {c.play || "discard"} · {prev.fourth[0]} {cardName(answer.card)}</span>
-			<b>{answer.won ? "Won" : "Lost"}</b>
+			<span>{i + 1}</span>
+			{[[prev.from, prev.lead], [prev.second, cardName(c.card)], [prev.to, c.play || "Discard"], [prev.fourth, cardName(answer.card)]].map(([who, card]) =>
+				<span key={who}>{who} <b>{card}</b></span>)}
+			<em>{answer.won ? "Won" : "Lost"}</em>
 		</li>)}</ol>}
 	</div>;
 }
