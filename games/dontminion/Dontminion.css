@@ -101,20 +101,7 @@
      container, sticky top bar unaffected) */
   overflow-x: clip;
 }
-.dm-top {
-  display: flex; align-items: center; gap: 14px; padding: 8px 14px;
-  border-bottom: 1px solid var(--border, #3a342a); background: var(--surface, #1a1814);
-  position: sticky; top: 0; z-index: 20;
-}
-/* equal-flex side slots (basis 0, not auto) — the title centres on the PAGE and
-   doesn't drift when the menu label or the reconnect notice changes width */
-.dm-top-side { flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
-.dm-top-right { justify-content: flex-end; }
-.dm-title {
-  font-family: 'Cinzel', 'Cinzel Fallback', serif;
-  font-size: 1.05rem; font-weight: 700; letter-spacing: .07em;
-  color: var(--text, #e8dfc8); margin: 0; white-space: nowrap;
-}
+.dm-top { position: sticky; top: 0; z-index: 20; }
 .dm-reconn { color: var(--red-gem, #dc4040); font-size: 13px; }
 
 .dm-main {

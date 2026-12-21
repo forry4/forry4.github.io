@@ -13,11 +13,7 @@
    rather than as bright white boxes on the dark page. */
 .nt-app{height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);
 	overflow:hidden;color-scheme:dark;}
-.nt-header{flex:none;display:flex;align-items:center;gap:12px;padding:10px 20px;
-	background:rgba(15,14,12,.92);border-bottom:1px solid var(--border);}
-.nt-headtitle{font-family:'Cinzel','Cinzel Fallback',serif;font-weight:700;letter-spacing:.08em;
-	text-transform:uppercase;color:var(--gold);font-size:.95rem;}
-.nt-head-status{margin-left:auto;display:flex;align-items:center;}
+.nt-head-status{display:flex;align-items:center;}
 .nt-offline{background:none;border:1px solid var(--red-gem);color:var(--red-gem);
 	border-radius:var(--radius);padding:5px 12px;font:inherit;font-size:.85rem;cursor:pointer;}
 
@@ -321,7 +317,6 @@
 }
 /* Phones: one pane at a time — the list, or the open note with a way back. */
 @media (max-width:760px){
-	.nt-header{padding:10px 16px;}
 	.nt-body{grid-template-columns:minmax(0,1fr);}
 	.nt-side{border-right:0;}
 	.nt-app.nt-open .nt-side{display:none;}

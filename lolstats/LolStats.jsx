@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { barCss, HeaderTabs, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
 import { buildPath, parsePath, pushPath, subscribe } from "../shared/router.js";
 import * as D from "./derive.js";
@@ -609,7 +610,6 @@ function ChampionsTab({ champ, onOpen, onClose }) {
 export default function LolStats({ onExit }) {
 	const [tab, setTab] = useState(routeTab);
 	const [champ, setChamp] = useState(hashChamp);
-	const tabsRef = useRef(null);
 
 	// Back/Forward: the path names the tab, the hash names the open champion.
 	useEffect(() => subscribe((r) => {
@@ -636,19 +636,11 @@ export default function LolStats({ onExit }) {
 
 	return (
 		<>
-			<style>{baseCss + css}</style>
+			<style>{baseCss + barCss + css}</style>
 			<div className="lol">
-				<header className="lol-top">
-					<div className="lol-bar">
-						<button className="btn btn-ghost btn-sm lol-back" onClick={onExit}>← Back</button>
-						<button type="button" className="lol-title" onClick={() => go("seeds")}>LoL Stats</button>
-						<nav className="lol-tabs" role="tablist" aria-label="LoL Stats sections" ref={tabsRef}>
-							{TABS.map((t) => (
-								<button type="button" key={t.id} role="tab" aria-selected={tab === t.id} className="lol-tab" onClick={() => go(t.id)}>{t.label}</button>
-							))}
-						</nav>
-					</div>
-				</header>
+				<LobbyHeader page title="LoL Stats" onTitle={() => go("seeds")} onBack={onExit}>
+					<HeaderTabs tabs={TABS} value={tab} onPick={go} label="LoL Stats sections" />
+				</LobbyHeader>
 				<main className="lol-main" data-tab={tab}>
 					{tab === "champions" ? <ChampionsTab champ={champ} onOpen={open} onClose={close} /> : <SeedsTab />}
 				</main>

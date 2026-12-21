@@ -8,13 +8,6 @@
    for the long-press menu. A text field, if one is ever added, stays selectable. */
 .bx{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;}
 .bx input,.bx textarea,.bx [contenteditable]{user-select:text;-webkit-user-select:text;}
-.bx-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;
-	padding:12px 20px;background:rgba(15,14,12,.92);backdrop-filter:blur(6px);
-	border-bottom:1px solid var(--border);}
-.bx-headtitle{font-family:'Cinzel','Cinzel Fallback',serif;font-weight:700;letter-spacing:.08em;
-	text-transform:uppercase;color:var(--gold);font-size:.95rem;}
-.bx-headright{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--text-dim);
-	font-size:.82rem;font-variant-numeric:tabular-nums;}
 .bx-icon{padding:0;width:36px;height:34px;display:inline-flex;align-items:center;justify-content:center;}
 .bx-icon svg{width:20px;height:20px;}
 /* the rules panel: a swatch of each tile color beside its name. 1.6em (~22px), up from
@@ -183,7 +176,6 @@
 .bx-gap{text-align:center;color:var(--text-muted);padding:2px 0;}
 
 @media (max-width:600px){
-	.bx-header{padding:10px 16px;}
 	.bx-wrap{padding:0 16px;}
 	.bx-picker{grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:10px;}
 	.bx-box{border-radius:18px;}
@@ -193,7 +185,6 @@
    the media queries above still see the LANDSCAPE width, so the phone tier is repeated. */
 .bx.bx-rot{position:fixed;top:0;left:0;transform-origin:0 0;overflow-x:hidden;overflow-y:auto;
 	-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
-.bx-rot .bx-header{padding:10px 16px;}
 .bx-rot .bx-wrap{padding:0 16px;}
 .bx-rot .bx-picker{grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:10px;}
 .bx-rot .bx-box{border-radius:18px;}

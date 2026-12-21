@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback, Fragment } from "react";
+import { barCss, HeaderTabs, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
 import { buildPath, parsePath, pushPath, subscribe } from "../shared/router.js";
 import {
@@ -632,7 +633,6 @@ function StartTab({ ctx }) {
 	];
 	return (<>
 		<div className="aag-hero">
-			<h1 className="aag-logo">Astral Ascent Guide</h1>
 			<p className="aag-tag">Every aura, gambit, imprint, spell, echo and boss from the community wiki, searchable in one place.
 				Press <kbd className="aag-kbd">/</kbd> to search from anywhere, and tap any highlighted effect or spell to open it.</p>
 		</div>
@@ -1563,7 +1563,6 @@ export default function AstralGuide({ onExit }) {
 	const [focusRun, setFocusRun] = useState(null);
 	const [stack, setStack] = useState(() => (hashKey() ? [hashKey()] : []));
 	const searchRef = useRef(null);
-	const tabsRef = useRef(null);
 
 	useEffect(() => {
 		let live = true;
@@ -1607,11 +1606,6 @@ export default function AstralGuide({ onExit }) {
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
 	});
-
-	useEffect(() => {
-		const b = tabsRef.current?.querySelector('[aria-selected="true"]');
-		b?.scrollIntoView?.({ block: "nearest", inline: "center" });
-	}, [tab]);
 
 	const go = useCallback((t, q) => {
 		setStack([]);
@@ -1680,22 +1674,12 @@ export default function AstralGuide({ onExit }) {
 
 	return (
 		<>
-			<style>{baseCss + css}</style>
+			<style>{baseCss + barCss + css}</style>
 			<div className="aag">
-				<header className="aag-top">
-					<div className="aag-bar">
-						<button className="btn btn-ghost btn-sm aag-back" onClick={onExit}>← Back</button>
-						<button type="button" className="aag-title" onClick={() => go("start")}>Astral Ascent Guide</button>
-						{ctx && <GlobalSearch ctx={ctx} inputRef={searchRef} />}
-					</div>
-					<nav className="aag-tabs" role="tablist" aria-label="Guide sections" ref={tabsRef}>
-						{TABS.map((t) => (
-							<button type="button" key={t.id} role="tab" aria-selected={tab === t.id} className="aag-tab" onClick={() => go(t.id)}>
-								{t.label}{counts[t.id] ? <span className="aag-tabn">{counts[t.id]}</span> : null}
-							</button>
-						))}
-					</nav>
-				</header>
+				<LobbyHeader page title="Astral Ascent Guide" onTitle={() => go("start")} onBack={onExit}
+					user={ctx && <GlobalSearch ctx={ctx} inputRef={searchRef} />}>
+					<HeaderTabs tabs={TABS.map((t) => ({ ...t, count: counts[t.id] }))} value={tab} onPick={go} label="Guide sections" />
+				</LobbyHeader>
 				<main className="aag-main" data-tab={tab}>
 					{err && <div className="aag-loading">Couldn’t load the guide data ({err}).</div>}
 					{!err && !ctx && <div className="aag-loading">Loading the guide…</div>}

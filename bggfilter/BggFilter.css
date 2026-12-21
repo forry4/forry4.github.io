@@ -1,16 +1,6 @@
 .bgf{min-height:100vh;background:var(--bg);color:var(--text);padding:0 0 80px;}
-.bgf-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;
-	padding:12px 20px;background:rgba(15,14,12,.92);backdrop-filter:blur(6px);
-	border-bottom:1px solid var(--border);}
-.bgf-headtitle{font-family:'Cinzel','Cinzel Fallback',serif;font-weight:700;letter-spacing:.08em;
-	text-transform:uppercase;color:var(--gold);font-size:.95rem;}
-.bgf-headright{margin-left:auto;display:flex;gap:8px;align-items:center;
-	color:var(--text-muted);font-size:.8rem;}
-
-.bgf-hero{text-align:center;padding:36px 20px 22px;}
-.bgf-logo{font-family:'Cinzel','Cinzel Fallback',serif;font-size:clamp(1.9rem,6vw,2.6rem);
-	font-weight:700;color:var(--gold);letter-spacing:.06em;}
-.bgf-tagline{color:var(--text-dim);margin:10px auto 0;font-style:italic;font-size:1.02rem;
+.bgf-hero{text-align:center;padding:26px 20px 22px;}
+.bgf-tagline{color:var(--text-soft);margin:0 auto;font-style:italic;font-size:1.02rem;
 	max-width:60ch;line-height:1.55;}
 
 .bgf-wrap{max-width:1200px;margin:0 auto;padding:0 20px;}
@@ -153,13 +143,11 @@
 }
 
 /* The dials fold away on phones (see `dialsOpen`): only the heading row and the
-   "N of M clear these dials" line stay, so the list is on the first screen. The page
-   name is already in the top bar, so the hero drops its second copy and keeps the blurb. */
+   "N of M clear these dials" line stay, so the list is on the first screen. */
 .bgf-fold{display:none}
 @media(max-width:640px){
 	.bgf-fold{display:inline-flex;margin-left:auto}
 	.bgf-panel.is-folded>:not(.bgf-phead):not(.bgf-effect){display:none}
 	.bgf-panel.is-folded .bgf-phead .btn:not(.bgf-fold){display:none}
 	.bgf-panel.is-folded .bgf-phead{margin-bottom:0}
-	.bgf-logo{display:none}
 }

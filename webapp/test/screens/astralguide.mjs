@@ -32,15 +32,15 @@ export async function astralGuide(log) {
 		await page.waitForSelector(".aag-hero", { timeout: 15_000 }).catch(() => {});
 		check(`${at}: the Extras tile opens /astral on the Start tab`,
 			new URL(page.url()).pathname === "/astral" && await page.locator(".aag-hero").count() === 1, page.url());
-		check(`${at}: all ${TABS.length} tabs are in the bar`, await page.locator(".aag-tab").count() === TABS.length,
-			String(await page.locator(".aag-tab").count()));
+		check(`${at}: all ${TABS.length} tabs are in the bar`, await page.locator(".lby-navtab").count() === TABS.length,
+			String(await page.locator(".lby-navtab").count()));
 
 		// Every tab deep-links, renders content, and never scrolls sideways.
 		const over = [], empty = [];
 		for (const [t, label] of TABS) {
 			await page.goto(`http://localhost:${PORT}/astral${t === "start" ? "" : `/${t}`}`, { waitUntil: "networkidle" });
 			await page.waitForSelector(".aag-main > *:not(.aag-loading)", { timeout: 15_000 }).catch(() => {});
-			const sel = await page.locator(".aag-tab[aria-selected=true]").textContent().catch(() => "");
+			const sel = await page.locator(".lby-navtab[aria-selected=true]").textContent().catch(() => "");
 			const g = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth,
 				items: document.querySelectorAll(".aag-main .aag-card, .aag-main tr, .aag-main .aag-tieritem, .aag-main .aag-chip, .aag-main .aag-qtile").length }));
 			if (!g.items || !sel.startsWith(label)) empty.push(`${t}(${g.items} items, tab "${sel}")`);

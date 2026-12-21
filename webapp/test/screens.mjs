@@ -21,7 +21,7 @@ import { assertAffectedMap, assertVisitsMapped, declaredBlocks } from "./affecte
 import { browser, failures, resultsDir, running, shell, shutdown, start, visited } from "./screens/harness.mjs";
 // One file per area; each block is an exported `async function name(log)`.
 import { routeMounts, shellNav, guestSignsUp, socketDrops, authScreen, homeScreen, profilePage, crashScreen, updateNudgeLayout, bootWithoutServer } from "./screens/shell.mjs";
-import { rulesModal, historyRecovery, lobbyHistory, phoneLobbyColumns, formControlZoom, lobbyChrome, gameKit, lastDifficulty, lobbyFinishSync, waitingRoomKit } from "./screens/lobby.mjs";
+import { rulesModal, historyRecovery, lobbyHistory, phoneLobbyColumns, formControlZoom, lobbyChrome, extrasBar, gameKit, lastDifficulty, lobbyFinishSync, waitingRoomKit } from "./screens/lobby.mjs";
 import { spenderMoments, spenderPlayTurn, spenderWaitingRoom, offlineSpender } from "./screens/spender.mjs";
 import { offlineCoc } from "./screens/coc.mjs";
 import { offlineDuel } from "./screens/duel.mjs";
@@ -155,7 +155,7 @@ try {
 		waitingRoomKit,
 		rulesModal, dissonanceScorecard, dmExpansionPicker, dmCardFace, lobbyHistory, historyRecovery, dmAdventures,
 		dmEmpires, dmRenaissance, dmMenagerie, dmInfoModal, phoneLobbyColumns, formControlZoom, lastDifficulty,
-		dissonanceQuartet, orbitPlay, lobbyFinishSync, blackCastlePlay, pinchPlay, pipMarketPlay, secretNamesPlay, lobbyChrome, gameKit,
+		dissonanceQuartet, orbitPlay, lobbyFinishSync, blackCastlePlay, pinchPlay, pipMarketPlay, secretNamesPlay, lobbyChrome, extrasBar, gameKit,
 		notesEditor, profilePage, offlineRead, boxPuzzles, boxDaily, halcyonPlay, bossRushPlay, bossRushCoop, bossRushCoopRejoin, bridgeGuide, astralGuide, lolStats, steamSaved, animeSaved, updateNudgeLayout,
 		crashScreen, bootWithoutServer];
 
@@ -163,7 +163,7 @@ try {
 	// only — a stale number makes the shares uneven, never wrong.
 	const BLOCK_SECONDS = {
 		astralGuide: 36.9, authScreen: 7.3, blackCastlePlay: 33, bootWithoutServer: 9.9, bossRushPlay: 9.2, bossRushCoop: 25, bossRushCoopRejoin: 45,
-		boxDaily: 17.7, boxPuzzles: 24.5, crashScreen: 2.5, dissonanceBeat: 22.3, dissonanceHard: 21.7,
+		boxDaily: 17.7, boxPuzzles: 24.5, crashScreen: 2.5, extrasBar: 12, guestSignsUp: 3, socketDrops: 10, spenderMoments: 12, dissonanceBeat: 22.3, dissonanceHard: 21.7,
 		dissonanceQuartet: 33.5, dissonanceScorecard: 2.8, dissonanceSkat: 25.4, dmAdventures: 1.9,
 		dmCardFace: 17.7, dmEmpires: 1.9, dmExpansionPicker: 1.4, dmInfoModal: 3.7, dmRenaissance: 1.8, dmMenagerie: 2,
 		formControlZoom: 14.6, gameKit: 39.5, halcyonPlay: 15, historyRecovery: 7.9, homeScreen: 13.6,

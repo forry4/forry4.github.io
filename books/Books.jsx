@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { barCss, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
 
 // CSS lives in the sibling .css file(s) imported below, NOT in a JS template
@@ -606,12 +607,9 @@ export default function Books({ authUser, onExit }) {
 
 	return (
 		<>
-			<style>{baseCss + css}</style>
+			<style>{baseCss + barCss + css}</style>
 			<div className="bk-app site-ground">
-				<header className="bk-header">
-					<button className="btn btn-ghost btn-sm" onClick={onExit}>← Back</button>
-					<div className="bk-headtitle">Books</div>
-					<div className="bk-headright">
+				<LobbyHeader page title="Books" onBack={onExit} user={<>
 						{canEdit && !editing && <button className="btn btn-outline btn-sm" onClick={startEdit}>Edit ranking</button>}
 						{editing && (
 							<>
@@ -621,8 +619,7 @@ export default function Books({ authUser, onExit }) {
 								</button>
 							</>
 						)}
-					</div>
-				</header>
+				</>} />
 
 				<div className="bk-hero">
 					<div className="bk-logo">My Bookshelf</div>

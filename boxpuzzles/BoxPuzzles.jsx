@@ -32,7 +32,7 @@
 // /boxpuzzles/daily and /boxpuzzles/practice. This screen owns its segment 2, like Notes.
 import { useState, useEffect, useCallback, useRef } from "react";
 import { baseCss } from "../shared/theme.js";
-import { RULES_GLYPH, RulesModal, rulesModalCss } from "../shared/lobby.jsx";
+import { barCss, LobbyHeader, RULES_GLYPH, RulesModal, rulesModalCss } from "../shared/lobby.jsx";
 import { buildPath, parsePath, pushPath, subscribe } from "../shared/router.js";
 import _cssText from "./BoxPuzzles.css?inline";
 import BANK from "./puzzles.json";
@@ -404,16 +404,12 @@ export default function BoxPuzzles({ authUser, onExit }) {
 	const [exclude, setExclude] = useState([]);
 	return (
 		<div ref={rootRef} className={`bx fg-table${rot ? " bx-rot" : ""}`} style={rotStyle(rot) || undefined}>
-			<style>{baseCss + rulesModalCss + css}</style>
-			<header className="bx-header">
-				<button className="btn btn-ghost btn-sm" onClick={num ? () => go(null) : onExit}>← Back</button>
-				<div className="bx-headtitle">Box Puzzles</div>
-				<div className="bx-headright">
-					<button type="button" className="btn btn-ghost btn-sm bx-icon bx-rules" aria-label="Rules" title="Rules"
-						onClick={() => setShowRules(true)}>{RULES_GLYPH}</button>
-					<MuteToggle />
-				</div>
-			</header>
+			<style>{baseCss + barCss + rulesModalCss + css}</style>
+			<LobbyHeader page title="Box Puzzles" onBack={num ? () => go(null) : onExit} user={<>
+				<button type="button" className="btn btn-ghost btn-sm bx-icon bx-rules" aria-label="Rules" title="Rules"
+					onClick={() => setShowRules(true)}>{RULES_GLYPH}</button>
+				<MuteToggle />
+			</>} />
 			{showRules && <RulesModal title="How to play — Box Puzzles" onClose={() => setShowRules(false)}>
 				<BoxPuzzlesRules />
 			</RulesModal>}

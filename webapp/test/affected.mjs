@@ -23,7 +23,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 
 // The kit-wide checks. A change to shared/ or the shell can break any lobby, and these
 // are the blocks that walk every lobby's chrome rather than one game's board (~80s).
-const SHELL = ["routeMounts", "shellNav", "lobbyChrome", "gameKit", "waitingRoomKit", "rulesModal",
+const SHELL = ["routeMounts", "shellNav", "lobbyChrome", "extrasBar", "gameKit", "waitingRoomKit", "rulesModal",
 	"phoneLobbyColumns", "formControlZoom", "updateNudgeLayout", "crashScreen", "bootWithoutServer"];
 
 // Per feature directory: its own screens blocks. `dissonanceBeat` is left out on purpose:
@@ -45,17 +45,17 @@ export const FEATURE_BLOCKS = {
 	"games/spender": ["spenderMoments", "routeMounts", "spenderPlayTurn", "spenderWaitingRoom", "offlineSpender"],
 	"games/spender_duel": ["offlineDuel"],
 	"games/wherewolf": ["routeMounts"],   // no block of its own; this one mounts it
-	"books": ["offlineRead"],
-	"notes": ["notesEditor", "offlineRead"],
-	"boxpuzzles": ["boxPuzzles", "boxDaily"],
+	"books": ["extrasBar", "offlineRead"],
+	"notes": ["extrasBar", "notesEditor", "offlineRead"],
+	"boxpuzzles": ["extrasBar", "boxPuzzles", "boxDaily"],
 	"halcyon": ["halcyonPlay", "gameKit"],
 	"bossrush": ["bossRushPlay", "bossRushCoop", "bossRushCoopRejoin", "routeMounts"],
-	"bridge": ["bridgeGuide", "routeMounts", "formControlZoom", "offlineRead"],
-	"bggfilter": ["formControlZoom", "offlineRead", "crashScreen"],
-	"steamfilter": ["formControlZoom", "offlineRead", "steamSaved"],
-	"astralguide": ["astralGuide", "formControlZoom", "offlineRead"],
-	"lolstats": ["lolStats", "formControlZoom", "offlineRead"],
-	"animefilter": ["routeMounts", "formControlZoom", "offlineRead", "animeSaved"],
+	"bridge": ["extrasBar", "bridgeGuide", "routeMounts", "formControlZoom", "offlineRead"],
+	"bggfilter": ["extrasBar", "formControlZoom", "offlineRead", "crashScreen"],
+	"steamfilter": ["extrasBar", "formControlZoom", "offlineRead", "steamSaved"],
+	"astralguide": ["extrasBar", "astralGuide", "formControlZoom", "offlineRead"],
+	"lolstats": ["extrasBar", "lolStats", "formControlZoom", "offlineRead"],
+	"animefilter": ["extrasBar", "routeMounts", "formControlZoom", "offlineRead", "animeSaved"],
 	"shared": SHELL,
 	"shell": [...SHELL, "guestSignsUp", "socketDrops", "authScreen", "homeScreen", "offlineSpender", "offlineRead", "profilePage"],
 	"webapp": SHELL,

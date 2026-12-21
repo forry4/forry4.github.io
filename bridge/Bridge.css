@@ -1,18 +1,19 @@
 /* Mounted only on the Bridge route, after the shared type and button kit.
    One flat ground, one accent, hairlines instead of boxes. */
+.br-page{min-height:100vh;background:var(--bg)}
 .br{
 	/* --line only divides; --edge outlines anything you can press or type in, so it
 	   holds 3:1 on both grounds. Text holds 7:1. */
-	--ground:#0c100f;--raise:#1a211f;--line:#3b4743;--edge:#788a83;--ink:#faf8f2;--soft:#c6cfcb;
-	--accent:#97ebc6;--picked:#1f5140;
+	--ground:var(--bg);--raise:#1f1c17;--line:#3d372d;--edge:#8b7f6b;--ink:#faf8f2;--soft:#d0c7b4;
+	--accent:var(--gold-light);--picked:#4a3c17;
 	--text-soft:var(--ink);--border:var(--edge);
-	--g-accent:var(--accent);--g-ink:#0c1a14;
-	min-height:100vh;padding:env(safe-area-inset-top,0px) 24px 96px;background:var(--ground);color:var(--ink);
+	--g-accent:var(--accent);--g-ink:#1c1608;
+	padding:0 24px 96px;background:var(--ground);color:var(--ink);
 	font-size:1.12rem;line-height:1.5;
 }
 .br>*{max-width:1080px;margin-inline:auto}
 .br :where(button:not(.btn)){font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
-.br :where(button:disabled){cursor:default;color:#8b9892}
+.br :where(button:disabled){cursor:default;color:#9a9080}
 .br :where(button,summary,a,select,input):focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
 .br :where(a,.br-link){color:var(--accent);text-decoration:none}
 .br :where(a,.br-link:not(:disabled)):hover{text-decoration:underline;text-underline-offset:4px}
@@ -24,14 +25,9 @@
 .br .br-note{color:var(--soft);font-size:1.02rem}
 .br [role=alert]{color:#ffb8a5}
 
-/* Header and title */
-.br header{display:flex;align-items:center;gap:28px;padding:18px 0}
-.br nav{display:flex;gap:26px}
-.br nav a{color:var(--soft);padding:8px 0;border-bottom:2px solid transparent;white-space:nowrap}
-.br nav a:hover{color:var(--ink);text-decoration:none}
-.br nav a[aria-current]{color:var(--ink);border-color:var(--accent)}
-.br-title{padding:34px 0 30px}
-.br h1{font:600 clamp(1.7rem,4vw,2.5rem)/1.2 'Cinzel','Cinzel Fallback',serif}
+/* Title */
+.br-title{padding:28px 0 28px}
+.br h1{font:700 clamp(1.5rem,3.4vw,2.1rem)/1.2 'Cinzel','Cinzel Fallback',serif;color:var(--gold)}
 .br-title p{color:var(--soft);font-size:1.2rem;margin-top:6px}
 .br-read{max-width:720px;margin-inline:auto}
 
@@ -96,7 +92,7 @@
 .br-lead b,.br-finish strong{color:var(--accent)}
 .br-seat-name b{color:var(--accent)}
 .br-choices{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
-.br-choices .br-card{flex:none;min-width:40px;height:48px;padding:0 5px;box-shadow:inset 0 0 0 2px #2f9a70}
+.br-choices .br-card{flex:none;min-width:40px;height:48px;padding:0 5px;box-shadow:inset 0 0 0 2px #a8842c}
 .br-choices .br-card:hover{background:var(--accent)}
 .br-backs{display:flex}
 .br-backs i{width:34px;height:48px;border-radius:6px;border:2px solid var(--ink);background:var(--picked)}
@@ -178,7 +174,7 @@
 /* Fixed middle row, so the table holds still while the choices move across it. */
 .br-table{grid-template-rows:auto minmax(164px,auto) auto;margin:12px 0 4px}
 .br-ending{margin-bottom:48px}
-.br-ending button.br-card{box-shadow:inset 0 0 0 2px #2f9a70}
+.br-ending button.br-card{box-shadow:inset 0 0 0 2px #a8842c}
 .br-ending button.br-card:hover{background:var(--accent)}
 .br-ending .br-answer{min-height:3.4rem}
 .br-again{justify-content:flex-start;margin-top:14px}
@@ -191,12 +187,10 @@
 @media(max-width:900px){
 	.br-work{grid-template-columns:minmax(0,1fr);gap:56px}
 	.br-browse{grid-area:auto}
-	.br-work,.br>:is(header,.br-title){max-width:720px;margin-inline:auto}
+	.br-work,.br>.br-title{max-width:720px;margin-inline:auto}
 }
 @media(max-width:600px){
 	.br{padding-inline:16px;font-size:1.08rem}
-	.br header{flex-wrap:wrap;gap:12px;padding:12px 0}
-	.br nav{width:100%;justify-content:space-between;gap:12px}
 	.br-title{padding:16px 0 22px}
 	.br-title p{font-size:1.1rem}
 	.br-entry{grid-template-columns:1fr auto 1fr;gap:8px}

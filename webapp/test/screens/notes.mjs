@@ -384,7 +384,7 @@ export async function notesEditor(log) {
 			return !!r && r.width > 0 && r.left >= 0 && r.right <= window.innerWidth; })(),
 		side: getComputedStyle(document.querySelector(".nt-side")).display,
 		over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-		status: !!document.querySelector(".nt-header .nt-status"),
+		status: !!document.querySelector(".nt-app .lby-header .nt-status"),
 	}));
 	check("phone: an open note hides the list, keeps Saved in the header, no sideways scroll",
 		phone.side === "none" && phone.over <= 0 && phone.status, JSON.stringify(phone));

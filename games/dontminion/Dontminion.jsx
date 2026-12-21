@@ -2461,19 +2461,13 @@ export default function Dontminion({ myId, authUser, onExit }) {
           the seat boxes (acting badge) and the resource bar's hint. The two side
           slots are equal-flex so the title centres on the PAGE, not merely in
           the gap left over by the menu. */}
-      <div className="dm-top">
-        <div className="dm-top-side">
+      <LobbyHeader className="dm-top" title="Dontminion" menu={<>
           {/* Same wording, same order, same icons as every other game: Return /
               rules / abandon. This was the odd one out — "Back to lobby" with
               no icons and Rules below Abandon. */}
           <GameMenu onLeave={leaveToLobby} onRules={() => setShowRules(true)}
             onAbandon={over ? null : () => setConfirmAbandon(true)} />
-        </div>
-        <h1 className="dm-title">Dontminion</h1>
-        <div className="dm-top-side dm-top-right">
-          {reconnecting && !connected && <span className="dm-reconn">reconnecting…</span>}
-        </div>
-      </div>
+        </>} user={reconnecting && !connected && <span className="dm-reconn">reconnecting…</span>} />
 
       <div className="dm-main">
         <div className="dm-side">

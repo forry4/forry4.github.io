@@ -44,7 +44,7 @@ export async function lolStats(log) {
 		await page.waitForSelector(".lol-heat .lol-cell.pick", { timeout: 15_000 }).catch(() => {});
 		check(`${at}: the Extras tile opens /lolstats on the Worlds seeds tab`,
 			new URL(page.url()).pathname === "/lolstats"
-			&& await page.locator(".lol-tab[aria-selected=true]").textContent().catch(() => "") === "Worlds seeds", page.url());
+			&& await page.locator(".lby-navtab[aria-selected=true]").textContent().catch(() => "") === "Worlds seeds", page.url());
 		const rowsShown = await page.locator(".lol-heat").first().locator("tbody th").allTextContents();
 		check(`${at}: the seed table has one row per default region (${regions.join(", ")})`,
 			JSON.stringify(rowsShown) === JSON.stringify(regions), JSON.stringify(rowsShown));
@@ -64,7 +64,7 @@ export async function lolStats(log) {
 			merged.includes("LEC") && !merged.includes("G2"), JSON.stringify(merged));
 
 		// The Champions tab: the latest year's table, sorted by presence.
-		await page.locator(".lol-tab", { hasText: "Champions" }).click().catch(() => {});
+		await page.locator(".lby-navtab", { hasText: "Champions" }).click().catch(() => {});
 		await page.waitForSelector(".lol-table tbody tr", { timeout: 15_000 }).catch(() => {});
 		const nRows = await page.locator(".lol-table tbody tr").count();
 		check(`${at}: the Champions tab lists all ${table.length} champions of ${latest.year}`,

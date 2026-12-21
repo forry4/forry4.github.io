@@ -143,14 +143,10 @@
      Growing it to the viewport and spacing the rows apart puts the opponent at
      the top, the trick in the middle and your hand at the thumb — which is
      where a card table wants them anyway.
-     The subtraction is the header, and it is ONE token now — `--dis-hdr`,
-     MEASURED at 61px on a 390x844 phone with the fonts loaded, not the 72px
-     that was estimated from its parts. The 11px difference is real: the board
-     stopped 11px short of the bottom of the screen and the gap read as the
-     board not reaching the fold. Two places used the estimate and they must
-     agree, so they take the token. `dvh` so the iOS URL bar collapsing does
-     not leave a gap; the `vh` line is the fallback for anything without dvh. */
-  .dis { --dis-hdr: 61px; }
+     The subtraction is the header, one token: `--dis-hdr` is the shared in-game bar's
+     49px (shared/lobby.bar-css.css). `dvh` so the iOS URL bar collapsing does not leave
+     a gap; the `vh` line is the fallback for anything without dvh. */
+  .dis { --dis-hdr: 49px; }
   .dis .dis-table {
     gap: 0.5rem; padding: 0.5rem;
     min-height: calc(100vh - var(--dis-hdr));

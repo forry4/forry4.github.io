@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { barCss, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
 import { buildPath, navigateTo, parsePath, pushPath, subscribe } from "../shared/router.js";
 import { makeApi } from "./api.js";
@@ -541,11 +542,8 @@ export default function Notes({ authUser, onExit }) {
 	// ── screens ──
 	if (access === "denied") return (
 		<div className="nt-app nt-private">
-			<style>{baseCss + css}</style>
-			<header className="nt-header">
-				<button type="button" className="btn btn-ghost btn-sm" onClick={onExit}>← Back</button>
-				<div className="nt-headtitle">Notes</div>
-			</header>
+			<style>{baseCss + barCss + css}</style>
+			<LobbyHeader page title="Notes" onBack={onExit} />
 			<div className="nt-empty">
 				<p>Notes is a private notebook for your account: folders, notes and screenshots only you can see.</p>
 				<p className="nt-dim">{authUser.guest
@@ -569,15 +567,13 @@ export default function Notes({ authUser, onExit }) {
 
 	return (
 		<div className={`nt-app${showMain ? " nt-open" : ""}`}>
-			<style>{baseCss + css}</style>
-			<header className="nt-header">
-				<button type="button" className="btn btn-ghost btn-sm" onClick={onExit}>← Back</button>
-				<div className="nt-headtitle">Notes</div>
+			<style>{baseCss + barCss + css}</style>
+			<LobbyHeader page title="Notes" onBack={onExit} user={<>
 				<div className="nt-head-status" ref={setStatusSlot} />
 				{access === "offline" && (
 					<button type="button" className="nt-offline" onClick={load}>Offline — retry</button>
 				)}
-			</header>
+			</>} />
 
 			<div className="nt-body">
 				<aside className="nt-side" aria-label="Notes">

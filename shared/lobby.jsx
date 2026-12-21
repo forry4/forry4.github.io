@@ -20,6 +20,7 @@ import React, { useState, useRef, useEffect, useId, useSyncExternalStore } from 
 // unchanged. What goes away is the footgun: a single stray backtick inside a css
 // template literal silently reparsed the rest of the file as a tagged template and
 // blanked the whole page. A .css file cannot do that, and editors lint it properly.
+import _barCssText from "./lobby.bar-css.css?inline";
 import _lobbyCssText from "./lobby.lobby-css.css?inline";
 import _lobbyPageCssText from "./lobby.lobby-page-css.css?inline";
 import _createModalCssText from "./lobby.create-modal-css.css?inline";
@@ -56,7 +57,9 @@ export function useOnBackendAwake(fn) {
 // appends. `lobby.lobby-page-css.css` is the PAGE the lobby sits on: the ambient
 // ground and the identity band, which arrived later and would otherwise have needed
 // an import added to seven game screens to say the same thing seven times.
-export const lobbyCss = _lobbyCssText + _lobbyPageCssText;
+// The top bar alone, for the pages that have no lobby (Extras).
+export const barCss = _barCssText;
+export const lobbyCss = _barCssText + _lobbyCssText + _lobbyPageCssText;
 
 // ─── The kit's own glyphs ────────────────────────────────────────────────────
 // Line art on the site's one drawing grid (24x24, 1.5 stroke, round joins — see
@@ -116,18 +119,48 @@ export function LobbyUser({ user, profile = true }) {
 // shows a single ☰ dropdown once you are at a board, never a row of Back/Rules
 // buttons. Pass `menu={<GameMenu onLeave={…} onRules={…} />}` there and `onBack`/`onRules` in
 // the lobby, where a plain Back is right.
-export function LobbyHeader({ onBack, backLabel = "← Back", title, onRules, rulesLabel = "Rules", user, menu }) {
-	return (
-		<div className="lby-header">
+export function LobbyHeader({ onBack, backLabel = "← Back", title, onTitle, onRules, rulesLabel = "Rules", user, menu, className = "", page = false, children }) {
+	const bar = (
+		<div className={`lby-header${menu ? " lby-bar-game" : ""}${className ? ` ${className}` : ""}`}>
 			<div className="lby-head-left">
 				{menu || <>
 					{onBack && <button className="lby-back" onClick={onBack}>{backLabel}</button>}
 					{onRules && <button className="lby-headbtn" onClick={onRules}>{rulesLabel}</button>}
 				</>}
 			</div>
-			<div className="lby-title">{title}</div>
+			<div className="lby-title">{onTitle ? <button type="button" className="lby-title-link" onClick={onTitle}>{title}</button> : title}</div>
 			<div className="lby-head-right">{user}</div>
 		</div>
+	);
+	return page ? <header className="lby-topbar">{bar}{children}</header> : bar;
+}
+
+// The sections of an Extras page, in one strip under its bar (LobbyHeader's children). A tab
+// with an `href` is a real link to that section's own address; the rest are buttons. The
+// strip scrolls sideways when it does not fit, and keeps the current tab in view.
+export function HeaderTabs({ tabs, value, onPick, label }) {
+	const strip = useRef(null);
+	const widths = tabs.map((t) => t.count || 0).join();   // counts arrive with the page's data and move the tabs
+	useEffect(() => {
+		const box = strip.current, tab = box?.querySelector('[aria-selected="true"],[aria-current="page"]');
+		if (tab) box.scrollLeft = tab.offsetLeft - box.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2;
+	}, [value, widths]);
+	const linked = tabs.some((t) => t.href);
+	return (
+		<nav className="lby-navtabs" role={linked ? undefined : "tablist"} aria-label={label} ref={strip}>
+			{tabs.map((t) => {
+				const inside = <>{t.label}{t.count ? <small>{t.count}</small> : null}</>;
+				return t.href
+					? <a key={t.id} href={t.href} className="lby-navtab" aria-current={t.id === value ? "page" : undefined}
+						onClick={(e) => {
+							if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+							e.preventDefault();
+							onPick(t.id);
+						}}>{inside}</a>
+					: <button key={t.id} type="button" role="tab" className="lby-navtab" aria-selected={t.id === value}
+						onClick={() => onPick(t.id)}>{inside}</button>;
+			})}
+		</nav>
 	);
 }
 

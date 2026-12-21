@@ -1751,18 +1751,14 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
     <div className="app duel duel-gamescreen fg-table" style={{ "--lby-accent": GAME_ACCENTS.duel }}>
       <style>{duelStyles}</style>
       {reconnecting && !connected && !reviewOnly && <div className="duel-reconnbar">Reconnecting…</div>}
-      <div className="duel-topbar">
-        {/* Abandon only exists for a LIVE game you're still playing. */}
-        <GameMenu onLeave={leaveToLobby} onRules={() => setShowRules(true)}
-          onAbandon={(!over && !reviewOnly && !replaySnapshots) ? () => setConfirmAbandon(true) : null} />
-        <div className="spacer" />
-        <h1 className="duel-title">Spender Duel</h1>
-        {replaySnapshots && <span className="duel-review-badge">Review</span>}
-        <div className="spacer" />
-        {replaySnapshots && !reviewOnly
-          ? <button className="btn btn-outline" onClick={exitReview}>Exit review</button>
-          : <div style={{ width: 40 }} />}
-      </div>
+      {/* Abandon only exists for a LIVE game you're still playing. */}
+      <LobbyHeader className="duel-topbar" title="Spender Duel"
+        menu={<GameMenu onLeave={leaveToLobby} onRules={() => setShowRules(true)}
+          onAbandon={(!over && !reviewOnly && !replaySnapshots) ? () => setConfirmAbandon(true) : null} />}
+        user={<>
+          {replaySnapshots && <span className="duel-review-badge">Review</span>}
+          {replaySnapshots && !reviewOnly && <button className="btn btn-outline btn-sm" onClick={exitReview}>Exit review</button>}
+        </>} />
       {renderReplayBar()}
       <div className={`duel-cols${replaySnapshots ? " reviewing" : ""}`}>
         <div className="duel-col-cards">{renderPyramid()}</div>

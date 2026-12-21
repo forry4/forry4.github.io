@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef, Fragment } from "react";
+import { barCss, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
 import { rangePointer } from "../shared/rangePointer.js";
 import { fetchData } from "../shared/dataUrl.js";
@@ -252,16 +253,12 @@ export default function AnimeFilter({ authUser, onExit }) {
 
 	return (
 		<>
-			<style>{baseCss + css}</style>
+			<style>{baseCss + barCss + css}</style>
 			<div className="anf site-ground">
-				<header className="anf-header">
-					<button className="btn btn-ghost btn-sm" onClick={onExit}>← Back</button>
-					<div className="anf-headtitle">Anime Filter</div>
-					<div className="anf-headright">{data?.collected ? `collected ${data.collected}` : ""}</div>
-				</header>
+				<LobbyHeader page title="Anime Filter" onBack={onExit}
+					user={<span className="lby-head-note">{data?.collected ? `collected ${data.collected}` : ""}</span>} />
 
 				<div className="anf-hero">
-					<div className="anf-logo">Anime Filter</div>
 					<p className="anf-tagline">
 						The top {data?.top || 1000} anime by MyAnimeList, AniList and Kitsu together, with each
 						show’s seasons averaged into one score. Filter by genre, tag, year and English dub.

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { barCss, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
 import { rangePointer } from "../shared/rangePointer.js";
 import { fetchData } from "../shared/dataUrl.js";
@@ -329,16 +330,12 @@ export default function SteamFilter({ authUser, onExit }) {
 
 	return (
 		<>
-			<style>{baseCss + css}</style>
+			<style>{baseCss + barCss + css}</style>
 			<div className="stf site-ground">
-				<header className="stf-header">
-					<button className="btn btn-ghost btn-sm" onClick={onExit}>← Back</button>
-					<div className="stf-headtitle">Steam Filter</div>
-					<div className="stf-headright">{meta?.collected ? `collected ${meta.collected}` : ""}</div>
-				</header>
+				<LobbyHeader page title="Steam Filter" onBack={onExit}
+					user={<span className="lby-head-note">{meta?.collected ? `collected ${meta.collected}` : ""}</span>} />
 
 				<div className="stf-hero">
-					<div className="stf-logo">Steam Filter</div>
 					<p className="stf-tagline">
 						Every game on Steam whose English reviews are {minPct}% or more positive, from {fmt(floor)}{" "}
 						reviews up. Dial in how many reviews and which years, and rank by a score that weighs

@@ -272,12 +272,11 @@ const css = baseCss + lobbyCss + _cssText
 .mt-8{margin-top:8px}.mt-12{margin-top:12px}
 
 /* ─── Game nav bar ──────────────────────────────────────────────────────── */
-.game-nav{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;padding-top:calc(env(safe-area-inset-top,0px) + 8px);border-bottom:1px solid rgba(201,168,76,.16);background:linear-gradient(180deg,#1d1914,#15120e);position:fixed;top:0;left:0;right:0;z-index:50}
-.game-nav-spacer{height:calc(env(safe-area-inset-top,0px) + 48px);flex-shrink:0}
-.game-nav-title{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.8rem;letter-spacing:.32em;color:#d8b95e;text-transform:uppercase}
+.game-nav{position:fixed;top:0;left:0;right:0;z-index:50}
+.game-nav-spacer{height:calc(env(safe-area-inset-top,0px) + 49px);flex-shrink:0}
 .replay-nav{display:flex;align-items:center;gap:6px}
 .replay-where{min-width:58px;text-align:center;font-size:.86rem;color:var(--text-dim);white-space:nowrap;font-variant-numeric:tabular-nums}
-@media(max-width:600px){.game-nav:has(.replay-nav) .game-nav-title{display:none}}
+@media(max-width:600px){.game-nav:has(.replay-nav) .lby-title{display:none}}
 
 /* ── Desktop (wide) game layout ──────────────────────────────────────────────
    game-main becomes a 2-column grid: a big-card board on the left and the gem
@@ -310,7 +309,7 @@ const css = baseCss + lobbyCss + _cssText
        columns) so all spacing is identical at any resolution. */
     --gap:calc(var(--card-h) * 0.05);
     grid-template-columns:minmax(0,1fr) clamp(520px, 40vw, 720px);
-    grid-template-rows:minmax(0,1fr);flex:none;height:calc(100vh - 48px);overflow:hidden;
+    grid-template-rows:minmax(0,1fr);flex:none;height:calc(100vh - 49px);overflow:hidden;
     max-width:2050px;margin-inline:auto;width:100%;
     gap:var(--gap);padding:var(--gap)}
   .game-sidebar{display:grid;grid-template-columns:1.55fr 1fr;grid-template-rows:minmax(0,1fr);column-gap:var(--gap);align-items:stretch;min-height:0}
@@ -515,7 +514,7 @@ const css = baseCss + lobbyCss + _cssText
   .game .panel-title:not(.log-head){display:none}
 
   /* The nav scrolls with the page on mobile instead of staying pinned. */
-  .game-nav{position:static}
+  .game-nav{position:relative}
   .game-nav-spacer{display:none}
 
   /* The whole turn/action bar (badge + persona + hint + AI-values) is removed on
@@ -583,7 +582,9 @@ const css = baseCss + lobbyCss + _cssText
      title into three stacked words. Two rows: Back and the title, then the aids spread out. */
   @media(max-width:640px){
   .game-nav.puzzle-nav{flex-wrap:wrap;row-gap:6px}
-  .game-nav.puzzle-nav .game-nav-title{white-space:nowrap;letter-spacing:.2em;margin-right:auto;margin-left:12px}
+  .puzzle-nav .lby-head-left{flex:0 0 auto}
+  .puzzle-nav .lby-title{flex:1 1 0}
+  .puzzle-nav .lby-head-right{flex:1 0 100%}
   .game-nav.puzzle-nav .puzzle-nav-aids{flex:1 0 100%;flex-wrap:nowrap;justify-content:space-between}
   .game-nav.puzzle-nav .puzzle-nav-aids .btn{flex:1 1 auto;padding-left:6px;padding-right:6px;white-space:nowrap}
   }
@@ -2543,11 +2544,12 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 		<>
 			<style>{css}</style>
 			<div className="app game-screen fg-table">
-				<div className={`game-nav${puzzles ? " puzzle-nav" : ""}`}>
-					{puzzles
-						? <button className="btn btn-ghost btn-sm" onClick={onExit}>← Puzzles</button>
+				<LobbyHeader className={`game-nav${puzzles ? " puzzle-nav" : ""}`}
+					title={`Spender${puzzles ? " — Puzzle" : reviewChrome ? " — Review" : ""}`}
+					menu={puzzles
+						? <button className="lby-back" onClick={onExit}>← Puzzles</button>
 						: reviewChrome
-						? <button className="btn btn-ghost btn-sm" onClick={() => { setReplayTurn(null); setReviewing(false); setResultReady(true); }}>← Results</button>
+						? <button className="lby-back" onClick={() => { setReplayTurn(null); setReviewing(false); setResultReady(true); }}>← Results</button>
 						/* Offline: "menu" is the Local Games hub, and leaving just closes the
 						   game (the save persists) — no socket to tear down, no server forfeit.
 						   `local` re-words both rows; see GameMenu in shared/lobby.jsx. A JSX
@@ -2557,8 +2559,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 								onLeave={offline ? onExit : goToMenu}
 								onRules={() => setShowRules(true)}
 								onAbandon={() => setConfirmAbandon(true)} />}
-					<span className="game-nav-title">Spender{puzzles ? " — Puzzle" : reviewChrome ? " — Review" : ""}</span>
-					{puzzles
+					user={puzzles
 						? <div className="puzzle-nav-aids">
 								<button className="btn btn-ghost btn-sm" onClick={() => setPuzHintOpen(true)} disabled={puzSolved}>💡 Hint</button>
 								<button className="btn btn-ghost btn-sm" onClick={() => setPuzAnswerOpen(true)} disabled={puzSolved}>Answer</button>
@@ -2568,8 +2569,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 							</div>
 						: reviewChrome
 						? renderReplayNav()
-						: <span style={{ width: 40 }} />}
-				</div>
+						: null} />
 				<div className="game-nav-spacer" />
 				<div className="game">
 					<div className="game-main"

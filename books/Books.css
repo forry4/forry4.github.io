@@ -1,10 +1,4 @@
 .bk-app{min-height:100vh;background:var(--bg);color:var(--text);padding:0 0 80px;}
-.bk-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;
-	padding:12px 20px;background:rgba(15,14,12,.92);backdrop-filter:blur(6px);
-	border-bottom:1px solid var(--border);}
-.bk-headtitle{font-family:'Cinzel','Cinzel Fallback',serif;font-weight:700;letter-spacing:.08em;
-	text-transform:uppercase;color:var(--gold);font-size:.95rem;}
-.bk-headright{margin-left:auto;display:flex;gap:8px;}
 .bk-hero{text-align:center;padding:40px 20px 26px;}
 .bk-logo{font-family:'Cinzel','Cinzel Fallback',serif;font-size:clamp(2rem,6vw,2.8rem);font-weight:700;
 	color:var(--gold);letter-spacing:.06em;}

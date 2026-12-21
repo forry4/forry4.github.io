@@ -231,11 +231,11 @@ export async function boxPuzzles(log) {
 		check("opening the box opens the leaderboard",
 			await page.locator(".bx-board-hd").getAttribute("aria-expanded") === "true"
 			&& await page.locator(".bx-rows, .bx-empty").count() === 1);
-		await page.locator(".bx-header .btn", { hasText: "Back" }).click();
+		await page.locator(".bx .lby-back", { hasText: "Back" }).click();
 		check("Back returns to the picker, which marks the box opened",
 			new URL(page.url()).pathname === "/boxpuzzles"
 			&& await page.locator('.bx-pick.solved[data-box="1"]').count() === 1, page.url());
-		await page.locator(".bx-header .btn", { hasText: "Back" }).click();
+		await page.locator(".bx .lby-back", { hasText: "Back" }).click();
 		check("Back again returns to the menu", await page.waitForSelector(".home-game-card", { timeout: 5000 }).then(() => true, () => false));
 		check("no page errors (guest)", errors.length === 0, errors.join(" | "));
 		await ctx.close();
@@ -300,7 +300,7 @@ export async function boxPuzzles(log) {
 			&& await page.locator(".bx-result").count() === 0 && await count(page) === 1,
 			`posts ${posts.length}, open ${await page.locator(".bx-box.open").count()}, count ${await count(page)}`);
 		await page.unroute("**/boxpuzzles/solve");
-		await page.locator(".bx-header .btn", { hasText: "Back" }).click();
+		await page.locator(".bx .lby-back", { hasText: "Back" }).click();
 		check("the picker marks the box blue for its owner",
 			await page.waitForSelector('.bx-pick.optimal[data-box="1"]', { timeout: 5000 }).then(() => true, () => false));
 		check("no page errors (signed in)", errors.length === 0, errors.join(" | "));
@@ -553,7 +553,7 @@ export async function boxDaily(log) {
 			(await page.locator(".bx-tab").allTextContents()).join("|") === "First Attempt|Best Attempt");
 		const fit390 = await tabsFit(page);
 		check("at 390px both tab labels fit on one line with room to spare", fit390 === true, JSON.stringify(fit390));
-		await page.locator(".bx-header .btn", { hasText: "Back" }).click();
+		await page.locator(".bx .lby-back", { hasText: "Back" }).click();
 		await page.waitForSelector(".bx-daily-tile", { timeout: 5000 }).catch(() => {});
 		check("the picker's Daily tile carries the result",
 			await page.locator(".bx-daily-tile.solved .bx-pick-state").textContent().catch(() => "") === `✓ ${line.length + 1}`);

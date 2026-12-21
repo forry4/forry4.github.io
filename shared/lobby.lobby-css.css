@@ -10,53 +10,6 @@
    than at the bottom, and a drop shadow to seat it over the page rather than a border
    to draw around it. The accent hairline under it (::after) is what says WHICH game
    you just walked into, before you have read the title. */
-/* THE BAR IS FULL-BLEED BUT ITS CONTENTS SIT ON THE PAGE'S MEASURE. Back was pinned
-   at x=24 while the wordmark below it started at x=234 on a 1920 screen — two
-   left-aligned elements on unrelated rails, 209px apart, which the shell only gets
-   away with because ITS wordmark is centred and implies no rail at all. The padding
-   is `max(24px, half the slack past the page measure, plus the page's own gutter)` —
-   the same arithmetic `.lby-page-in` does with margin and padding, off the same
-   `--lby-page-w`, so the two cannot drift. A game that narrows its page (Where Wolf,
-   which has two columns rather than three) narrows this bar's rails with it. */
-.lby-header{position:relative;display:flex;align-items:center;gap:12px;padding:13px max(24px,calc((100% - var(--lby-page-w,1500px)) / 2 + 24px));padding-top:calc(env(safe-area-inset-top,0px) + 13px);border-bottom:1px solid var(--lby-bar-edge,var(--border));background:linear-gradient(180deg,var(--lby-bar-top,#231f18) 0%,var(--lby-bar-bot,#1a1713) 100%);box-shadow:inset 0 1px 0 rgba(255,240,215,.055),0 1px 0 rgba(0,0,0,.5),0 10px 24px -18px rgba(0,0,0,1)}
-.lby-header::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;pointer-events:none;
-	background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--lby-accent,var(--gold,#c9a84c)) 30%,transparent) 34%,color-mix(in srgb,var(--lby-accent,var(--gold,#c9a84c)) 30%,transparent) 66%,transparent)}
-.lby-head-left{flex:1 1 0;display:flex;align-items:center;justify-content:flex-start;gap:8px;min-width:0}
-.lby-title{flex:0 0 auto;text-align:center;font-family:'Cinzel','Cinzel Fallback',serif;font-size:clamp(1.15rem,2.6vw,1.85rem);font-weight:700;color:var(--lby-accent,var(--gold));letter-spacing:.05em;white-space:nowrap}
-.lby-head-right{flex:1 1 0;display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0}
-/* `--text-soft`, NOT `--text-dim`, on all three. Measured on this bar's own lit
-   ground the dim tier came out 3.6:1 for the identity name and 3.7:1 for Back, while
-   the shell sets the SAME elements at 6.9-7.3:1 — so walking into a lobby demoted the
-   site's own chrome by about a stop, on small letterspaced caps, on every screen. The
-   repo rule is already written down and this violated it twice: nothing INTERACTIVE
-   may use `--text-dim` (Back is a button), and nothing READ may either (see
-   theme.base-css.css). The tertiary tier also sits in the LIT part of the page, where
-   the warm top light raises the local ground and takes the contrast down with it, so
-   these must be judged against the bar rather than against `--bg`. */
-/* The name is the site's BODY serif at full `--text`, not letterspaced Cinzel caps —
-   the home menu's lockup exactly. Set as a label, a username reads as a category
-   heading with nothing under it. */
-.lby-ident{display:inline-flex;align-items:baseline;gap:7px;min-width:0}
-.lby-ident-kind{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.64rem;letter-spacing:.15em;
-	text-transform:uppercase;color:var(--text-soft);flex:0 0 auto}
-.lby-ident-kind::after{content:"·";margin-left:7px;color:var(--text-soft)}
-.lby-head-name{font-family:'Crimson Pro','Crimson Fallback',Georgia,serif;font-size:.94rem;color:var(--text);letter-spacing:.01em;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* A REGISTERED name opens the profile (LobbyUser). A button reset and nothing more,
-   so the lockup is unchanged; a faint underline says it is a link on a phone, where
-   there is no hover to discover it by, and the accent takes it over on hover/focus. */
-.lby-ident-link{background:none;border:0;margin:0;padding:6px 0;font:inherit;color:inherit;cursor:pointer;border-radius:4px}
-.lby-ident-link .lby-head-name{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;
-	text-decoration-color:rgba(255,240,215,.22);transition:text-decoration-color .15s}
-.lby-ident-link:hover .lby-head-name,.lby-ident-link:focus-visible .lby-head-name{text-decoration-color:var(--lby-accent,var(--gold))}
-.lby-ident-link:focus-visible{outline:1px solid var(--lby-accent,var(--gold));outline-offset:3px}
-.lby-head-tag{font-size:.62rem;letter-spacing:.1em;color:var(--text-soft);border:1px solid var(--border);padding:2px 8px;border-radius:10px;font-family:'Cinzel','Cinzel Fallback',serif;text-transform:uppercase;white-space:nowrap}
-
-/* One shared button style for the header (back + rules + a guest's Log in), identical
-   across all games. Log in has a class of its own, NOT `.lby-headbtn`: the render gate
-   counts header Rules buttons by that class. */
-.lby-back,.lby-headbtn,.lby-login{display:inline-flex;align-items:center;gap:6px;padding:8px 15px;border-radius:var(--radius,8px);border:1px solid var(--border);background:transparent;color:var(--text-soft);cursor:pointer;font-family:'Cinzel','Cinzel Fallback',serif;font-size:.75rem;letter-spacing:.05em;font-weight:600;white-space:nowrap;transition:border-color .15s,color .15s}
-.lby-back:hover,.lby-headbtn:hover,.lby-login:hover{border-color:var(--lby-accent,var(--gold));color:var(--text)}
-
 /* Section header: micro uppercase accent label + optional muted note, over a rule.
    THE RULE IS DRAWN AS A BACKGROUND, NOT AS `border-bottom`, and that is what lets it
    START in the section's own accent and fade out to nothing at the right — a flat 1px
@@ -608,17 +561,6 @@
 }
 
 @media(max-width:600px){
-	/* 14px — THE SAME GUTTER `.lby-page-in` USES AT THIS WIDTH. It was 10, so on
-	   every phone the Back button sat 4px left of the wordmark, the identity band and
-	   every card below them. Four pixels is not a lot; being the only element on the
-	   screen that does not share the page's left edge is. */
-	.lby-header{padding-left:14px;padding-right:14px;gap:7px}
-	/* the 3-part header (Back | title | user) overflows on phones with a long game title
-	   (Castles of Crimson) — the title is nowrap+non-shrinking and pushed into the username.
-	   Shrink the title + Back so all three fit; shorter titles just render a touch smaller. */
-	.lby-title{font-size:clamp(.82rem,3.2vw,1.1rem);letter-spacing:.03em}
-	.lby-back,.lby-headbtn,.lby-login{padding:5px 9px;font-size:.66rem;gap:4px}
-	.lby-head-name{max-width:104px;font-size:.72rem}
 	/* Shrink the CODE field to ~6 characters (room codes are 6), and tighten the row gap +
 	   button padding, so the create button, the code+Join group, and the refresh button all
 	   fit on ONE row on phones (down to ~360px). The descendant / doubled-class selectors

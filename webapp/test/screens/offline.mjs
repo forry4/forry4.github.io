@@ -87,11 +87,11 @@ export async function offlineRead(log) {
 
 	await openRead("bridge");
 	check("Bridge opens from the hub with a solved suit", await has(".br-result"));
-	check("...and Back returns to the hub", await backToHub(".br header .btn"), page.url());
+	check("...and Back returns to the hub", await backToHub(".br-page .lby-back"), page.url());
 
 	await openRead("books");
 	check("Books opens from the hub", await has(".bk-app") && (await page.locator(".bk-app").innerText()).includes("Dune"));
-	check("...and Back returns to the hub, not the menu", await backToHub(".bk-header .btn"), page.url());
+	check("...and Back returns to the hub, not the menu", await backToHub(".bk-app .lby-back"), page.url());
 
 	await openRead("profile");
 	check("your profile opens from the hub", await has(".pf-row"));
@@ -111,7 +111,7 @@ export async function offlineRead(log) {
 		req.onerror = () => done(false);
 	}), null, { timeout: 20_000, polling: 250 }).then(() => true, () => false);
 	check("opening Notes online keeps a copy of the note AND its picture on the device", synced);
-	await page.locator(".nt-header .btn").first().click({ timeout: 10_000 }).catch(() => {});
+	await page.locator(".nt-app .lby-back").first().click({ timeout: 10_000 }).catch(() => {});
 	await has(".offline-hub", 15_000);
 
 	await openRead("puzzles");
@@ -141,7 +141,7 @@ export async function offlineRead(log) {
 	check("Books offline: the saved list and your suggestions, with a note saying so",
 		books.text.includes("Dune") && books.text.includes("Piranesi") && /Offline/.test(books.note), JSON.stringify(books).slice(0, 300));
 	check("...and nothing on it edits", books.edit.length === 0, JSON.stringify(books.edit));
-	await backToHub(".bk-header .btn");
+	await backToHub(".bk-app .lby-back");
 
 	await openRead("profile");
 	check("your profile offline: the saved history", await has(".pf-row") && await page.locator(".pf-row").count() === 1);

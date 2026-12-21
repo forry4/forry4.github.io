@@ -12,9 +12,8 @@
 /* One lit table under the game — a lamp above it, falling off to the edges. */
 .duel-gamescreen{background:radial-gradient(120% 90% at 35% -10%,#2b2519 0%,#17140f 50%,#0e0c0a 100%) fixed}
 .duel h1,.duel h2,.duel h3{font-family:'Cinzel','Cinzel Fallback',serif}
-.duel-topbar{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line,#3a332a);margin-bottom:14px}
-.duel-topbar .spacer{flex:1}
-.duel-title{font-family:'Cinzel','Cinzel Fallback',serif;font-size:1.5rem;letter-spacing:.06em;margin:0}
+/* The bar runs to both edges, over this screen's own side padding. */
+.duel-topbar{flex:none;margin:0 -14px 14px}
 .duel-muted{opacity:.65;font-size:.95rem}
 .duel-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#2b2117;color:#f4e9d4;border:1px solid #6b5836;padding:10px 18px;border-radius:8px;z-index:200;box-shadow:0 6px 18px rgba(0,0,0,.5)}
 .duel-reconnbar{position:fixed;top:0;left:0;right:0;background:#6b3320;color:#ffe;text-align:center;padding:5px;z-index:210;font-size:.9rem}
@@ -432,10 +431,8 @@
      three separate Menu/Rules/Abandon buttons; now it's one small ☰, so it fits). Drop the
      flex spacers and let the title flex to fill the middle (text-align:center) between the
      ☰ (left) and the right slot — no wrap, so it can never overflow. */
-  .duel-topbar{gap:8px}
-  .duel-topbar .spacer{display:none}
-  .duel-title{flex:1;text-align:center;font-size:1.25rem;min-width:0}
-  /* Board cells size themselves from their column (container query above), so the board
+  .duel .duel-topbar{margin:0 -8px 10px}
+    /* Board cells size themselves from their column (container query above), so the board
      needs no explicit sizes — hard-coding widths would fight those clamps. The board gap
      must NOT be overridden either: it scales with the cell to keep the board's geometry
      proportional, which is what the refill path relies on (a fixed 5px pushed the path

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { barCss, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
 import { rangePointer } from "../shared/rangePointer.js";
 import { fetchData } from "../shared/dataUrl.js";
@@ -219,16 +220,12 @@ export default function BggFilter({ onExit }) {
 
 	return (
 		<>
-			<style>{baseCss + css}</style>
+			<style>{baseCss + barCss + css}</style>
 			<div className="bgf site-ground">
-				<header className="bgf-header">
-					<button className="btn btn-ghost btn-sm" onClick={onExit}>← Back</button>
-					<div className="bgf-headtitle">BGG Filter</div>
-					<div className="bgf-headright">{meta ? `collected ${meta.collected}` : ""}</div>
-				</header>
+				<LobbyHeader page title="BGG Filter" onBack={onExit}
+					user={<span className="lby-head-note">{meta ? `collected ${meta.collected}` : ""}</span>} />
 
 				<div className="bgf-hero">
-					<div className="bgf-logo">BGG Filter</div>
 					<p className="bgf-tagline">
 						Every ranked game on BoardGameGeek with 100 or more ratings. Dial in complexity,
 						ratings, year, and how strongly players vouch for the game at two, three or four.

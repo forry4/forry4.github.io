@@ -24,10 +24,7 @@
    that no longer had a height — the whole table resolved to 0px tall, so every
    seat, the centre cards, your own card and the Ready button piled on top of the
    banner in the first 260px. */
-.ww-game{min-height:100dvh;padding:8px 16px calc(env(safe-area-inset-bottom,0px) + 16px)}
-.ww-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.ww-top-left{display:flex;align-items:center;gap:10px;min-width:0}
-.ww-title{font-family:Cinzel,serif;font-weight:700;color:var(--gold-light);letter-spacing:.5px}
+.ww-game{min-height:calc(100dvh - env(safe-area-inset-top,0px) - 49px);padding:8px 16px calc(env(safe-area-inset-bottom,0px) + 16px)}
 /* `.ww-btn` is only a hook now: the buttons are the game kit's (`btn btn-gold` /
    `btn-outline` / `btn-ghost`, shared/theme.base-css.css), in this game's accent. */
 .ww-input{font-family:Cinzel,serif;letter-spacing:3px;text-transform:uppercase;background:var(--surface);border:1px solid var(--border);
@@ -159,7 +156,8 @@
 
 /* action bar */
 .ww-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center;min-height:44px}
-.ww-you{font-size:13px;color:var(--text-dim)}
+.ww-you{font-size:13px;color:var(--text-soft);white-space:nowrap}
+.ww-you i{font-style:normal}
 .ww-you b{color:var(--gold-light)}
 .ww-timer{font-family:Cinzel,serif;font-size:18px;color:var(--gold-light)}
 
@@ -200,8 +198,9 @@
   /* A DEFINITE height, not a min-height: the table is a flex:1 child two levels down,
      and only a definite column hands a flexed grandchild a size. The results screen
      is a long scroll, so it keeps the floor instead. */
-  .ww-game{height:100dvh;padding:6px 10px calc(env(safe-area-inset-bottom,0px) + 10px)}
-  .ww-game.ww-game-over{height:auto;min-height:100dvh}
+  .ww-game{height:calc(100dvh - env(safe-area-inset-top,0px) - 49px);padding:6px 10px calc(env(safe-area-inset-bottom,0px) + 10px)}
+  .ww-game.ww-game-over{height:auto;min-height:calc(100dvh - env(safe-area-inset-top,0px) - 49px)}
+  .ww-you i{display:none}
   .ww-banner{font-size:14px;min-height:24px}
   .ww-sub{font-size:12px;min-height:16px}
   /* the game's table area fills the space between the sub-prompt and the action bar */

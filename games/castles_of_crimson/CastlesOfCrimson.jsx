@@ -2409,17 +2409,11 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
 
   return (
     <div className="coc fg-table" style={{ "--lby-accent": GAME_ACCENTS.coc }}><style>{css}</style>
-      <div className="coc-wrap coc-wrap-game">
-        <div className="coc-top coc-top-game">
-          <div className="coc-top-left">
-            {over
-              ? <button className="coc-btn ghost sm" onClick={() => setReviewing(false)}>← Results</button>
-              : <GameMenu onLeave={leaveToLobby}
-                  onRules={() => setShowRules(true)}
-                  onAbandon={() => setConfirmAbandon(true)} />}
-          </div>
-          <span className="coc-title">Castles of Crimson</span>
-          <div className="coc-top-right coc-top-abandon">
+      <LobbyHeader title="Castles of Crimson"
+        menu={over
+          ? <button className="lby-back" onClick={() => setReviewing(false)}>← Results</button>
+          : <GameMenu onLeave={leaveToLobby} onRules={() => setShowRules(true)} onAbandon={() => setConfirmAbandon(true)} />}
+        user={<div className="coc-top-abandon">
             {!over && confirmAbandon && (
               <>
                 <span className="coc-card-meta">{offline ? "Leave this game? The save stays on this device." : "Abandon game?"}</span>
@@ -2430,9 +2424,8 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
                 <button className="coc-btn ghost sm" onClick={() => setConfirmAbandon(false)}>No</button>
               </>
             )}
-          </div>
-        </div>
-
+        </div>} />
+      <div className="coc-wrap coc-wrap-game">
         {/* Bonuses row: region phase/size + color-completion bonuses on the left, with
             the live score centered. (Replaces the old status box — phase/round/goods-left
             moved onto the board header.) */}

@@ -53,17 +53,10 @@ html,body{margin:0;padding:0;background:#120c0d}
    gutter for every game, and a second 22px here put CoC's wordmark 22px right of its
    own Back button. Only the GAME wrap (.coc-wrap-game) keeps a width of its own. */
 .coc-wrap:not(.coc-wrap-game){max-width:none;margin:0}
-.coc-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--border)}
-.coc-top-left{display:flex;align-items:center;gap:12px;min-width:0}
-.coc-title{font-family:'Cinzel','Cinzel Fallback',serif;font-size:1.5rem;font-weight:700;color:var(--crimson-l);letter-spacing:.03em;white-space:nowrap}
 .coc-user{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.78rem;color:var(--text-dim);letter-spacing:.05em}
 /* Lobby header bar is the shared LobbyHeader (.lby-header, shared/lobby.jsx). */
 
 /* Game-screen top bar: back button left, title truly centered, empty right spacer. */
-.coc-top-game{display:flex;align-items:center;gap:12px}
-.coc-top-game .coc-top-left{flex:1 1 0;justify-content:flex-start}
-.coc-top-game .coc-title{flex:0 0 auto;text-align:center}
-.coc-top-game .coc-top-right{flex:1 1 0}
 .coc-top-abandon{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
 .coc-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 16px;border-radius:var(--radius);border:none;cursor:pointer;font-family:'Cinzel','Cinzel Fallback',serif;font-size:.82rem;letter-spacing:.05em;font-weight:600;transition:all .15s;white-space:nowrap}
 .coc-btn:disabled{opacity:.35;cursor:not-allowed}
@@ -246,10 +239,6 @@ html,body{margin:0;padding:0;background:#120c0d}
      Abandon off-screen. The title is centered between two button zones, so it must scale
      with the viewport (a fixed size still overlapped Menu at ~320px / under display-zoom).
      clamp() shrinks it on narrow screens; trimming the header buttons frees more room. */
-  .coc-top.coc-top-game{gap:6px;margin-bottom:10px;padding-bottom:8px}
-  .coc-top-game .coc-title{font-size:clamp(.85rem, 3.6vw, 1.05rem)}
-  .coc-top-game .coc-top-left,.coc-top-game .coc-top-right{min-width:0}
-  .coc-top-game .coc-btn.sm{padding:5px 9px}
 }
 /* depot content stacks vertically: the tile block (coc-tiles-inner) then the goods row.
    Side depots lay tiles in a 2xN grid (option-5 square) so they stay short; top/bottom

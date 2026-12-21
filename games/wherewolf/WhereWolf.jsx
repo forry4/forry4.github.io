@@ -882,18 +882,14 @@ export default function WhereWolf({ myId, authUser, onExit }) {
   }).filter(Boolean);
 
   return (
-    <div className="ww" style={{ "--lby-accent": GAME_ACCENTS.wherewolf }}><style>{css}</style>
-      <div className={`ww-wrap ww-game fg-table${phase === "over" ? " ww-game-over" : ""}`} data-phase={phase}>
-        <div className="ww-top">
-          <div className="ww-top-left"><GameMenu onLeave={leaveToLobby} onRules={() => setShowRules(true)} />
-            <span className="ww-title">Where Wolf</span></div>
-          <div className="ww-row" style={{ gap: 8 }}>
-            {!connected && <button className="btn btn-outline btn-sm ww-btn" onClick={() => reconnectNow()} title="Reconnect">⟳ Reconnecting…</button>}
-            <button className="btn btn-ghost btn-sm ww-btn" title="Narration voice" onClick={toggleNarrate}>{effNarrate ? "🔊" : "🔇"}</button>
-            {myDealt && phase !== "over" && <span className="ww-you">You: <b>{roleName(myDealt)}</b></span>}
-          </div>
-        </div>
-
+    <div className="ww fg-table" style={{ "--lby-accent": GAME_ACCENTS.wherewolf }}><style>{css}</style>
+      <LobbyHeader title="Where Wolf" menu={<GameMenu onLeave={leaveToLobby} onRules={() => setShowRules(true)} />}
+        user={<>
+          {!connected && <button className="btn btn-outline btn-sm ww-btn" onClick={() => reconnectNow()} title="Reconnect">⟳ Reconnecting…</button>}
+          <button className="btn btn-ghost btn-sm ww-btn" title="Narration voice" onClick={toggleNarrate}>{effNarrate ? "🔊" : "🔇"}</button>
+          {myDealt && phase !== "over" && <span className="ww-you"><i>You: </i><b>{roleName(myDealt)}</b></span>}
+        </>} />
+      <div className={`ww-wrap ww-game${phase === "over" ? " ww-game-over" : ""}`} data-phase={phase}>
         {phase === "over" ? (
           <WinScreen game={game} order={order} myIdx={myIdx} players={players} roomData={roomData} isMobile={isMobile} onExit={leaveToLobby} />
         ) : (

@@ -29,7 +29,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 CHROME = (
     # the top bar
     "lby-header", "lby-title", "lby-back", "lby-headbtn", "lby-head-name",
-    "lby-head-left", "lby-head-right", "lby-ident", "lby-ident-kind", "lby-login",
+    "lby-head-left", "lby-head-right", "lby-bar-game", "lby-topbar", "lby-navtabs", "lby-navtab", "lby-ident", "lby-ident-kind", "lby-login",
     # the identity band
     "lby-hero", "lby-hero-id", "lby-hero-emblem", "lby-hero-name",
     "lby-hero-seats", "lby-hero-text", "lby-hero-actions",
@@ -74,6 +74,11 @@ SANCTIONED = {
 }
 
 
+# The pages under Extras. They have no lobby, but wear the same top bar.
+EXTRAS = ("books", "notes", "bridge", "bggfilter", "steamfilter", "animefilter", "lolstats",
+          "astralguide", "boxpuzzles")
+
+
 def _rules() -> list[tuple[pathlib.Path, str, set[str]]]:
     """(sheet, selector, declared properties) for every rule in every game sheet.
 
@@ -83,7 +88,7 @@ def _rules() -> list[tuple[pathlib.Path, str, set[str]]]:
     hit with a regex and fixed by parsing.
     """
     out = []
-    for css in sorted((ROOT / "games").glob("*/*.css")):
+    for css in sorted([*(ROOT / "games").glob("*/*.css"), *(c for d in EXTRAS for c in (ROOT / d).glob("*.css"))]):
         text = re.sub(r"/\*.*?\*/", "", css.read_text(encoding="utf-8"), flags=re.S)
         for m in re.finditer(r"([^{}]*)\{([^}]*)\}", text):
             sel = " ".join(m.group(1).split())
@@ -144,3 +149,24 @@ def test_the_scan_can_actually_see_a_repaint():
     assert not REFUSED.match("width") and not REFUSED.match("transition")
     assert not _chrome_hits(".blackcastle .lby-card-meta"), \
         "the card ROW is a game's own material and must not be in CHROME"
+
+
+def test_every_extras_page_mounts_the_shared_bar():
+    """Nine pages had built nine bars. The roster comes from the shell, so a new page that
+    builds a tenth fails here instead of shipping."""
+    shell = (ROOT / "shell" / "Shell.jsx").read_text(encoding="utf-8")
+    pages = {d for d in re.findall(r'import\("\.\./([a-z]+)/[A-Za-z]+\.jsx"\)', shell)}
+    assert set(EXTRAS) <= pages, f"not found in the shell: {set(EXTRAS) - pages}"
+    for d in sorted(pages - {"games", "shared"}):
+        src = "".join(p.read_text(encoding="utf-8") for p in (ROOT / d).glob("*.jsx"))
+        assert "<LobbyHeader" in src, f"{d}: build the top bar with LobbyHeader (shared/lobby.jsx)"
+        if d in EXTRAS:
+            assert "<LobbyHeader page" in src and not re.search(r"onClick=\{onExit\}[^>]*>← Back", src), \
+                f"{d}: an Extras page has one bar, `<LobbyHeader page …>`"
+
+
+def test_no_game_builds_its_own_bar():
+    """Five boards had a bar of their own; the shared one is `LobbyHeader menu={…}`."""
+    for d in sorted(p.parent for p in (ROOT / "games").glob("*/main.py")):
+        src = "".join(p.read_text(encoding="utf-8") for p in d.glob("*.jsx"))
+        assert re.search(r"<LobbyHeader\b(?:(?!<LobbyHeader).){0,900}?\bmenu=\{", src, re.S), f"{d.name}: no in-game LobbyHeader"

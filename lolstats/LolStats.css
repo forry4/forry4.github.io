@@ -10,23 +10,6 @@
 .lol input{font-size:16px;}
 .lol button:focus-visible,.lol .lol-cell.pick:focus-visible{outline:2px solid var(--gold-light);outline-offset:2px;}
 
-/* ── header ──────────────────────────────────────────────────────────── */
-.lol-top{position:sticky;top:0;z-index:20;background:rgba(15,14,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--border);}
-.lol-bar{display:flex;align-items:center;gap:10px 14px;padding:10px max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));
-	max-width:1240px;margin:0 auto;flex-wrap:wrap;}
-.lol-back{flex:none;margin-bottom:10px;}
-.lol-title{background:none;border:0;cursor:pointer;padding:0;margin-bottom:10px;font-family:'Cinzel','Cinzel Fallback',serif;font-weight:700;
-	letter-spacing:.08em;text-transform:uppercase;color:var(--gold);font-size:.95rem;white-space:nowrap;}
-.lol-tabs{display:flex;gap:2px;margin-left:auto;align-self:flex-end;}
-.lol-tab{flex:none;background:none;border:0;border-bottom:2px solid transparent;cursor:pointer;padding:9px 12px 10px;
-	color:var(--text-soft);font-family:'Cinzel','Cinzel Fallback',serif;font-size:.76rem;letter-spacing:.06em;white-space:nowrap;}
-.lol-tab:hover{color:var(--text);}
-.lol-tab[aria-selected="true"]{color:var(--gold-light);border-bottom-color:var(--gold);}
-@media (max-width:560px){
-	.lol .lol-tabs{margin-left:0;width:100%;}
-	.lol .lol-tab{flex:1;}
-}
-
 .lol-main{max-width:1240px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));}
 .lol-loading{padding:70px 0;text-align:center;color:var(--text-soft);}
 .lol-loading-sm{padding:20px 0;text-align:left;}

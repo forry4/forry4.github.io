@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { barCss, HeaderTabs, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
 import { buildPath, navigateTo, parsePath, subscribe } from "../shared/router.js";
 import css from "./Bridge.css?inline";
@@ -327,19 +328,15 @@ export default function Bridge({ onExit }) {
 	const [selected, setSelected] = useState(examples[8][0]);
 	useEffect(() => subscribe(route => { if (route.game === "bridge") setRoom(route.room); }), []);
 	const section = SECTIONS.find(s => s.id === room) || SECTIONS[0];
-	return <main className="br">
-		<style>{baseCss + css}</style>
-		<header>
-			<button className="btn btn-ghost btn-sm" onClick={onExit}>← Back</button>
-			<nav aria-label="Bridge">{SECTIONS.map(({ id, segment, label }) =>
-				<a key={id} href={buildPath("bridge", segment)} aria-current={id === section.id ? "page" : undefined}
-					onClick={e => {
-						if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-						e.preventDefault();
-						navigateTo("bridge", segment);
-					}}>{label}</a>)}</nav>
-		</header>
-		<div className={"br-title" + (section.segment ? " br-read" : "")}><h1>{section.label}</h1><p>{section.intro}</p></div>
-		<section.Page key={section.id} {...(section.segment ? {} : { selected, setSelected })} />
-	</main>;
+	return <div className="br-page">
+		<style>{baseCss + barCss + css}</style>
+		<LobbyHeader page title="Bridge" onTitle={() => navigateTo("bridge")} onBack={onExit}>
+			<HeaderTabs label="Bridge" value={section.id} onPick={id => navigateTo("bridge", SECTIONS.find(s => s.id === id).segment)}
+				tabs={SECTIONS.map(({ id, segment, label }) => ({ id, label, href: buildPath("bridge", segment) }))} />
+		</LobbyHeader>
+		<main className="br">
+			<div className={"br-title" + (section.segment ? " br-read" : "")}><h1>{section.label}</h1><p>{section.intro}</p></div>
+			<section.Page key={section.id} {...(section.segment ? {} : { selected, setSelected })} />
+		</main>
+	</div>;
 }
