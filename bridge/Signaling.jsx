@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Tabs, Views } from "./parts.jsx";
 
 const situations = {
 	"No trump": [
@@ -115,39 +116,38 @@ const situations = {
 	],
 };
 
-const discardTopics = {
+const topics = {
 	"No trump": "Protect the length that stops declarer’s suit and keep the winners you hope to run. A low card in a weak suit can steer partner away from a bad return.",
 	"Suit contracts": "Count the trumps left in each hand. A discard can create a ruff, keep a trump winner intact or ask partner to cash a side suit before a loser disappears.",
 	"No signal": "Ask what else partner could safely have played. Separate a forced rank, a purely tactical play and a signal you can’t yet read.",
+	"Following suit": "On partner’s lead, show attitude if there’s a question about continuing. On declarer’s or dummy’s side-suit lead, give count if useful. First check whether you need to win, cover or unblock.",
+	"Returns & ruffs": "Check who gives the ruff and who takes it. A request for a specific return can come from the card led for the ruff.",
 };
+const groups = [["Discards", ["No trump", "Suit contracts", "No signal"]], ["Other plays", ["Following suit", "Returns & ruffs"]]];
 
-function SituationList({ group }) {
-	return <div key={group}>{situations[group].map(([title, signal, why], i) =>
-		<details key={title} open={i === 0}>
-			<summary><span>{title}</span><strong>{signal}</strong></summary>
-			<p>{why}</p>
-		</details>)}</div>;
-}
-
-function DiscardGuide() {
+function Situations() {
 	const [group, setGroup] = useState("No trump");
 	return <section className="br-situations">
-		<h2>Reading discards</h2>
-		<div className="br-tabs">{Object.keys(discardTopics).map(name =>
-			<button key={name} aria-pressed={group === name} onClick={() => setGroup(name)}>{name}</button>)}</div>
-		<p className="br-chapter">{discardTopics[group]}</p>
-		<SituationList group={group} />
+		<h2>What does this card mean?</h2>
+		<div className="br-topics">{groups.map(([label, names]) => <div key={label}>
+			<span>{label}</span><Tabs label={label} options={names} value={group} onChange={setGroup} /></div>)}</div>
+		<p className="br-note">{topics[group]}</p>
+		<div key={group}>{situations[group].map(([title, signal, why], i) =>
+			<details className="br-fold" key={title} open={i === 0}>
+				<summary><span>{title}</span><em>{signal}</em></summary>
+				<p>{why}</p>
+			</details>)}</div>
 	</section>;
 }
 
 function SpotComparison() {
 	const [spot, setSpot] = useState(8);
 	const high = spot === 8;
-	return <section className="br-discards">
-		<h2>Same discard, different deals</h2>
-		<p>Choose a diamond. In each deal you’re out of the suit led and throw that diamond.</p>
+	return <section className="br-panel br-discards">
+		<h2>Same card, four meanings</h2>
+		<p>You’re out of the suit led and throw this diamond.</p>
 		<div className="br-spots">{[2, 8].map(rank =>
-			<button key={rank} aria-pressed={rank === spot} onClick={() => setSpot(rank)}>♦{rank}</button>)}</div>
+			<button key={rank} className="br-card red" aria-label={"♦" + rank} aria-pressed={rank === spot} onClick={() => setSpot(rank)}>{rank}<i>♦</i></button>)}</div>
 		<dl aria-live="polite">
 			<dt>3NT · Attitude</dt>
 			<dd>Declarer runs clubs. Dummy has ♦764. You can spare the ♦{spot} from {high ? "♦K82" : "♦852"} on your first discard. <strong>You {high ? "encourage" : "discourage"} diamonds.</strong></dd>
@@ -158,7 +158,7 @@ function SpotComparison() {
 			<dt>4♠ · No signal</dt>
 			<dd>Partner cashes a club. The ♦{spot} is your only safe discard because you need every heart and trump. <strong>The rank carries no message.</strong></dd>
 		</dl>
-		<p className="br-small">High and low are relative. Look at dummy, your own hand and the spots already played. The 6 can be high from K62 or low from 986.</p>
+		<p className="br-note">High and low are relative. Look at dummy, your own hand and the spots already played. The 6 can be high from K62 or low from 986.</p>
 	</section>;
 }
 
@@ -205,22 +205,23 @@ function Practice() {
 	const [index, setIndex] = useState(0);
 	const [choice, setChoice] = useState(null);
 	const [question, answer, why] = questions[index];
-	return <section id="br-practice">
-		<h2>Read partner’s card · {index + 1} of {questions.length}</h2>
-		<p className="br-small">Choose <b>No signal</b> when the play accounts for the card. Choose <b>Unclear</b> when you lack the information to read it. Count includes present count.</p>
-		<p aria-live="polite">{question}</p>
-		<div className="br-answers">{["Attitude", "Count", "Suit preference", "No signal", "Unclear"].map(option =>
+	return <section className="br-panel br-quiz">
+		<h2>Read partner’s card</h2>
+		<span className="br-count">{index + 1} of {questions.length}</span>
+		<p className="br-question">{question}</p>
+		<div className="br-options">{["Attitude", "Count", "Suit preference", "No signal", "Unclear"].map(option =>
 			<button key={option} aria-pressed={choice === option} onClick={() => setChoice(option)}>{option}</button>)}</div>
-		<div role="status">{choice && <p><strong>{choice === answer ? "Correct" : answer}.</strong> {why}</p>}</div>
-		{choice && <button className="br-link" onClick={() => {
+		<p className="br-answer" role="status">{choice && <><strong>{choice === answer ? "Correct." : answer + "."}</strong> {why}</>}</p>
+		{choice ? <button className="br-link" onClick={() => {
 			setChoice(null);
 			setIndex((index + 1) % questions.length);
-		}}>{index === questions.length - 1 ? "Start again" : "Next situation →"}</button>}
+		}}>{index === questions.length - 1 ? "Start again" : "Next question"}</button> :
+			<p className="br-note"><b>No signal</b> means the play explains the card. <b>Unclear</b> means you can’t tell yet. Count includes present count.</p>}
 	</section>;
 }
 
 function Agreements() {
-	return <details className="br-agreements">
+	return <details className="br-fold br-agreements">
 		<summary>Partnership agreements and sources</summary>
 		<p><strong>What “standard” covers.</strong> It sets the direction of the spots. Partners still decide which signal takes priority. The <a href="https://web2.acbl.org/documentlibrary/play/conventional-wisdom/CW_Combined.pdf#page=13">ACBL convention card</a> separates those choices. We use <a href="https://larryco.com/bridge-articles/defensive-signals-signaling?p=true">Larry Cohen’s basic signals</a> for ordinary leads and for giving partner a ruff.</p>
 		<p><strong>First and later discards.</strong> We use <a href="https://www.advinbridge.com/this-week-in-bridge/473">Robert Todd’s approach</a>. The first free spot from each untouched suit shows attitude. Later cards can clarify it or show remaining length. <a href="https://web2.acbl.org/documentlibrary/Bulletin/March_2025.pdf#page=51">Cohen’s introductory lesson</a> assigns a signal only to the first discard of the deal. Agree which approach you play.</p>
@@ -229,29 +230,24 @@ function Agreements() {
 	</details>;
 }
 
-export default function Signaling() {
+const signals = [
+	["Attitude", "Do you like this suit?", "High encourages, low discourages."],
+	["Count", "How many do you have?", "High then low is even, low then high is odd."],
+	["Suit preference", "Which other suit do you want?", "High asks for the higher suit, low for the lower."],
+	["No signal", "Was there a choice?", "A forced card says nothing."],
+];
+
+function Guide() {
 	return <>
-		<div className="br-counts br-signals">
-			<div><h2>No signal</h2><strong>Was there a choice?</strong><p>A forced rank gives no high or low message.</p></div>
-			<div><h2>Attitude</h2><strong>Do you want this suit?</strong><p>High encourages. Low discourages.</p></div>
-			<div><h2>Count</h2><strong>How many do you hold?</strong><p>High–low shows even. Low–high shows odd.</p></div>
-			<div><h2>Suit preference</h2><strong>Which other suit do you want?</strong><p>High asks for the higher, low the lower. ♣ ♦ ♥ ♠</p></div>
-		</div>
-		<p className="br-agreement"><strong>At no trump, protect winners and stoppers. In a suit contract, check who can ruff.</strong> In both, this guide uses attitude on the first free discard in each fresh suit. Later cards can clarify attitude or show present count. Read suit preference only when you both recognize the same two switches and agree to signal them.</p>
+		<dl className="br-signals">{signals.map(([name, asks, means]) =>
+			<div key={name}><dt>{name}</dt><dd><b>{asks}</b> {means}</dd></div>)}</dl>
+		<p className="br-note">In this guide your first free discard in each fresh suit shows attitude. Later cards can clarify it or show present count. Read suit preference only when you both see the same two switches and agree to signal them.</p>
+		<Situations />
+		<SpotComparison />
 		<Agreements />
-		<div className="br-work br-defense"><DiscardGuide /><SpotComparison /></div>
-		<div className="br-work">
-			<section className="br-situations">
-				<h2>Following suit</h2>
-				<p className="br-chapter">On partner’s lead, show attitude if there’s a question about continuing. On declarer’s or dummy’s side-suit lead, give count if useful. First check whether you need to win, cover or unblock.</p>
-				<SituationList group="Following suit" />
-			</section>
-			<section className="br-situations">
-				<h2>Returns &amp; ruffs</h2>
-				<p className="br-chapter">Check who gives the ruff and who takes it. A request for a specific return can come from the card led for the ruff.</p>
-				<SituationList group="Returns & ruffs" />
-			</section>
-		</div>
-		<Practice />
 	</>;
+}
+
+export default function Signaling() {
+	return <Views guide={<Guide />} practice={<Practice />} />;
 }

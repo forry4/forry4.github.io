@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { analyze, breaks, holding, RANKS, round } from "../../../bridge/suits.js";
 import { catalogue } from "../../../bridge/index.js";
 import { chapters, examples } from "../../../bridge/lessons.js";
+import { ending, questions, SUITS } from "../../../bridge/squeezes.js";
 import { parsePath } from "../../../shared/router.js";
 
 test("Bridge route, rank notation and placeholders", () => {
@@ -174,5 +175,51 @@ test("the displayed lines deliver the advertised percentages against every defen
 			assert.ok(Math.abs(mean - line.mean) < 1e-9, `${n}/${s} expected ${line.mean}, got ${mean}`);
 			for (let t = 1; t < goals.length; t++) assert.ok(Math.abs(probs[t] - line.chances[t]) < 1e-9);
 		}
+	}
+});
+
+const ORDER = ["North", "East", "South", "West"];
+const all = f => { const out = []; const go = (rest, done) => rest.length ? rest.forEach((x, i) => go(rest.filter((_, j) => j !== i), [...done, x])) : out.push(done); go(f, []); return out; };
+// Tricks for North-South with every card visible, no trump.
+function best(hands, leader, only) {
+	if (!hands.North.length) return 0;
+	const play = (i, trick, left) => {
+		if (i === 4) {
+			const winner = trick.filter(t => t.card.suit === trick[0].card.suit)
+				.reduce((a, b) => RANKS.indexOf(b.card.rank) < RANKS.indexOf(a.card.rank) ? b : a).seat;
+			return (winner === "North" || winner === "South" ? 1 : 0) + best(left, winner);
+		}
+		const seat = ORDER[(ORDER.indexOf(leader) + i) % 4];
+		const follow = trick.length ? left[seat].filter(c => c.suit === trick[0].card.suit) : left[seat].filter(c => !only || only(c));
+		const scores = (follow.length ? follow : left[seat]).map(card =>
+			play(i + 1, [...trick, { seat, card }], { ...left, [seat]: left[seat].filter(c => c !== card) }));
+		return seat === "North" || seat === "South" ? Math.max(...scores) : Math.min(...scores);
+	};
+	return play(0, [], hands);
+}
+
+test("every squeeze ending is a legal deal that needs, and wins with, the squeeze card", () => {
+	for (const suits of all(SUITS)) for (const target of ["East", "West"]) {
+		const { hands, squeeze } = ending(suits, target);
+		assert.deepEqual(Object.values(hands).map(h => h.length), [3, 3, 3, 3]);
+		assert.equal(new Set(Object.values(hands).flat().map(c => c.suit.name + c.rank)).size, 12);
+		assert.equal(best(hands, "South", c => c.suit === squeeze), 3);
+		assert.ok(best(hands, "South", c => c.suit !== squeeze) < 3);
+		// Split the guards between the defenders and the extra trick is gone.
+		const other = target === "East" ? "West" : "East";
+		const split = { ...hands, [target]: [...hands[target].slice(0, 2), hands[other][0]], [other]: [hands[target][2], ...hands[other].slice(1)] };
+		assert.equal(best(split, "South"), 2);
+	}
+});
+
+test("squeeze questions name each suit's own cards and give both kinds of answer", () => {
+	const list = questions(SUITS);
+	assert.ok(list.some(q => q.works) && list.some(q => !q.works));
+	for (const q of list) assert.ok(q.text.endsWith("?") && !/undefined/.test(q.text + q.why));
+	// The first question is the ending above with West to discard.
+	const { hands } = ending([SUITS[0], SUITS[1], SUITS[2], SUITS[3]], "West");
+	for (const seat of ["North", "South", "West"]) {
+		const cards = [...new Set(hands[seat].map(c => c.suit))].map(s => s.glyph + hands[seat].filter(c => c.suit === s).map(c => c.rank).join("")).join(" ");
+		assert.ok(list[0].text.includes(`${seat} has ${cards}`), cards);
 	}
 });

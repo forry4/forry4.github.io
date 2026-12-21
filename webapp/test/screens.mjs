@@ -12169,18 +12169,18 @@ try {
 				await page.locator(".home-extra", { hasText: "Bridge" }).click();
 				await page.locator(".br-result").waitFor();
 				check("Extras opens the safety example", new URL(page.url()).pathname === "/bridge"
-					&& (await page.locator(".br-result h3").innerText()).includes("3 tricks guaranteed") && await fits());
+					&& (await page.locator(".br-result h2").innerText()).includes("3 tricks guaranteed") && await fits());
 				await page.locator(".br-choices button", { hasText: "6" }).click();
 				await page.locator(".br-choices button", { hasText: "7" }).click();
 				check("after two low cards the safety line plays toward the 9",
 					(await page.locator(".br-follow").innerText()).includes("plays 9"));
-				await page.locator(".br-goals select").selectOption("4");
+				await page.locator(".br-goals button").nth(1).click();
 				check("changing target restarts play with the finesse",
 					(await page.locator(".br-lead").innerText()).includes("South") && !await page.locator(".br-log").count());
 				await page.getByRole("link", { name: "Signaling", exact: true }).click();
 				await page.locator(".br-discards").waitFor();
 				check("Signaling opens on protecting the fourth diamond at no trump", new URL(page.url()).pathname === "/bridge/signaling"
-					&& (await page.locator(".br-defense details[open]").innerText()).includes("♦AKQ8 at 3NT · Keep the 8") && await fits());
+					&& (await page.locator(".br-situations details[open]").innerText()).includes("♦AKQ8 at 3NT · Keep the 8") && await fits());
 				const agreements = page.locator(".br-agreements");
 				await agreements.locator("summary").click();
 				check("guide distinguishes the two approaches to later discards",
@@ -12190,23 +12190,22 @@ try {
 				const honors = situation("Dummy has ♦AKQJT at 3NT and no other entry");
 				await honors.locator("summary").click();
 				check("visible winners can leave count as the useful discard signal",
-					await honors.locator("p").isVisible() && await honors.locator("strong").innerText() === "Count by agreement");
+					await honors.locator("p").isVisible() && await honors.locator("em").innerText() === "Count by agreement");
 				check("a solid dummy alone cannot establish the meaning of a spot",
-					await situation("Same ♦AKQJT").locator("strong").innerText() === "Unclear"
-					&& await situation("Dummy wins from ♦AKQJT").locator("strong").innerText() === "By agreement");
-				const topics = page.locator(".br-defense .br-tabs");
+					await situation("Same ♦AKQJT").locator("em").innerText() === "Unclear");
+				const topics = page.locator(".br-topics");
 				await topics.getByRole("button", { name: "Suit contracts" }).click();
 				check("a suit contract can make the fourth diamond expendable",
-					(await page.locator(".br-defense details[open]").innerText()).includes("♦AKQ8 against 4♠ · Throw the 8"));
+					(await page.locator(".br-situations details[open]").innerText()).includes("♦AKQ8 against 4♠ · Throw the 8"));
 				const voidSuit = situation("Dummy is void in the suit discarded");
 				await voidSuit.locator("summary").click();
 				check("distinguishes a void in the discarded suit from a void in the led suit",
 					(await voidSuit.innerText()).includes("force out a vital trump")
-					&& await situation("Dummy is void in the suit led").locator("strong").innerText() === "Usually attitude" && await fits());
+					&& await situation("Dummy is void in the suit led").locator("em").innerText() === "Usually attitude" && await fits());
 				await topics.getByRole("button", { name: "No signal" }).click();
 				check("forced discards and uncertain signals are distinct",
-					await situation("Only one safe discard").locator("strong").innerText() === "No signal"
-					&& await situation("The ♦6 could be high or low").locator("strong").innerText() === "Unclear" && await fits());
+					await situation("Only one safe discard").locator("em").innerText() === "No signal"
+					&& await situation("The ♦6 could be high or low").locator("em").innerText() === "Unclear" && await fits());
 				for (const [spot, attitude, count, suit] of [["♦8", "encourage", "even", "hearts"], ["♦2", "discourage", "odd", "clubs"]]) {
 					await page.getByRole("button", { name: spot, exact: true }).click();
 					const readings = await page.locator(".br-discards dd strong").allTextContents();
@@ -12214,52 +12213,79 @@ try {
 						&& readings[0].includes(`You ${attitude} diamonds`) && readings[1].includes(`an ${count} count`)
 						&& readings[2].includes(`ask for ${suit}`) && readings[3].includes("no message") && await fits());
 				}
+				await topics.getByRole("button", { name: "Following suit" }).click();
+				check("a solid dummy leaves the meaning to agreement",
+					await situation("Dummy wins from ♦AKQJT").locator("em").innerText() === "By agreement");
 				await page.getByText("Declarer or dummy leads a side suit").click();
 				check("following suit explains count", await page.getByText(/strand dummy’s winners/).isVisible());
-				check("giving a ruff shows preference", await situation("You lead a card for partner to ruff").locator("strong").innerText() === "Suit preference");
+				await topics.getByRole("button", { name: "Returns & ruffs" }).click();
+				check("giving a ruff shows preference", await situation("You lead a card for partner to ruff").locator("em").innerText() === "Suit preference");
+				await page.getByRole("button", { name: "Practice", exact: true }).click();
 				await page.getByRole("button", { name: "Count", exact: true }).click();
-				check("practice explains the discard exception", (await page.locator("#br-practice [role=status]").innerText()).includes("Attitude."));
-				const practice = page.locator("#br-practice");
+				check("practice explains the discard exception", (await page.locator(".br-quiz [role=status]").innerText()).includes("Attitude."));
+				const practice = page.locator(".br-quiz");
 				const answers = ["Count", "No signal", "Attitude", "No signal", "Unclear", "Suit preference",
 					"Attitude", "Count", "Unclear", "Attitude", "Count", "No signal", "Suit preference",
 					"Suit preference", "Attitude", "Unclear", "No signal"];
 				for (const answer of answers) {
-					await practice.getByRole("button", { name: /Next situation/ }).click();
+					await practice.getByRole("button", { name: "Next question" }).click();
 					await practice.getByRole("button", { name: answer, exact: true }).click();
-					check(`${await practice.locator("h2").innerText()} recognizes ${answer}`, (await practice.getByRole("status").innerText()).includes("Correct.") && await fits());
+					check(`practice ${await practice.locator(".br-count").innerText()} recognizes ${answer}`, (await practice.getByRole("status").innerText()).includes("Correct.") && await fits());
 				}
 				await practice.getByRole("button", { name: "Start again" }).click();
-				check("practice restarts with feedback cleared", (await practice.locator("h2").innerText()).includes("1 of ")
+				check("practice restarts with feedback cleared", (await practice.locator(".br-count").innerText()).startsWith("1 of ")
 					&& !(await practice.getByRole("status").innerText()));
+				await page.getByRole("link", { name: "Squeezes", exact: true }).click();
+				const squeeze = page.locator(".br-ending");
+				await squeeze.waitFor();
+				for (let deal = 0; deal < 3; deal++) {
+					const seats = await squeeze.locator(".br-seat").evaluateAll(xs => xs.map(x => x.querySelectorAll(".br-card").length));
+					check(`squeeze ending ${deal + 1} deals three cards to every hand`, seats.length === 4 && seats.every(n => n === 3));
+					for (const discard of [0, 1]) {
+						await squeeze.locator(".br-options button").nth(discard).click();
+						check(`squeeze ending ${deal + 1} works against discard ${discard + 1}`,
+							(await squeeze.getByRole("status").innerText()).includes("takes all three")
+							&& await squeeze.locator(".gone").count() === 4 && await fits());
+					}
+					await squeeze.getByRole("button", { name: "New deal" }).click();
+				}
+				await page.getByRole("button", { name: "Practice", exact: true }).click();
+				await page.getByRole("button", { name: "Yes", exact: true }).click();
+				const verdict = await page.locator(".br-quiz [role=status]").innerText();
+				await page.getByRole("button", { name: "No", exact: true }).click();
+				check("exactly one answer to a squeeze question is correct",
+					verdict.includes("Correct.") !== (await page.locator(".br-quiz [role=status]").innerText()).includes("Correct.") && await fits());
+				await page.goBack();
 				await page.goBack();
 				await page.locator(".br-result").waitFor();
-				check("Back restores the trick target", await page.locator(".br-goals select").inputValue() === "4");
-				await page.getByRole("button", { name: "All patterns", exact: true }).click();
-				await page.locator(".br-filters .br-line select").first().selectOption("4");
+				check("Back restores the trick target", (await page.locator(".br-goals [aria-pressed=true]").innerText()).startsWith("4"));
+				await page.getByRole("button", { name: "All", exact: true }).click();
+				await page.locator(".br-filters summary").click();
+				await page.locator(".br-fields select").first().selectOption("4");
 				for (const [card, seat] of Object.entries({ A: "N", K: "S", Q: "out", J: "N", T: "out", 9: "S" })) {
 					await page.getByLabel(`Location of ${card}`).selectOption(seat);
 				}
-				await page.locator(".br-all button").filter({ hasText: "→" }).waitFor();
+				await page.locator(".br-all button").filter({ hasText: "Lead" }).waitFor();
 				check("the shorthand index finds one split-honor pattern and gives its safe count",
 					await page.locator(".br-all button").count() === 1 &&
-					(await page.locator(".br-all button span").nth(2).innerText()) === "3" && await fits());
+					(await page.locator(".br-all .br-safe").innerText()) === "3" && await fits());
 				await page.getByRole("button", { name: "9 cards", exact: true }).click();
-				await page.getByRole("button", { name: "Exact ranks", exact: true }).click();
+				await page.getByRole("button", { name: "Exact cards", exact: true }).click();
 				await page.getByLabel("Location of Q").selectOption("out");
 				await page.locator(".br-pager button").last().click();
 				await page.locator(".br-all button").first().click();
 				await page.locator(".br-result").waitFor();
 				check("exact ranks filter and paginate without overflow",
-					!(await page.locator(".br-exact").innerText()).includes("Q") && await fits());
+					!(await page.locator(".br-follow .br-hand").allInnerTexts()).join("").includes("Q") && await fits());
 				const inputs = page.locator(".br-lookup input");
 				await inputs.first().fill("A10");
 				await inputs.last().fill("A2");
-				await page.locator(".br-lookup form button").click();
+				await page.locator(".br-lookup .btn").click();
 				check("rejects duplicate cards", (await page.locator(".br [role=alert]").innerText()).includes("only appear once"));
 				await inputs.last().fill("K2");
-				await page.locator(".br-lookup form button").click();
+				await page.locator(".br-lookup .btn").click();
 				await page.locator(".br-result").waitFor();
-				check("recounts the suit and displays T", (await page.locator(".br-exact").innerText()).includes("AT")
+				check("recounts the suit and displays T", (await page.locator(".br-follow .br-hand").first().innerText()).replace(/\s/g, "") === "AT"
 					&& (await page.locator(".br-numbers [aria-pressed=true]").innerText()) === "4");
 				await page.getByRole("button", { name: "13 cards", exact: true }).click();
 				await page.locator(".br-finish").waitFor();
@@ -12267,7 +12293,7 @@ try {
 				await ctx.setOffline(true);
 				await inputs.first().fill("KJ9753");
 				await inputs.last().fill("");
-				await page.locator(".br-lookup form button").click();
+				await page.locator(".br-lookup .btn").click();
 				await page.getByRole("button", { name: "Stop search" }).click();
 				check("offline users can stop a long search and retain the line and guarantee",
 					await page.locator(".br-lead").isVisible() && await page.getByRole("button", { name: "Run full search" }).isVisible());
