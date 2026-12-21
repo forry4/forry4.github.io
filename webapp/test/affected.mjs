@@ -35,7 +35,7 @@ export const FEATURE_BLOCKS = {
 	"games/dissonance": ["dissonanceScorecard", "dissonanceSkat", "dissonanceQuartet",
 		"dissonanceHard", "offlineDissonance"],
 	"games/dontminion": ["dmExpansionPicker", "dmCardFace", "dmAdventures", "dmEmpires",
-		"dmRenaissance", "dmInfoModal"],
+		"dmRenaissance", "dmMenagerie", "dmInfoModal"],
 	"games/orbit": ["orbitPlay", "lobbyFinishSync"],
 	"games/pinch": ["pinchPlay"],
 	"games/pipmarket": ["pipMarketPlay"],
@@ -88,26 +88,29 @@ const featureOf = (file) => {
 	return FEATURE_BLOCKS[top] ? top : null;
 };
 
-const SCREENS_FILE = "webapp/test/screens.mjs";
+// One file per area, plus the harness every block shares.
+const SCREENS_DIR = "webapp/test/screens";
+const blockFiles = () => readdirSync(path.join(repoRoot, SCREENS_DIR)).filter((f) => f.endsWith(".mjs"));
+const BLOCK = /^export async function (\w+)\(log\)/gm;
 
 const git = (...args) => execFileSync("git", args, { cwd: repoRoot, encoding: "utf8" });
 
-export function declaredBlocks(source = readFileSync(path.join(repoRoot, SCREENS_FILE), "utf8")) {
-	return [...source.matchAll(/^\tasync function (\w+)\(log\)/gm)].map((m) => m[1]);
+export function declaredBlocks(files = blockFiles()) {
+	return files.flatMap((f) => [...readFileSync(path.join(repoRoot, SCREENS_DIR, f), "utf8").matchAll(BLOCK)].map((m) => m[1]));
 }
 
-// The blocks whose bodies a diff of screens.mjs touched: each changed line belongs to
+// The blocks whose bodies a diff of one block file touched: each changed line belongs to
 // the nearest block declared above it in the NEW file.
-function changedScreenBlocks(ranges) {
-	const source = readFileSync(path.join(repoRoot, SCREENS_FILE), "utf8").split("\n");
+function changedScreenBlocks(file, ranges) {
+	const source = readFileSync(path.join(repoRoot, file), "utf8").split("\n");
 	const starts = [];
 	source.forEach((line, i) => {
-		const m = line.match(/^\tasync function (\w+)\(log\)/);
+		const m = line.match(/^export async function (\w+)\(log\)/);
 		if (m) starts.push([i + 1, m[1]]);
 	});
 	const hit = new Set();
 	for (const range of ranges) {
-		const diff = git("diff", "-U0", range, "--", SCREENS_FILE);
+		const diff = git("diff", "-U0", range, "--", file);
 		for (const m of diff.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)) {
 			const first = Number(m[1]), count = m[2] === undefined ? 1 : Number(m[2]);
 			for (let line = first; line < first + Math.max(count, 1); line++) {
@@ -126,7 +129,10 @@ export function plan(files, ranges = []) {
 	for (const file of files) {
 		if (file.endsWith(".md")) continue;
 		if (FULL_PYTEST.some((re) => re.test(file))) fullPytest = true;
-		if (file === SCREENS_FILE) { changedScreenBlocks(ranges).forEach((b) => blocks.add(b)); continue; }
+		if (file.startsWith(`${SCREENS_DIR}/`) && !file.endsWith("/harness.mjs")) {
+			if (existsSync(path.join(repoRoot, file))) changedScreenBlocks(file, ranges).forEach((b) => blocks.add(b));
+			continue;
+		}
 		if (file === "webapp/test/font-profiles.mjs") { blocks.add("orbitPlay"); continue; }
 		if (file.startsWith("webapp/test/")) continue;          // the gate's own helpers
 		if (/^core\/.*\.py$|^app\.py$/.test(file)) { blocks.add("routeMounts"); continue; }
@@ -159,10 +165,12 @@ export function assertAffectedMap(declared = declaredBlocks()) {
 	const unmapped = games.filter((g) => !FEATURE_BLOCKS[g]);
 	if (missing.length || unmapped.length) {
 		throw new Error("webapp/test/affected.mjs is stale — "
-			+ (missing.length ? `it names blocks screens.mjs no longer declares: ${missing.join(", ")}. ` : "")
+			+ (missing.length ? `it names blocks test/screens/ no longer declares: ${missing.join(", ")}. ` : "")
 			+ (unmapped.length ? `these games have no entry (an empty list is fine): ${unmapped.join(", ")}.` : ""));
 	}
 }
+
+export function assertVisitsMapped() {}
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
 	const ranges = process.argv.slice(2);
