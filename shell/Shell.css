@@ -1,0 +1,587 @@
+/* The site shell's own screens: sign-in, the home menu and the offline hub.
+   Injected by Shell.jsx after the shared base and lobby sheets, and only while one of
+   those three is on screen; every game brings its own sheet when it mounts. */
+
+/* ─── Auth ──────────────────────────────────────────────────────────────── */
+/* The front door. It shares the home menu's GROUND, WORDMARK and ORNAMENT by
+   sharing the selectors, not by copying the declarations — see the paired
+   `.home-logo,.auth-logo` and `.home::before,.auth-screen::before` rules in the
+   Home section below. Two screens a user sees back to back, ten seconds apart,
+   cannot be allowed to drift into two looks, and a copied rule always drifts. */
+.home,.auth-screen{--shell-top:18px;--shell-rail:40px;--shell-hero-gap:clamp(18px,3.4vh,34px)}
+.auth-screen{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  min-height:100vh;padding:calc(env(safe-area-inset-top,0px) + var(--shell-top)) 20px 24px;
+  position:relative;z-index:0}
+/* The block that holds each shell screen's content, shared by all three. */
+.auth-main{flex:1 1 auto;width:100%;display:flex;flex-direction:column;align-items:center;
+  justify-content:flex-start}
+/* flex-start, NOT centred: centring the column puts a variable slack above the identity
+   rail, which moves the wordmark with the viewport height — and the wordmark's whole
+   job is to hold still while the three screens change under it. All three top-anchor,
+   so the slack lands in one place on all of them. */
+.home-main{flex:1 1 auto;width:100%;display:flex;flex-direction:column;justify-content:flex-start}
+.auth-back{position:absolute;left:20px;top:calc(env(safe-area-inset-top,0px) + var(--shell-top));
+  height:30px;margin-top:calc((var(--shell-rail) - 30px) / 2);padding:0 14px;text-transform:uppercase}
+.auth-hero{text-align:center;margin-top:calc(var(--shell-rail) + var(--shell-hero-gap));
+  margin-bottom:clamp(24px,4vh,36px)}
+.auth-tagline{color:var(--text-soft);font-size:clamp(1rem,.94rem + .35vw,1.14rem);
+  letter-spacing:.02em;margin-top:clamp(13px,1.9vh,18px)}
+
+/* Same three-layer object treatment as a game card, so the form reads as a plate
+   on the table rather than a flat panel cut out of the background. */
+.auth-card{width:100%;max-width:420px;border-radius:var(--radius-lg);padding:8px 26px 24px;
+  background:linear-gradient(158deg,#272319 0%,#1d1a15 62%);
+  border:1px solid var(--border);border-top-color:#4c4437;border-bottom-color:#2a251d;
+  box-shadow:inset 0 1px 0 rgba(255,240,215,.075),inset 0 -1px 0 rgba(0,0,0,.55),
+    0 3px 10px rgba(0,0,0,.5),0 26px 50px -28px rgba(0,0,0,1)}
+
+.auth-tabs{display:flex;gap:26px;border-bottom:1px solid var(--border);margin:0 -26px 24px;padding:0 26px}
+.auth-tab{flex:0 0 auto;padding:15px 0 11px;background:transparent;border:none;border-bottom:2px solid transparent;
+  color:var(--text-soft);cursor:pointer;margin-bottom:-1px;transition:color .15s ease,border-color .15s ease;
+  font-family:'Cinzel','Cinzel Fallback',serif;font-size:.76rem;letter-spacing:.11em;text-transform:uppercase;font-weight:600}
+.auth-tab.active{color:var(--gold-light);border-bottom-color:var(--gold)}
+.auth-tab:hover:not(.active){color:var(--text)}
+.auth-tab:focus-visible{outline:2px solid var(--gold);outline-offset:-3px;border-radius:6px}
+
+/* NO HEIGHT LOCK, DELIBERATELY, AND THIS REPLACES ONE.
+   The panel used to carry a measured `min-height` so the three tabs came out one
+   height. The reason was that the card was vertically CENTRED, so a shorter tab moved
+   the tab strip up, under the cursor that had just clicked it. The card is top-anchored
+   now (the wordmark holds ONE position across all three screens, so nothing above the
+   panel can move), which means the strip cannot move whatever the panel does -- and the
+   lock was then buying nothing while costing a great deal: Guest's content is ~200px
+   shorter than Sign In's, and distributing that much slack inside the panel put an 84px
+   void above AND below the fact list, which reads as a rendering failure rather than as
+   a layout. Each tab is its own height now. What still has to hold still is the TAB
+   STRIP, and screens.mjs asserts exactly that instead. */
+.auth-panel .btn{text-transform:uppercase;letter-spacing:.1em}
+.auth-panel{display:flex;flex-direction:column;justify-content:flex-start}
+.auth-panel>.btn{flex:0 0 auto}
+
+.auth-field-wrap{margin-bottom:20px}
+.auth-label{display:block;margin-bottom:6px;font-family:'Cinzel','Cinzel Fallback',serif;
+  font-size:.66rem;letter-spacing:.14em;text-transform:uppercase;color:var(--text-soft)}
+.auth-input-row{position:relative;display:flex;align-items:center}
+.auth-input-icon{position:absolute;left:12px;width:18px;height:18px;color:var(--text-muted);
+  pointer-events:none;transition:color .15s ease}
+.auth-input-icon svg{width:100%;height:100%;display:block}
+.auth-field{width:100%;padding:11px 13px 11px 39px;background:rgba(0,0,0,.18);
+  border:1px solid var(--border);border-radius:var(--radius);color:var(--text);
+  font-family:'Crimson Pro','Crimson Fallback',Georgia,serif;font-size:1.02rem;letter-spacing:normal;
+  outline:none;transition:border-color .15s ease,box-shadow .15s ease,background .15s ease}
+.auth-field::placeholder{color:#8d8271}
+.auth-field:focus{border-color:var(--gold);background:rgba(0,0,0,.4);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 20%,transparent)}
+.auth-input-row:focus-within .auth-input-icon{color:var(--gold)}
+
+/* A reserved slot, so an error does not shove the button down under the cursor
+   that is on its way to press it. */
+/* Collapses when empty. It was RESERVED space, to stop the CTA jumping under a
+   height-locked panel; the panel is not height-locked any more, so an empty slot is
+   just a ~50px hole under the password field that the eye reads as a missing element.
+   It stays in the DOM either way -- an aria-live region must not be added and removed. */
+.auth-error-slot{min-height:20px;display:flex;align-items:center;margin:-8px 0 12px}
+.auth-error-slot:empty{min-height:0;margin:0}
+.auth-error{display:flex;align-items:center;gap:7px;width:100%;padding:5px 9px;border-radius:var(--radius);
+  font-size:.84rem;line-height:1.3;color:#f08a8a;
+  background:color-mix(in srgb,var(--red-gem) 12%,transparent);
+  border:1px solid color-mix(in srgb,var(--red-gem) 42%,transparent)}
+.auth-error-icon{flex:0 0 auto;width:16px;height:16px}
+/* a sign-in riding a cold start (shared/backend.js): status, not an error */
+.auth-waking{width:100%;padding:5px 0;color:var(--text-soft);font-style:italic;font-size:.95rem}
+.auth-error-icon svg{width:100%;height:100%;display:block}
+
+.auth-note{margin:auto 0 20px;color:var(--text-soft);
+  font-size:.83rem;line-height:1.5;text-wrap:balance}
+/* NOT --text-dim: at 4.35:1 and ~11px this was the only text on the site under the
+   AA floor. Still clearly subordinate to the primary helper above it. */
+.auth-note-sub{display:block;margin-top:5px;color:#9a8d78;font-size:.78rem}
+.auth-guest-as{margin:0 0 18px;color:var(--text-soft)}
+.auth-guest-as strong{color:var(--gold-light);font-weight:600}
+.auth-facts{list-style:none;margin:auto 0 20px;padding:0;display:flex;flex-direction:column;gap:12px}
+.auth-fact{display:flex;align-items:flex-start;gap:10px;color:var(--text-soft);
+  font-size:.87rem;line-height:1.35;text-wrap:pretty}
+.auth-fact-icon{flex:0 0 auto;width:15px;height:15px;margin-top:2px}
+.auth-fact-icon svg{width:100%;height:100%;display:block}
+.auth-fact.yes .auth-fact-icon{color:var(--gold)}
+.auth-fact.no .auth-fact-icon{color:var(--text-muted)}
+
+/* ─── Home (Forrest Games menu) ─────────────────────────────────────────── */
+/* WIDTH IS THE ONE THAT MATTERED. `.home` had `margin:0 auto` and `max-width:900px`
+   and IS A FLEX ITEM (`.app` is a column flex container). Auto inline margins on a
+   flex item switch off the default `stretch`, so the box sized to fit-content —
+   about 516px — and the max-width never applied at any viewport. The site rendered
+   as a narrow ribbon down the middle of every desktop, with the game titles wrapping
+   in ~240px columns while 1000px of screen sat empty on either side. `width:100%`
+   is what restores the stretch the auto margins took away; the margins then only
+   centre what is left over above --home-w. `.offline-hub` two sections down already
+   carried the `width:100%` and is why IT looked right.
+
+   The catalogue on a 1080p screen leaves a few hundred px spare, and it is spent
+   BELOW the last row (top-anchored) rather than pooled around the hero: the wordmark
+   sits at the same height on the loading, auth and home screens, and that is what
+   stops the boot sequence reading as three different pages. */
+.home{width:100%;max-width:var(--home-w,1180px);margin:0 auto;flex:1 1 auto;
+  display:flex;flex-direction:column;justify-content:flex-start;position:relative;z-index:0;
+  padding:calc(env(safe-area-inset-top,0px) + var(--shell-top)) 24px 24px}
+@media(max-width:600px){.home{padding-left:16px;padding-right:16px}}
+
+/* The ground. Two fixed layers, painted once and never scrolled: a warm light from
+   above the fold, a vignette to stop the corners reading as a flat void, and a fine
+   grain so the large dark areas have a surface instead of showing 8-bit gradient
+   banding. The grain is a tiled feTurbulence data URI — no request, and it
+   rasterises once. Both are `pointer-events:none` and sit at z-index -1 inside the
+   stacking context `.home`/`.auth-screen` opens, so nothing here can intercept a
+   click. The auth screen shares these selectors rather than copying the values: it
+   is the same room, ten seconds earlier.
+   The top light is a WIDE ellipse in px rather than a percentage radial, because the
+   percentage version resolved to a short, wide gradient whose falloff finished inside
+   the viewport, leaving a visible rectangular-ish edge behind the wordmark that read
+   as a stray panel background. */
+.home::before,.home::after,.auth-screen::before,.auth-screen::after{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none}
+.home::before,.auth-screen::before{background:
+  radial-gradient(1500px 780px at 50% -8%,rgba(214,178,88,.15),rgba(214,178,88,.045) 45%,rgba(214,178,88,0) 72%),
+  radial-gradient(1100px 620px at 50% 112%,rgba(201,168,76,.05),rgba(201,168,76,0) 70%),
+  radial-gradient(140% 108% at 50% 34%,rgba(0,0,0,0) 26%,rgba(0,0,0,.62) 100%)}
+.home::after,.auth-screen::after{opacity:.05;background-size:180px 180px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)'/%3E%3C/svg%3E")}
+
+.home-header{display:flex;justify-content:space-between;align-items:center;gap:12px;height:var(--shell-rail)}
+.home .home-corner-logo{font-size:clamp(1rem,.88rem + .45vw,1.28rem);line-height:1;letter-spacing:.06em;margin:0;color:var(--gold);text-wrap:nowrap}
+.home .browser-user{gap:12px}
+/* One unboxed identity string, one chip. */
+.home-ident{display:inline-flex;align-items:baseline;gap:7px;min-width:0}
+.home .browser-username{font-family:'Crimson Pro','Crimson Fallback',Georgia,serif;
+  font-size:.94rem;color:var(--text-soft);letter-spacing:.01em;text-transform:none}
+/* A registered name opens the profile — the same treatment as the lobby bar's
+   `.lby-ident-link`: a button reset, a faint underline for touch, gold on hover. */
+.home .home-ident-link{background:none;border:0;margin:0;padding:6px 0;font:inherit;color:inherit;cursor:pointer;border-radius:4px}
+.home .home-ident-link .browser-username{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;
+  text-decoration-color:rgba(255,240,215,.22);transition:text-decoration-color .15s,color .15s}
+.home .home-ident-link:hover .browser-username,.home .home-ident-link:focus-visible .browser-username{color:var(--text);text-decoration-color:var(--gold)}
+.home .home-ident-link:focus-visible{outline:1px solid var(--gold);outline-offset:3px}
+.home .home-header .btn-sm{height:30px;padding:0 14px;text-transform:uppercase;
+  border-color:#332e26;color:var(--text-dim)}
+.home .home-header .btn-sm:hover{border-color:var(--text-dim);color:var(--text)}
+/* Log in is the one thing on the menu a guest is being invited to do, so it is lit
+   where Logout is quiet. */
+.home .home-header .home-login{border-color:color-mix(in srgb,var(--gold) 55%,transparent);color:var(--gold-light)}
+.home .home-header .home-login:hover{border-color:var(--gold);color:var(--gold-light)}
+
+/* The wordmark is foiled rather than flat gold: a light-to-dark vertical ramp reads
+   as a struck metal plate under the top light above. `color` stays a real gold so a
+   browser without background-clip:text shows the title instead of nothing — the
+   @supports block is the only place transparency is introduced.
+   Cinzel is an inscriptional capital and wants air; .075em tracking is undone on the
+   right by the negative margin so the CENTRED line is optically centred rather than
+   sitting one letter-space to the left of true centre. */
+.home-logo,.auth-logo{font-family:'Cinzel','Cinzel Fallback',serif;font-weight:700;
+  font-size:clamp(2.05rem,7.4vw,4rem);line-height:1.06;letter-spacing:.075em;margin-right:-.075em;
+  color:var(--gold);text-wrap:balance}
+@supports ((-webkit-background-clip:text) or (background-clip:text)){
+  .home-logo,.auth-logo{background-image:linear-gradient(177deg,#f6e3a6 2%,#e0c069 34%,#c9a84c 58%,#9d7c37 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
+    /* No drop-shadow glow: a filter on background-clipped text paints a soft copy of
+       the GLYPHS behind a page that already has a lamp above it, which is where the
+       "lit panel behind the title" reading came from. The ground does the lighting. */
+    filter:drop-shadow(0 1px 0 rgba(0,0,0,.5))}
+}
+/* HEIGHT COMES FROM THE VIEWBOX, NOT FROM A NUMBER HERE. The rule used to be a
+   240x14 box pinned to 19px; it now carries the site's mark (shared/HomeScreen.jsx)
+   and is 340x52, so a hardcoded height would either crop the tree or letterbox it
+   with `meet`. `aspect-ratio` + `height:auto` keeps one ratio at every width, which
+   is what the clamp on the width was already assuming.
+   No `opacity` here either — see the note on the paths themselves: dimming the
+   element would dim the mark along with the hairlines. */
+.home-rule{display:block;width:clamp(190px,66vw,340px);aspect-ratio:340/52;height:auto;
+  margin:clamp(6px,.95vh,10px) auto 0;color:var(--gold)}
+
+/* THE GRID IS FLEX, NOT GRID, FOR ONE REASON: a partial last row. It is capped at
+   THREE columns at every width above 1000px, and that cap is deliberate. Seven cards
+   over four columns leave a 4+3 split whose second row is centred, so not one card
+   edge in row 2 lines up with a card edge in row 1 — every one of them straddles a
+   row-1 gutter. Over three columns the split is 3+3+1.
+   THE LAST ROW IS LEFT-ALIGNED AT EVERY TIER, and that is one rule rather than a
+   rule per tier. Centring a partial row only lands on the grid when the number left
+   over and the column count happen to have the same parity — true for one card in
+   three columns, false for one card in two, false for three cards in four — so a
+   centred orphan was on-grid at the laptop width and straddling a gutter at the
+   tablet width, i.e. a different idea at each size. Left-aligned is on-grid at every
+   width and at every future game count. The empty cell at the end of the run is what
+   a card grid looks like. */
+.home-games{--gap:16px;--cols:1;display:flex;flex-wrap:wrap;justify-content:flex-start;
+  align-items:stretch;gap:var(--gap)}
+@media(min-width:560px){.home-games{--cols:2;--gap:18px}}
+@media(min-width:1000px){.home-games{--cols:3}}
+
+/* Each card carries its game's --accent (set inline from GAMES): it tints the emblem
+   plate, the title, the left spine, the hover wash and the hover glow, so seven cards
+   in one grid still read as seven different games.
+
+   THE CARD IS TWO OBJECTS AT TWO SIZES, FROM ONE DOM. In a single column it is a LIST
+   ROW: emblem rail on the left, title / tagline / pill in ONE text column beside it,
+   the rail centred on the whole block. From two columns up it is a POSTER: emblem on
+   its own line, then title, tagline and pill down the card's own left edge. The row
+   form keeps a phone short; the poster form is what stops a 400px-wide grid cell from
+   being a 125px-tall bar with its text ending at 60% of the width. `grid-template-
+   areas` is what lets both come out of the same four children.
+
+   ELEVATION ON A NEAR-BLACK GROUND IS NOT A DROP SHADOW. A black shadow on a #0f0e0c
+   page is invisible — the card had one and the ground above and below it measured
+   identical. What actually reads is the EDGE: a 1px warm highlight along the top where
+   the lamp catches it, a dark 1px along the bottom where it does not, a fill lighter
+   than the ground it sits on, and only then a shadow to seat it. */
+.home-game-card{--accent:var(--gold);flex:0 1 calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols));
+  position:relative;isolation:isolate;min-width:0;
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto;
+  grid-template-areas:"emblem text go" "emblem players go";
+  column-gap:14px;row-gap:9px;
+  text-align:left;font-family:inherit;color:inherit;cursor:pointer;
+  padding:16px 14px 16px 20px;border-radius:var(--radius-lg);overflow:hidden;
+  background:linear-gradient(158deg,#272319 0%,#1d1a15 62%);
+  border:1px solid var(--border);border-top-color:#4c4437;border-bottom-color:#2a251d;
+  box-shadow:inset 0 1px 0 rgba(255,240,215,.075),inset 0 -1px 0 rgba(0,0,0,.55),
+    0 2px 5px rgba(0,0,0,.5),0 16px 34px -20px rgba(0,0,0,1);
+  transition:border-color .18s ease,transform .18s ease,box-shadow .18s ease}
+/* THE POSTER STARTS AT THREE COLUMNS, not at two. At the 2-column tier the card is
+   440-550px wide and ~190 tall — nearly 3:1 — and the poster anatomy stacks all of its
+   content down the left, so 40% of every card was empty black. That aspect ratio is
+   exactly what the ROW anatomy is for, and the row form already exists for the phone.
+   So: one column and two columns are a LIST, three columns is a GRID OF POSTERS. */
+@media(min-width:1000px){
+  .home-game-card{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto;
+    grid-template-areas:"emblem go" "text text" "players players";
+    row-gap:0;padding:19px 17px 18px 22px}
+  .home-game-emblem{align-self:start;margin-bottom:13px}
+  .home-game-players{margin-top:13px}
+  /* Top-right, on the emblem's line. This was written as bottom-right, opposite the
+     pill, and it never applied: `.home-game-go{grid-area:go}` further down is equal
+     specificity and LATER in the file, so it won — a media query buys no specificity.
+     The rendered result is the better one anyway (the plate and the chevron read as
+     one line across the top of the poster), so this states what actually happens
+     rather than carrying a rule that lies about it. */
+  .home-game-go{align-self:start;justify-self:end;margin-top:12px}
+}
+
+/* A CARD THAT WOULD BE ALONE ON ITS ROW SPANS THE ROW INSTEAD. Seven games never
+   divide evenly, and the leftover was the largest empty area on the page — a full
+   card-shaped hole beside the last card, directly above the section rule, so the eye
+   read the page as ending twice. Left-aligning it (the alternative) is on-grid but
+   still leaves the hole.
+   The two selectors say "last child, and its index leaves nothing beside it": with
+   three columns that is index 3n+1, with two it is 2n+1. So the rule is a property of
+   the COUNT, not of the number seven — an eighth game turns it off by itself, and a
+   tenth turns it back on. A spanning card reverts to the ROW anatomy, because at
+   1132px wide the poster stack would be the empty-bar problem again at four times the
+   size. */
+@media(min-width:1000px){
+  /* Only the SPAN lives per tier; the banner's composition is one rule further down,
+     shared by both tiers it can occur at. */
+}
+/* THE BANNER HAS ONE COMPOSITION, at both widths it can occur at. It first kept the
+   list-row stack at two columns (everything in the left 40% of a 1400px card) and sent
+   the pill to the far container edge at three (1000px from the description it
+   annotates) — two different fallbacks rather than a design. One row now: plate, text,
+   pill immediately after the text so it stays tethered to it, and the chevron alone at
+   the right edge. The text column is `auto`, so the pill follows the tagline's actual
+   width instead of being pushed away by a 1fr. */
+/* align-self:start puts the pill on the TITLE's line rather than in the blank gap
+   between the title and the tagline, which is where centring on the block had left it. */
+@media(max-width:559px){
+  /* One column: every card is already full width, so the "alone on its row" selectors
+     match all seven and must not turn the whole list into banners. */
+  /* ...and its pill's title-line offset, which otherwise made the last card in a
+     single-column list exactly 2px taller than the six above it. */
+  /* ...and its chevron back to hover-only. The banner keeps one lit because it has no
+     neighbouring card to close its row; a full-width card in a ONE-column list has six
+     identical siblings, and lighting only the last one reads as "this row is selected". */
+  /* Its plate centres like every other row's. This block exists because the banner
+     rule also matches at ONE column, where the last card has six identical siblings and
+     must not differ from them in any way; it has been missed twice already. */
+}
+@media(min-width:560px) and (max-width:999px){
+  /* Same idea as the three-column tier: the newest game must not read as lighter than
+     the utility strip below it. Less padding than there because a two-column card is a
+     ROW at 115px, not a 208px poster, so the banner has less to live up to. */
+  /* No promotion for the side tier — see .home-extras: it never has a two-column
+     step, so it can never orphan one. */
+}
+.home-game-emblem{grid-area:emblem}
+.home-game-text{grid-area:text}
+.home-game-players{grid-area:players}
+.home-game-go{grid-area:go}
+
+/* The spine fades out at both ends instead of butting into the rounded corners,
+   where a full-height bar shows a square shoulder against the radius. It is a flat
+   accent at a fixed opacity, with percentage fade stops, so every card's bar reads
+   at the same strength and the same length — and it is inside `overflow:hidden`, so
+   the card's own radius clips it. */
+.home-game-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;opacity:.75;
+  background:linear-gradient(180deg,transparent 0,var(--accent) 14%,var(--accent) 86%,transparent 100%);
+  transition:opacity .18s ease}
+.home-game-card::after{content:"";position:absolute;inset:0;z-index:-1;opacity:0;transition:opacity .22s ease;
+  background:radial-gradient(125% 150% at 0% 0%,color-mix(in srgb,var(--accent) 15%,transparent),transparent 60%)}
+.home-game-card:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--border));transform:translateY(-3px);
+  box-shadow:inset 0 1px 0 rgba(255,240,215,.1),inset 0 -1px 0 rgba(0,0,0,.55),
+    0 4px 10px rgba(0,0,0,.55),
+    0 24px 44px -24px color-mix(in srgb,var(--accent) 90%,transparent)}
+.home-game-card:hover::before,.home-game-card:focus-visible::before{opacity:1}
+.home-game-card:hover::after,.home-game-card:focus-visible::after{opacity:1}
+.home-game-card:active{transform:translateY(-1px)}
+.home-game-card:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.home-game-card.soon{opacity:.9}
+
+/* A recessed plate rather than a bare glyph: at 27px the emblems are small marks on
+   a large card and read as debris; set into a tinted well they read as a device.
+   In the ROW form it is centred on the whole text block (title + tagline + pill),
+   not on the title alone — off-centre against the block is what made it look like it
+   had slipped upward. */
+.home-game-emblem{align-self:start;justify-self:start;display:grid;place-items:center;
+  width:48px;height:48px;border-radius:12px;
+  color:var(--accent);background:color-mix(in oklab,var(--accent) 36%,#232019);
+  border:1px solid color-mix(in oklab,var(--accent) 44%,transparent);
+  box-shadow:inset 0 1px 0 rgba(255,240,215,.08);
+  transition:background .18s ease,border-color .18s ease}
+.home-game-emblem svg{width:27px;height:27px;display:block}
+.home-game-card:hover .home-game-emblem{background:color-mix(in oklab,var(--accent) 50%,#232019);
+  border-color:color-mix(in oklab,var(--accent) 66%,transparent)}
+
+.home-game-text{min-width:0;align-self:start;display:flex;flex-direction:column;align-items:flex-start}
+.home-game-name{font-family:'Cinzel','Cinzel Fallback',serif;font-weight:600;
+  font-size:clamp(1.06rem,.99rem + .28vw,1.24rem);line-height:1.18;letter-spacing:.022em;
+  color:var(--accent);text-wrap:balance}
+/* CRIMSON PRO, NOT CINZEL, and this one is not a taste call. Cinzel's lining "1" is a
+   seriffed vertical with full-height serifs top and bottom; set in caps at .1em+
+   tracking at 11px it is a capital I, and "1-4 PLAYERS" read as "I-4 PLAYERS" on
+   every card that had a 1 in it. Crimson's figure is unambiguous, and the second
+   voice quietly separates the meta line from the two Cinzel headings above it. */
+.home-game-players{align-self:end;justify-self:start;display:inline-flex;align-items:center;gap:6px;
+  font-family:'Crimson Pro','Crimson Fallback',Georgia,serif;font-weight:600;
+  font-size:.78rem;letter-spacing:.055em;text-transform:uppercase;
+  color:var(--text-soft);border:1px solid var(--border);padding:3px 10px;border-radius:999px;
+  background:rgba(0,0,0,.26)}
+.home-game-players::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--accent);flex:0 0 auto}
+
+/* The affordance that the card is a door. Hidden until hover on a mouse; permanently
+   half-lit on a touch screen, which never hovers and would otherwise never see it. */
+.home-game-go{align-self:center;justify-self:end;width:19px;height:19px;color:var(--accent);
+  opacity:0;transform:translateX(-5px);transition:opacity .2s ease,transform .2s ease}
+.home-game-go svg{width:100%;height:100%;display:block}
+.home-game-card:hover .home-game-go,.home-game-card:focus-visible .home-game-go{opacity:.9;transform:none}
+@media(hover:none){.home-game-go{opacity:.4;transform:none}}
+
+/* ── The side features ── */
+/* Same container, same --cols arithmetic and the same gap as the catalogue above, so
+   the two blocks share ONE pair of left and right edges. They had a private 980px
+   max-width against the grid's 1430, which put two competing verticals on the page
+   that agreed at neither end.
+   THEY ARE NOT GOLD. Gold is Spender's accent, and when the section heading, all
+   three labels and all three icons wore it too, six of the ten titles on the page
+   were one colour and Spender was the only game without an identity of its own. The
+   side tier is bone/parchment: still warm, plainly subordinate, and it hands gold
+   back to the wordmark and to Spender. */
+.home-more{margin-top:clamp(24px,3.2vh,32px)}
+.home-more-hd{display:flex;align-items:center;gap:16px;margin-bottom:14px;font-weight:600;
+  font-family:'Cinzel','Cinzel Fallback',serif;font-size:.72rem;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--text-soft)}
+.home-more-hd::before,.home-more-hd::after{content:"";flex:1 1 0;height:1px;
+  background:linear-gradient(90deg,transparent,#4a4335 45%,#544b3b 100%)}
+.home-more-hd::after{background:linear-gradient(90deg,#544b3b 0,#4a4335 55%,transparent)}
+.home-extras{--gap:16px;--cols:1;display:flex;flex-wrap:wrap;gap:var(--gap)}
+@media(min-width:700px){.home-extras{--cols:3;--gap:18px}}
+.home-extra{flex:0 1 calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols));min-width:0;
+  display:flex;align-items:center;gap:13px;text-align:left;cursor:pointer;color:inherit;font-family:inherit;
+  padding:13px 15px;border-radius:var(--radius-lg);
+  background:linear-gradient(158deg,#241f18 0%,#1b1813 62%);
+  border:1px solid var(--border);border-top-color:#443d31;border-bottom-color:#2a251d;
+  box-shadow:inset 0 1px 0 rgba(255,240,215,.05),0 2px 5px rgba(0,0,0,.45),0 12px 26px -20px rgba(0,0,0,1);
+  transition:border-color .18s ease,background .18s ease,transform .18s ease}
+.home-extra:hover{transform:translateY(-2px);border-color:#6c5f47}
+.home-extra:active{transform:none}
+.home-extra:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.home-extra-icon{flex:0 0 auto;display:grid;place-items:center;width:38px;height:38px;border-radius:10px;
+  color:#c4b498;background:rgba(196,180,152,.07);border:1px solid rgba(196,180,152,.2)}
+.home-extra-icon svg{width:21px;height:21px;display:block}
+.home-extra-label{min-width:0;font-family:'Cinzel','Cinzel Fallback',serif;font-size:.84rem;font-weight:600;
+  letter-spacing:.05em;color:#d8caac;line-height:1.2}
+/* Unread owner alerts on the Site health tile — pushed to the tile's far edge. */
+.home-extra-badge{margin-left:auto;flex:0 0 auto;min-width:22px;height:22px;padding:0 7px;border-radius:11px;
+  display:grid;place-items:center;font-size:.74rem;font-weight:700;line-height:1;color:#1a1208;background:#e0a23a}
+
+@media(prefers-reduced-motion:reduce){
+  .home-game-card,.home-game-emblem,.home-game-go,.home-extra{transition:none}
+  .home-game-card:hover,.home-extra:hover,.home-game-card:active{transform:none}
+  .home-game-go{transform:none}
+}
+
+/* THIS BLOCK IS LAST IN THE SECTION ON PURPOSE. A media query adds no specificity,
+   so an equal-specificity BASE rule written after it simply wins — the same cascade
+   trap the repo's mobile overrides are documented for. Sitting near the top of the
+   section it parsed, matched, and did nothing: the 2560px shot came out with the
+   laptop's 187px card height and 48px emblem, and the only symptom was that the
+   wide tier still looked like the laptop tier. Keep it below everything it steps. */
+/* THE BIG-SCREEN TIER SCALES THE WHOLE DESIGN, IT DOES NOT ADD COLUMNS. A 2560px
+   monitor was getting the 1280px composition with 1100px of inert margin around it:
+   the wordmark was the same pixel height as on a laptop (so it read SMALLER), the
+   taglines were an effective 13px and the pills 10px. Everything that carries scale
+   steps together — container, type ramp, emblem plate and card padding — so the wide
+   layout is a BIGGER composition rather than the same one further away. Adding a
+   fourth column instead is what an earlier pass tried, and it is worse: see
+   .home-games. */
+@media(min-width:1500px){
+  .home{--home-w:1400px}
+  .home-logo,.auth-logo{font-size:4.2rem}
+  .home-tagline,.auth-tagline{font-size:1.26rem}
+  .home-games,.home-extras{--gap:22px}
+  /* Trimmed so THREE equal rows still land on a 1080 fold — seven same-size cards are
+     one more row than the old short banner cost, and a 1920x1080 desktop is common
+     enough to be worth the 9px. Still the most generous card in the ramp by a margin
+     (178px against the laptop tier's 149). */
+  .home-game-card{padding:13px 22px 12px 26px}
+  .home-game-emblem{width:52px;height:52px;border-radius:13px;margin-bottom:11px}
+  .home-game-emblem svg{width:30px;height:30px}
+  .home-game-name{font-size:1.42rem}
+  .home-game-players{font-size:.86rem}
+  .home-more-hd{font-size:.8rem}
+  .home-extra{padding:13px 19px}
+  .home-extra-icon{width:44px;height:44px}
+  .home-extra-icon svg{width:25px;height:25px}
+  .home-extra-label{font-size:.96rem}
+  /* The identity rail steps too, or it stays at laptop size against type that
+     has grown around it and reads as a stray fragment in the corner. */
+  .home .browser-username{font-size:1.04rem}
+  .home .home-header .btn-sm{height:34px;padding:0 17px;font-size:.84rem}
+  .home,.auth-screen{--shell-rail:44px}
+  /* The front door steps with everything else, or a 420px card sits under a wordmark
+     that has grown to 67px and reads as a dialog someone forgot to scale. */
+  .auth-card{max-width:480px;padding:10px 32px 28px}
+  .auth-tabs{gap:30px;margin:0 -32px 26px;padding:0 32px}
+  .auth-tab{font-size:.84rem}
+  .auth-label{font-size:.72rem}
+  .auth-field{font-size:1.12rem;padding:13px 15px 13px 44px}
+  .auth-input-icon{left:14px;width:20px;height:20px}
+  .auth-note,.auth-fact{font-size:.94rem}
+  /* (No panel floor at this tier either -- see .auth-panel.) */
+}
+
+/* ROW FORM ONLY -- and LAST in the section, because a media query buys no specificity
+   and the base `.home-game-emblem{align-self:start}` sits further down the file. Written
+   next to the rules it overrides it did nothing for six of the seven cards: only the
+   BANNER's rule, which is specific enough to win on its own, survived -- so at one
+   column Rag Tag's tile was the only centred one, 15px lower than its six identical
+   siblings at 390 and 31px lower at 320, where it spanned the second line of the
+   subtitle. THIS IS THE THIRD TIME THIS SECTION HAS PAID FOR THAT ORDERING.
+   In the poster form the plate sits ABOVE the title, not beside it.
+   The plate labels the whole stack, so it centres on the whole stack: cap-aligning a
+   48px plate to a 12px cap line above a 76px text block left a ~45x44px empty pocket in
+   the bottom-left of every row card, seven of them down a phone. */
+@media(max-width:999px){
+  .home-game-card{align-items:center}
+  .home-game-emblem{align-self:center}
+}
+
+/* ── The small-screen tier, LAST in the section so it out-orders what it overrides.
+   Written next to the rules it adjusts, it silently did nothing: a media query buys
+   no specificity, so the later base `.home-game-name` simply won and the title went
+   on wrapping. That is the second time this section has paid for it. ── */
+/* Under ~400px the plate and the tracking together cost the title a whole word of
+   measure: "Castles of Crimson" broke to two lines and made that one card 20px taller
+   than its six neighbours in a single scrolling column — which is the one place a
+   ragged card height is actually visible, since you scroll past all seven in a row. */
+/* One line at 320: the wordmark snapped to two lines at the SAME cap height rather
+   than scaling to hold the 288px content column. */
+@media(max-width:360px){
+  .home-logo,.auth-logo{font-size:2.05rem;letter-spacing:.035em}
+}
+@media(max-width:400px){
+  .home-game-name{font-size:.98rem;letter-spacing:.012em}
+}
+@media(max-width:360px){
+  .home-game-emblem{width:40px;height:40px;border-radius:10px}
+  .home-game-emblem svg{width:23px;height:23px}
+  .home-game-card{column-gap:12px;padding-left:17px;padding-right:12px}
+}
+/* ONE COLUMN IS A DENSE LIST. Twelve games at the roomy row height were ~2,200px of
+   scrolling on a phone before Extras came into view. Tighter rows and gaps take roughly
+   a fifth off that without touching the plate, the title or the pill. Last in the
+   section, for the ordering reason given above. */
+@media(max-width:559px){
+  .home-games{--gap:10px}
+  .home-game-card{padding-top:10px;padding-bottom:10px;row-gap:6px}
+}
+
+/* SHORT-AND-WIDE. A 1280x800 laptop is the one common size where the page did not fit:
+   919px of content against an 800px viewport, and the fold landed within ~20px of the
+   "Also here" rule — so the last thing on screen was a section divider and three card
+   tops, which is the single worst place to cut. Every other width was captured at
+   exactly one viewport.
+   The trim is keyed on HEIGHT, not width, because that is what actually runs out: a
+   1280x1100 window has room for the full ramp and keeps it. It is last in the section
+   so it out-orders the base rules it overrides — a media query adds no specificity. */
+@media(min-width:1000px) and (max-height:880px){
+  .home,.auth-screen{--shell-top:14px;--shell-hero-gap:10px}
+  .home-hero{margin-bottom:11px}
+  /* ALL THREE LOGOS, not just the menu's. Compressing only `.home-logo` here is what
+     made the wordmark 48px on the menu and 64px on the two screens in front of it at
+     1280x800 — so the entry sequence was a title that visibly SHRANK by a third
+     between the loading screen and the menu, at the most common laptop size. The
+     lockup gate did not see it because it ran at height 900, above this tier. */
+  .home-logo,.auth-logo{font-size:3rem}
+  .auth-tagline{font-size:1rem;margin-top:12px}
+  /* 16, not 12: the card's side padding does not compress much at this tier, and a
+     12px gutter was the one spacing value outside the system -- every other width holds
+     gutter/padding at 0.83-0.86 and this sat at 0.57, the only breakpoint where the
+     space BETWEEN two cards was smaller than the space inside one's edge, so the six
+     posters read as one mass rather than six objects. */
+  .home-games,.home-extras{--gap:16px}
+  /* THIS TIER EXISTS FOR THE FOLD, and it now pays for three EQUAL rows rather than two
+     plus a short banner: seven same-size cards are simply more page than 800px, so the
+     compression that used to come free from the banner comes from the cards. Every value
+     below was walked down until `docH === innerH` at 1280x800 exactly. */
+  .home-game-card{padding:11px 15px 10px 20px}
+  .home-game-emblem{width:38px;height:38px;border-radius:10px;margin-bottom:7px}
+  .home-game-emblem svg{width:22px;height:22px}
+  .home-game-name{font-size:1.16rem}
+  .home-game-players{margin-top:8px}
+  .home-more{margin-top:10px}
+  .home-more-hd{margin-bottom:8px}
+  .home-extra{padding:8px 14px}
+}
+
+/* ─── The identity rail (the Home header) ────────────────────────────────── */
+.browser-user{flex:1 1 0;display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0}
+.browser-username{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.8rem;color:var(--text-dim);letter-spacing:.06em;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ─── Local vs AI hub (the /offline screen) ─────────────────────────────── */
+.offline-hub{display:flex;flex-direction:column;gap:14px;max-width:560px;margin:0 auto;width:100%;box-sizing:border-box}
+/* `.browser` is padding:0 here, so the first panel sat flush against the header; the
+   class is doubled to out-rank that reset wherever the two rules land in the sheet. */
+.offline-hub.offline-hub{padding:18px 12px 28px}
+.offline-panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:14px}
+/* The create MODAL spaces its rows with a flex gap on its body; this panel reuses the
+   rows without that body, so each label sat on the control above it. */
+.offline-panel>.cm-row{margin-bottom:14px}
+/* Four games: two rows of two, rather than three and one stretched full width. */
+.offline-panel .cm-seg-wrap .cm-seg-btn{flex:1 1 calc(50% - 3px)}
+.offline-h{font-family:Cinzel,serif;color:var(--gold-light);font-size:1rem;margin:0 0 8px}
+.offline-note{display:block;color:var(--text-dim);font-size:13px;line-height:1.45;margin:0 0 10px}
+.offline-note.ok{color:#7fb069}
+.offline-note.err{color:#e08a55}
+.offline-save-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border)}
+.offline-save-row:first-of-type{border-top:none}
+.offline-save-info{font-size:14px;color:var(--text-dim)}
+.offline-save-info b{color:var(--text)}
+.offline-save-time{color:var(--text-muted)}
+.offline-save-btns{display:flex;gap:6px;flex-shrink:0}
+.offline-select{width:100%;max-width:280px}
+.offline-empty{text-align:center;opacity:.6;padding:40px 0}
+
+/* ─── Toast ─── */
+.toast{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);left:50%;transform:translateX(-50%);
+  max-width:min(30rem,calc(100vw - 32px));text-align:center;text-wrap:balance;line-height:1.4;
+  background:linear-gradient(158deg,#272319,#1d1a15);border:1px solid var(--gold);
+  box-shadow:inset 0 1px 0 rgba(255,240,215,.08),0 10px 26px -14px rgba(0,0,0,1);
+  padding:10px 20px;border-radius:var(--radius);font-family:'Cinzel','Cinzel Fallback',serif;
+  font-size:.8rem;color:var(--gold-light);z-index:999;pointer-events:none;animation:fadeup .3s ease}
+@keyframes fadeup{from{opacity:0;transform:translateX(-50%) translateY(10px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+@media(prefers-reduced-motion:reduce){.toast{animation:none}}

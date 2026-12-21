@@ -5,7 +5,7 @@
  * Render instance looked at a progress bar for ~25 seconds before seeing a menu
  * that needs no server at all, and even a warm visit paid ~1s (a 250ms ping that
  * aborts, a second ping, then a fixed 350ms delay). The shell now lands from
- * local state (shared/... see the boot effect in games/spender/Spender.jsx), and
+ * local state (shared/... see the boot effect in shell/Shell.jsx), and
  * the question moves here, to be asked only by what actually needs the answer.
  *
  * THE PROBE HOLDS ITS REQUEST OPEN. Render's free tier spins down when idle and

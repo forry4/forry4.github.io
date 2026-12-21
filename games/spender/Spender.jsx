@@ -1,104 +1,21 @@
+/* Spender (Splendor): the lobby, the board, review, Puzzles and offline games.
+ *
+ * Mounted by shell/Shell.jsx under the contract every game has — `{ myId, authUser,
+ * onExit }` — in one of three modes, which never change while it is mounted:
+ *   (default)   the online game at /spender; it owns the room segment of the URL
+ *   `puzzles`   the scripted endgames at /puzzles, on the same board, with no socket
+ *   `offline`   a saved local game (its record), played against the wasm engine
+ * Leaving any of them is `onExit`, which unmounts this: no mode cleans up for another.
+ */
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 // Every game socket goes through openSocket: it rides out a waking server (shared/backend.js).
 import { openSocket } from "../../shared/backend.js";
-import { fetchGameHistory, SESSION_EXPIRED, latestSession } from "../../shared/lobbyHistory.js";
-import { downloadPack, packReady, refreshOfflinePacks } from "../../shared/offlinePacks.js";
-import { isBackendAwake, whenBackendAwake, markBackendAwake } from "../../shared/backend.js";
-import { clearNotesOffline } from "../../notes/offlineStore.js";
-import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from "react";
-
-// The other games are CODE-SPLIT. Statically importing them put all four games plus
-// Books into one ~600KB chunk that every visitor downloaded just to see the home
-// menu — Vite warned about the chunk size on every build. Each is a self-contained
-// default-export component mounted at exactly one branch below, so lazy() is a
-// clean fit: its chunk is fetched when you actually open that game.
-//
-// STALE TAB AFTER A DEPLOY — the failure mode code-splitting introduces, and the
-// reason for the wrapper below. Chunk filenames carry a content hash, and GitHub
-// Pages does not keep the old ones. A tab left open across a deploy still holds the
-// PREVIOUS index chunk, so opening a game asks for e.g. SpenderDuel-<oldhash>.js,
-// gets a 404, and React surfaces "TypeError: Importing a module script failed" in the
-// error boundary. Before the split this could not happen: everything arrived in one
-// chunk at page load, and a stale tab simply kept running the old build.
-//
-// So: retry once (covers a transient network blip), then reload the page — which
-// fetches a fresh index.html with the CURRENT hashes and lands the user where they
-// were. The sessionStorage guard means a genuinely missing chunk reloads only once
-// and then shows the real error, instead of looping forever.
-// The guard is a TIMESTAMP, not a boolean. A boolean has to be cleared somewhere for a
-// tab that survives two deploys to heal twice — and clearing it on successful load
-// re-arms it immediately after the reload, which loops forever (measured: 284
-// navigations). A cooldown needs no reset: a second deploy minutes later is outside the
-// window and heals, while a chunk that is genuinely gone reloads once and then reports.
-const RELOADED_KEY = "spender_chunk_reloaded_at";
-const RELOAD_COOLDOWN_MS = 30_000;
-// Each screen's importer, by name, so the boot can start a deep link's chunk early.
-const CHUNK_IMPORTERS = {};
-const lazyChunk = (name, importer) => (CHUNK_IMPORTERS[name] = importer, lazy(() => importer().catch(() => importer()).catch((err) => {
-	let last = 0;
-	try { last = Number(sessionStorage.getItem(RELOADED_KEY)) || 0; } catch { /* private mode */ }
-	if (Date.now() - last > RELOAD_COOLDOWN_MS) {
-		try { sessionStorage.setItem(RELOADED_KEY, String(Date.now())); } catch {}
-		console.warn(`[chunk] ${name} failed to load (stale build?) — reloading once`);
-		window.location.reload();
-		return new Promise(() => {});   // never settles; the reload takes over
-	}
-	console.error(`[chunk] ${name} still failing after a reload — surfacing the error`);
-	throw err;
-})));
-
-const CastlesOfCrimson = lazyChunk("CastlesOfCrimson", () => import("../castles_of_crimson/CastlesOfCrimson.jsx"));
-const WhereWolf = lazyChunk("WhereWolf", () => import("../wherewolf/WhereWolf.jsx"));
-const SpenderDuel = lazyChunk("SpenderDuel", () => import("../spender_duel/SpenderDuel.jsx"));
-const Dontminion = lazyChunk("Dontminion", () => import("../dontminion/Dontminion.jsx"));
-const Dissonance = lazyChunk("Dissonance", () => import("../dissonance/Dissonance.jsx"));
-const RagTag = lazyChunk("RagTag", () => import("../rag_tag/RagTag.jsx"));
-const Orbit = lazyChunk("Orbit", () => import("../orbit/Orbit.jsx"));
-const BlackCastle = lazyChunk("BlackCastle", () => import("../black_castle/BlackCastle.jsx"));
-const SecretNames = lazyChunk("SecretNames", () => import("../secretnames/SecretNames.jsx"));
-const Pinch = lazyChunk("Pinch", () => import("../pinch/Pinch.jsx"));
-const PipMarket = lazyChunk("PipMarket", () => import("../pipmarket/PipMarket.jsx"));
-const Books = lazyChunk("Books", () => import("../../books/Books.jsx"));
-const Notes = lazyChunk("Notes", () => import("../../notes/Notes.jsx"));
-const Profile = lazyChunk("Profile", () => import("../../shared/Profile.jsx"));
-const Bridge = lazyChunk("Bridge", () => import("../../bridge/Bridge.jsx"));
-const BggFilter = lazyChunk("BggFilter", () => import("../../bggfilter/BggFilter.jsx"));
-const SteamFilter = lazyChunk("SteamFilter", () => import("../../steamfilter/SteamFilter.jsx"));
-const AstralGuide = lazyChunk("AstralGuide", () => import("../../astralguide/AstralGuide.jsx"));
-const LolStats = lazyChunk("LolStats", () => import("../../lolstats/LolStats.jsx"));
-const AnimeFilter = lazyChunk("AnimeFilter", () => import("../../animefilter/AnimeFilter.jsx"));
-const BoxPuzzles = lazyChunk("BoxPuzzles", () => import("../../boxpuzzles/BoxPuzzles.jsx"));
-const BossRush = lazyChunk("BossRush", () => import("../../bossrush/BossRush.jsx"));
-const HalcyonRift = lazyChunk("HalcyonRift", () => import("../../halcyon/HalcyonRift.jsx"));
-
-// The chunk behind each URL mode (shared/router.js). The boot calls its importer the
-// moment it reads a deep link, so the chunk downloads alongside the fonts and the
-// server probe instead of after the landing mounts. The same import() specifier is
-// one module, so lazy() later finds it already loaded (or in flight).
-const CHUNK_FOR_MODE = { coc: "CastlesOfCrimson", werewolf: "WhereWolf", duel: "SpenderDuel",
-	dontminion: "Dontminion", dissonance: "Dissonance", ragtag: "RagTag", orbit: "Orbit",
-	blackcastle: "BlackCastle", secretnames: "SecretNames", pinch: "Pinch", pipmarket: "PipMarket",
-	books: "Books", notes: "Notes", profile: "Profile", bridge: "Bridge", bggfilter: "BggFilter",
-	steamfilter: "SteamFilter", astral: "AstralGuide", lolstats: "LolStats",
-	animefilter: "AnimeFilter", boxpuzzles: "BoxPuzzles", halcyon: "HalcyonRift", bossrush: "BossRush" };
-const prefetchScreen = (mode) => {
-	const importer = CHUNK_IMPORTERS[CHUNK_FOR_MODE[mode]];
-	if (importer) importer().catch(() => {});   // a failure is lazyChunk's to handle at mount
-};
-
-const SIGNED_OUT_NOTICE = "You were signed out on this device. Sign in again to pick up where you left off.";
-
-// Shown while a game's chunk loads. Deliberately an empty full-height panel in the
-// site's dark background: each game injects its OWN stylesheet when it mounts, so
-// there is no shared CSS to rely on here, and painting nothing avoids a flash of
-// un-themed white and any layout shift when the real screen arrives.
-const GameChunkLoading = () => (
-	<div style={{ minHeight: "100vh", background: "#120c0d" }} />
-);
+import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { baseCss } from "../../shared/theme.js";
 import { lobbyCss, LobbyHeader, LobbyLoading, useBackendAwake, useOnBackendAwake, GameMenu, gameMenuCss, readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame,
 	useLastDifficulty,
 	LobbyBotTier,
-	createModalCss, CreateModal, CmRow, CmSeg, LobbyCreateRow, lobbyCreateRowCss, LobbyHero, LobbyUser,
+	timeAgo, createModalCss, CreateModal, CmRow, CmSeg, LobbyCreateRow, lobbyCreateRowCss, LobbyHero, LobbyUser,
 	RulesModal, rulesModalCss,
 	useProgressiveList, LobbySectionHd, LobbyOpenTitle, LobbyTabs, TurnBadge, LobbyMatchup, LobbyAction, useListFade,
 	WaitingRoom, waitingRoomCss, LobbyOpenActions, seatStateOf, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive } from "../../shared/lobby.jsx";
@@ -106,35 +23,12 @@ import SpenderRules from "./rules.jsx";
 import { GemToken, CardView, GEM_COLORS, GEM_LABELS, GEM_HEX,
 	splendorPanelCss, splendorCardCss, splendorCardExtraCss, splendorPillCss,
 	splendorLogCss } from "../../shared/splendor.jsx";
-import { parsePath, buildPath, pushPath, replacePath, subscribe, navigateTo, cameFromInsideApp, IN_APP } from "../../shared/router.js";
-// Site-shell screens, extracted out of this file (see shared/AuthScreen.jsx).
-import AuthScreen from "../../shared/AuthScreen.jsx";
-import { loadIdentity, readIdentity, writeIdentity, guestAfterLogin, isMember } from "../../shared/identity.js";
+import { parsePath, buildPath, pushPath, replacePath, subscribe } from "../../shared/router.js";
 import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
-import HomeScreen, { SITE_NAME, GAMES, HERO_RULE } from "../../shared/HomeScreen.jsx";
-import SiteHealth, { useUnackedAlerts } from "../../shared/SiteHealth.jsx";
 // The home card and Spender's own lobby must be the same colour; see shared/accents.js.
 import { GAME_ACCENTS } from "../../shared/accents.js";
 // Offline vs-AI: the local game driver (wasm engine + IndexedDB saves) — see offline.js.
-import { OFFLINE_AI_PID, createOfflineGame, loadOfflineGame, deleteOfflineGame,
-	listOfflineGames, offlineRoomData, applyOfflineMove } from "./offline.js";
-// CoC's offline driver: the hub creates its records; the CoC component plays them.
-import { createOfflineCocGame, COC_BOARD_NAMES } from "../castles_of_crimson/offline.js";
-// Duel's offline driver: same split — the hub creates, SpenderDuel plays.
-import { createOfflineDuelGame } from "../spender_duel/offline.js";
-// Dissonance's offline driver: the hub creates the record, the Dissonance
-// component plays it. Its referee is `classic.rs` in the same wasm the search
-// pool uses -- see games/dissonance/offline.js.
-import { createOfflineDissonanceGame } from "../dissonance/offline.js";
-// Dissonance's PAPER SCORECARD, in the offline hub. EAGER, not a lazy chunk,
-// and that is the whole point of it being here: a lazy chunk is only cached
-// once it has been fetched, so a card meant for a table with no signal would
-// be missing exactly when it is wanted. The entry chunk is fetched on every
-// load and cache-first in the service worker, so this rides along for ~6KB.
-// It carries its own stylesheet (bidpad.css + scorecard.css) and needs no
-// room, no board and no network — `catalog` is optional and pricing.js
-// falls back to the shipped classic list.
-import DissonanceScorecard from "../dissonance/scorecard.jsx";
+import { deleteOfflineGame, offlineRoomData, applyOfflineMove } from "./offline.js";
 
 // CSS lives in the sibling .css file(s) imported below, NOT in a JS template
 // literal. `?inline` hands us the stylesheet as a STRING, so it is still injected
@@ -148,32 +42,12 @@ import _cssText from "./Spender.css?inline";
 const WS_BASE = import.meta.env.VITE_WS_URL || "ws://localhost:8000/ws";
 const HTTP_BASE = WS_BASE.replace(/^ws/, "http").replace(/\/ws$/, "");
 
-// ─── Site identity ─────────────────────────────────────────────────────────
-// Registry of games shown on the home menu. Add future games here — each tile
-// routes to its own `screen`. `status: "ready"` is playable; "soon" shows a
-// Coming Soon placeholder. Spender's lobby is its "browser" spenderScreen.
-
-// URL path segment 1 ↔ shell screen (shared/router.js). Always translate through these
-// tables — GAMES[].id ≠ path for wherewolf; Spender is one site-level screen now.
-// The shell owns segment 1; each sub-game owns its own segment 2 (room id). The Spender
-// Spender's own waiting/game map to "spender" (or "puzzles" while puzzling) in applyPopRoute.
-const SCREEN_FOR_MODE = { spender: "spender", coc: "coc", werewolf: "werewolf", duel: "duel", dontminion: "dontminion", dissonance: "dissonance", ragtag: "ragtag", orbit: "orbit", blackcastle: "blackcastle", secretnames: "secretnames", pinch: "pinch", pipmarket: "pipmarket", books: "books", notes: "notes", profile: "profile", puzzles: "puzzles", bridge: "bridge", bggfilter: "bggfilter", steamfilter: "steamfilter", boxpuzzles: "boxpuzzles", astral: "astral", lolstats: "lolstats", animefilter: "animefilter", halcyon: "halcyon", bossrush: "bossrush", offline: "offline", login: "login" };
-const MODE_FOR_SCREEN = { home: "home", spender: "spender", coc: "coc", werewolf: "werewolf", duel: "duel", dontminion: "dontminion", dissonance: "dissonance", ragtag: "ragtag", orbit: "orbit", blackcastle: "blackcastle", secretnames: "secretnames", pinch: "pinch", pipmarket: "pipmarket", books: "books", notes: "notes", profile: "profile", puzzles: "puzzles", bridge: "bridge", bggfilter: "bggfilter", steamfilter: "steamfilter", boxpuzzles: "boxpuzzles", astral: "astral", lolstats: "lolstats", animefilter: "animefilter", halcyon: "halcyon", bossrush: "bossrush", offline: "offline", login: "login" };
-
-// Per-game emblem — inline SVG tinted via currentColor (=the card's --accent), so no
-// raster asset / CDN (keeps the self-hosted, no-CLS constraint). Small motifs that read
-// the game: cut gem / castle gate / crescent moon / crown.
-
 // ─── Constants ─────────────────────────────────────────────────────────────
 // GEM_COLORS / GEM_LABELS / GEM_HEX now come from shared/splendor.jsx (imported
 // above) so Spender and Spender Duel can't drift apart on the palette.
-// Frontend-only display names for the AI variants (wire codes stay H2/H3/S).
-const AI_PERSONAS = { H2: "Henry", H3: "Herald", S: "Steve", N: "Nina" };
-// variant code -> tier word, in shared/botTiers.js so the profile page reads the same map.
-import { SPENDER_AI_TIERS as AI_TIERS } from "../../shared/botTiers.js";
-// One error boundary per lazily loaded screen: a crash inside a game draws the shared
-// crash screen there and leaves the shell, and the way home, intact.
-import { ScreenBoundary } from "../../shared/CrashScreen.jsx";
+// variant code -> tier word and persona name, in shared/botTiers.js so the profile page
+// and the offline hub read the same maps.
+import { SPENDER_AI_TIERS as AI_TIERS, SPENDER_AI_PERSONAS as AI_PERSONAS } from "../../shared/botTiers.js";
 // The variants the create modal OFFERS, weakest first — the pill row is built
 // from this, and it is what a remembered last-played variant is validated
 // against (a retired code must not restore as a live selection).
@@ -220,14 +94,6 @@ function playPing() {
 		osc.start(now);
 		osc.stop(now + 0.34);
 	} catch {}
-}
-function timeAgo(ts) {
-	if (!ts) return "";
-	const diff = Math.floor(Date.now() / 1000) - ts;
-	if (diff < 60) return "just now";
-	if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-	if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-	return `${Math.floor(diff / 86400)}d ago`;
 }
 function bonusesFrom(purchased) {
 	const b = emptyGems();
@@ -824,163 +690,31 @@ function useWebSocket(onMessage, { onOpen, onClose } = {}) {
 
 // ─── Main App ──────────────────────────────────────────────────────────────
 
-// ─── The offline hub's Read section ────────────────────────────────────────
-// Whether each screen has something to show with no connection. The keys are the
-// ones those screens write (Books.jsx / Notes.jsx / Profile.jsx), read here rather
-// than imported so the menu does not pull their lazy chunks in.
-const lsHas = (key) => { try { return localStorage.getItem(key) != null; } catch { return false; } };
-function offlineReadRows(authUser, readingPack) {
-	const member = isMember(authUser);
-	const online = typeof navigator === "undefined" || navigator.onLine !== false;
-	const saved = (has, none) => (has ? "a copy is on this device" : online ? none : "no copy on this device yet");
-	const packed = (id, label, verb) => ({
-		id, label, verb, enabled: readingPack || online,
-		state: readingPack ? "on this device" : online ? "online — use Downloads to keep it" : "not downloaded",
-	});
-	return [
-		packed("puzzles", "Spender Puzzles", "Play"),
-		packed("bridge", "Bridge", "Read"),
-		packed("bggfilter", "BGG Filter", "Browse"),
-		packed("steamfilter", "Steam Filter", "Browse"),
-		packed("astral", "Astral Ascent Guide", "Browse"),
-		packed("lolstats", "LoL Stats", "Browse"),
-		packed("animefilter", "Anime Filter", "Browse"),
-		{ id: "books", label: "Books", verb: "Read", enabled: online || lsHas("books.offline.v1"),
-			state: saved(lsHas("books.offline.v1"), "open it once online to keep a copy") },
-		member
-			? { id: "notes", label: "Notes", verb: "Read", enabled: online || lsHas(`notes.tree.${authUser.id}`),
-				state: saved(lsHas(`notes.tree.${authUser.id}`), "open it once online to keep a copy") }
-			: { id: "notes", label: "Notes", verb: "Read", enabled: false, state: "sign in (online) to use Notes" },
-		member
-			? { id: "profile", label: "Your profile", verb: "View", enabled: online || lsHas(`profile.history.${authUser.id}`),
-				state: saved(lsHas(`profile.history.${authUser.id}`), "open it once online to keep a copy") }
-			: { id: "profile", label: "Your profile", verb: "View", enabled: false, state: "profiles are for registered players" },
-	];
-}
-
-// ─── What the offline hub can download ─────────────────────────────────────
-// Everything else on the page is cached opportunistically by sw.js, but these are
-// only ever fetched lazily — a cold install has no engine and no screen for them.
-// Each pack is downloaded, recorded and kept across deploys by shared/offlinePacks.js:
-//   urls   — static files (paths under BASE_URL), fetched with cache:"reload"
-//   chunks — the screen's own code, loaded through the service worker so it is kept
-//   warm   — backend data the screen reads from browser storage (the SW cannot keep it)
-// PER PACK: nobody pays for engines they don't play (CoC's model bins are ~4x the
-// other games combined). Each carries the fonts too (tiny, and any single download
-// must make its screens FULLY offline). Sizes are the real gzip'd transfer, rounded up.
-const OFFLINE_FONT_URLS = ["fonts/cinzel.latin.woff2", "fonts/crimsonpro.latin.woff2", "fonts/crimsonpro-italic.latin.woff2"];
-const OFFLINE_PACKS = {
-	spender: {
-		label: "Spender", size: "~1 MB",
-		urls: ["wasm/spender-worker.js", "wasm/spender_core.js", "wasm/spender_core_bg.wasm", ...OFFLINE_FONT_URLS],
-	},
-	coc: {
-		label: "Castles of Crimson", size: "~5 MB",
-		urls: ["wasm/coc-worker.js", "wasm/coc_core.js", "wasm/coc_core_bg.wasm",
-			"wasm/coc_pv_model.bin", "wasm/coc_pv_model_hard.bin", ...OFFLINE_FONT_URLS],
-		chunks: [() => import("../castles_of_crimson/CastlesOfCrimson.jsx")],
-		warm: () => fetch(`${HTTP_BASE}/coc/boards`).then((r) => r.json())
-			.then((data) => { try { localStorage.setItem("coc_boards_v1", JSON.stringify(data)); } catch {} }),
-	},
-	dissonance: {
-		label: "Dissonance", size: "~350 KB",
-		// The SMALLEST of the four, and the only one whose wasm is both the
-		// AI and the referee: `classic.rs` runs the room offline, so there is
-		// no engine to download beside the search.
-		urls: ["wasm/dissonance-worker.js", "wasm/dissonance.js", "wasm/dissonance_bg.wasm", ...OFFLINE_FONT_URLS],
-		chunks: [() => import("../dissonance/Dissonance.jsx")],
-		warm: () => fetch(`${HTTP_BASE}/dissonance/catalog`).then((r) => r.json())
-			.then((d) => { try { localStorage.setItem("dis_catalog", JSON.stringify(d)); } catch {} }),
-	},
-	duel: {
-		label: "Spender Duel", size: "~1 MB",
-		urls: ["wasm/duel-worker.js", "wasm/duel_core.js", "wasm/duel_core_bg.wasm", ...OFFLINE_FONT_URLS],
-		chunks: [() => import("../spender_duel/SpenderDuel.jsx")],
-		// Same key + shape SpenderDuel.jsx's own catalog cache uses (the full /catalog body).
-		warm: () => fetch(`${HTTP_BASE}/duel/catalog`).then((r) => r.json())
-			.then((d) => { try { if (d.ok) localStorage.setItem("duel_catalog", JSON.stringify(d)); } catch {} }),
-	},
-	// THE READING PACK — the hub's Read section. Puzzles and the BGG data are static
-	// files; Books, Notes and your profile are backend data, so each screen keeps its
-	// own copy whenever it is used online, and `warm` takes one now so a fresh
-	// download is complete without visiting each screen first.
-	reading: {
-		label: "Puzzles, Bridge, BGG & Steam Filters, Astral Ascent Guide, LoL Stats, Anime Filter, Books, Notes & profile", size: "~3.2 MB",
-		urls: ["data/puzzles.json", "data/bgg-filter.json", "data/bgg-prices.json", "data/steam-filter.json", "data/steam-prices.json", "data/astral-guide.json",
-			"data/lol-worlds.json", "data/lol-champs-index.json", "data/anime-filter.json", ...OFFLINE_FONT_URLS],
-		chunks: [
-			() => import("../../books/Books.jsx"), () => import("../../notes/Notes.jsx"),
-			() => import("../../bridge/Bridge.jsx"),
-			() => import("../../shared/Profile.jsx"), () => import("../../bggfilter/BggFilter.jsx"),
-			() => import("../../steamfilter/SteamFilter.jsx"), () => import("../../astralguide/AstralGuide.jsx"),
-			() => import("../../lolstats/LolStats.jsx"), () => import("../../animefilter/AnimeFilter.jsx"),
-		],
-		warm: async ({ authUser }) => {
-			const [books, notes, profile] = await Promise.all([
-				import("../../books/Books.jsx"), import("../../notes/Notes.jsx"), import("../../shared/Profile.jsx")]);
-			// The refreshed data files live in the data store, and fetchData writes the
-			// store's copy over the bundled one the service worker just precached (see
-			// shared/dataUrl.js) — so this pack holds the fresh data, not the build's.
-			// LoL Stats' year files are named by its index, so a new year joins the pack
-			// without a code change.
-			const { fetchData } = await import("../../shared/dataUrl.js");
-			const storeFiles = ["bgg-filter.json", "bgg-prices.json", "steam-filter.json", "steam-prices.json",
-				"lol-worlds.json", "anime-filter.json"].map((f) => fetchData(f));
-			const lolYears = fetchData("lol-champs-index.json")
-				.then((ix) => Promise.all(ix.years.map((y) => fetchData(`lol-champs-${y.year}.json`))));
-			await Promise.allSettled([books.saveOfflineCopy?.(authUser), notes.saveOfflineCopy?.(authUser),
-				profile.saveOfflineCopy?.(authUser), lolYears, ...storeFiles]);
-		},
-	},
-};
-
-export default function SpenderApp() {
-	// ── Persistent identity ────────────────────────────────────────────────
-	// There is always one (shared/identity.js): an account, or the guest every
-	// visitor is until they sign in. `myId` is the seat id every game plays under.
-	const [authUser, setAuthUser] = useState(loadIdentity);
-	const myId = authUser.id;
-	const [authNotice, setAuthNotice] = useState("");
+export default function Spender({ myId, authUser, onExit, puzzles = false, offline: offlineStart = null }) {
+	const offline = !!offlineStart;       // a local save drives the board, with no socket
+	const online = !puzzles && !offline;
 	const backendAwake = useBackendAwake();
 
 	// ── Screen & room state ────────────────────────────────────────────────
-	// SITE-LEVEL mode only: loading | login | home | spender | coc | werewolf | duel |
-	// books | puzzles. `screen` used to ALSO carry Spender's own browser/waiting/game,
-	// conflating "which part of the site am I in" with "which Spender screen" — which is
-	// what made the shell impossible to lift out of this file. Spender's own screen now
-	// lives in `spenderScreen` and is only meaningful while screen === "spender".
-	const [screen, setScreen] = useState("loading");
-	// The owner's Site health panel: its unread-alert count badges the Home tile, and
-	// is re-read each time Home shows so it is never an hour stale.
-	const [siteAlerts, refreshSiteAlerts] = useUnackedAlerts(authUser);
-	const [siteHealthOpen, setSiteHealthOpen] = useState(false);
-	useEffect(() => { if (screen === "home") refreshSiteAlerts(); }, [screen, refreshSiteAlerts]);
-	// Home now shows before the server answers, so on a cold start that first read is
-	// refused; read again the moment it is up, or the owner's badge sits at 0.
-	useOnBackendAwake(() => { if (screenRef.current === "home") refreshSiteAlerts(); });
-	const [spenderScreen, setSpenderScreen] = useState("browser");   // browser | waiting | game
+	// "opening" is a puzzle or a saved game being loaded; both then live on "game".
+	const [spenderScreen, setSpenderScreen] = useState(online ? "browser" : "opening");   // opening | browser | waiting | game
 	// a room connect is in flight (create / join / continue / deep-link) — while it
 	// is AND we're still on the lobby, show the spinner instead of the lobby, so a
 	// reconnect doesn't flash the lobby then snap into the game (matches CoC).
-	const [connecting, setConnecting] = useState(false);
+	const [connecting, setConnecting] = useState(!!(online && parsePath().room));
 
-	// Enter one of Spender's own screens. Always sets BOTH, so the two can never drift
-	// (a bare setSpenderScreen while the site is on, say, /coc would render nothing).
-	// NOTE: a puzzle also runs on "game" — with puzzling=true and no socket.
-	const goSpender = (sub) => { setScreen("spender"); setSpenderScreen(sub); };
 	const [modalCard, setModalCard] = useState(null);
 	const [roomId, setRoomId] = useState("");
 	const [roomData, setRoomData] = useState(null);
-	// A Spender room id arriving from the URL (deep link / popstate Forward) — consumed by
-	// the deep-entry effect once the browser (lobby) screen is up. Plain /spender never
-	// sets it, preserving the deliberate no-auto-resume-on-mount design.
-	const [deepRoom, setDeepRoom] = useState(null);
+	// A room id arriving from the URL (deep link / popstate Forward), consumed by the
+	// deep-entry effect once the lobby is up. Plain /spender never sets it, preserving the
+	// deliberate no-auto-resume-on-mount design.
+	const [deepRoom, setDeepRoom] = useState(() => (online ? parsePath().room : null));
 	// ── Game review / replay (read-only rewind of a finished game) ──
 	const [reviewing, setReviewing] = useState(false);            // viewing a finished game's board + log
 	const [replaySnapshots, setReplaySnapshots] = useState(null); // [{turn,mover,move,game}], or null = no turn-by-turn
 	const [replayTurn, setReplayTurn] = useState(null);           // which past turn drives the board; null = final
 	// ── Puzzle mode (scripted endgame: find the unique winning line vs S) ──
-	const [puzzling, setPuzzling] = useState(false);     // in a puzzle (drives the game screen, no socket)
 	const [puzzle, setPuzzle] = useState(null);          // the loaded puzzle file
 	const [puzHeroPid, setPuzHeroPid] = useState(null);  // the hero's pid in the puzzle's own labeling
 	const [puzStep, setPuzStep] = useState(0);           // index of the next step to resolve
@@ -997,38 +731,7 @@ export default function SpenderApp() {
 	const [puzFailMove, setPuzFailMove] = useState(null);          // the wrong move the player just tried
 	const [pinged, setPinged] = useState(false);                  // a ping arrived while the tab was hidden (drives the "waiting for you" tab alert)
 	// ── Offline vs-AI mode (local wasm engine, no socket, IndexedDB saves) ──
-	const [offline, setOffline] = useState(false);       // an offline SPENDER game drives the game screen (like puzzling)
-	const [offlineRecord, setOfflineRecord] = useState(null);   // the saved-game record (offline.js shape)
-	const [offlineGames, setOfflineGames] = useState(null);     // hub list (null = loading)
-	const [offlineGameSel, setOfflineGameSel] = useState("spender"); // hub New Game: which game
-	const [offlineVariant, setOfflineVariant] = useState("N");  // Spender tier — only the
-	const [offlineWin, setOfflineWin] = useState(15);           //   client-WASM tiers exist offline
-	const [offlineCocTier, setOfflineCocTier] = useState("expert"); // CoC tier (hard|expert)
-	const [offlineCocMyBoard, setOfflineCocMyBoard] = useState("1");  // CoC board picks
-	const [offlineCocOppBoard, setOfflineCocOppBoard] = useState("1");
-	const [offlineDuelTier, setOfflineDuelTier] = useState("expert"); // Duel tier (hard|expert)
-	// A CoC/Duel offline game in play: the shell mounts that game's component with this
-	// record (they own their whole screen, unlike Spender whose game screen lives here).
-	const [offlinePlay, setOfflinePlay] = useState(null);
-	// Per-game download state: {spender|coc|duel: null | {done,total} | "ok" | "err"}
-	// "ok" for a pack already downloaded for THIS build — the button used to reset to
-	// "Download" on every visit, which read as though the download had not happened.
-	const [precacheState, setPrecacheState] = useState(() => Object.fromEntries(
-		Object.keys(OFFLINE_PACKS).filter(packReady).map((k) => [k, "ok"])));
-	// KEEP THE DOWNLOADS ACROSS DEPLOYS. Every deploy's service worker deletes the last
-	// build's cache, downloads included; once per page load, a few seconds after the site
-	// is up online, re-fetch whatever this device downloaded under an older build.
-	const packsRefreshedRef = useRef(false);
-	useEffect(() => {
-		if (packsRefreshedRef.current || screen === "loading" || screen === "login") return undefined;
-		const t = setTimeout(() => {
-			packsRefreshedRef.current = true;
-			refreshOfflinePacks(OFFLINE_PACKS, { authUser }).catch(() => {});
-		}, 4000);
-		return () => clearTimeout(t);
-	}, [screen, authUser]);
-	// Dissonance's paper scorecard, opened from the hub (see the import).
-	const [offlineCard, setOfflineCard] = useState(false);
+	const [offlineRecord, setOfflineRecord] = useState(offlineStart);   // the saved-game record (offline.js shape)
 
 	// ── Derived game state (must be before useEffect hooks that use `game`) ──
 	const liveGame = roomData?.game;
@@ -1118,8 +821,6 @@ export default function SpenderApp() {
 		try { return localStorage.getItem("spender_show_ai_vals") === "1"; } catch { return false; }
 	});
 
-	// ── Auth form state ────────────────────────────────────────────────────
-
 	// ── Browser state ──────────────────────────────────────────────────────
 	const [openGames, setOpenGames] = useState(() => readLobbyCache("spender", myId, "open", []));
 	const [activeGames, setActiveGames] = useState(() => readLobbyCache("spender", myId, "active", []));   // ALL in-progress games (yours + others')
@@ -1169,7 +870,7 @@ export default function SpenderApp() {
 		} catch { /* keep what is on screen */ }
 		setBrowserLoading(false);
 	}, [myId]);
-	useOnBackendAwake(() => { if (screenRef.current === "spender") fetchGames(authUser); });
+	useOnBackendAwake(() => { if (online) fetchGames(authUser); });
 
 	// ── handleMessage ──────────────────────────────────────────────────────
 	const handleMessage = useCallback((msg) => {
@@ -1196,19 +897,19 @@ export default function SpenderApp() {
 		}
 		if (msg.type === "created") {
 			setRoomData(msg.room);
-			if (inGame(msg.room?.status)) goSpender("game");
-			else goSpender("waiting");
+			if (inGame(msg.room?.status)) setSpenderScreen("game");
+			else setSpenderScreen("waiting");
 		} else if (msg.type === "joined") {
 			setRoomData(msg.room);
-			if (inGame(msg.room?.status)) goSpender("game");
-			else goSpender("waiting");
+			if (inGame(msg.room?.status)) setSpenderScreen("game");
+			else setSpenderScreen("waiting");
 		} else if (msg.type === "reconnected") {
 			setRoomData(msg.room);
-			if (inGame(msg.room.status)) goSpender("game");
-			else goSpender("waiting");
+			if (inGame(msg.room.status)) setSpenderScreen("game");
+			else setSpenderScreen("waiting");
 		} else if (msg.type === "room_update") {
 			setRoomData(msg.room);
-			if (inGame(msg.room.status) && spenderScreen !== "game") goSpender("game");
+			if (inGame(msg.room.status) && spenderScreen !== "game") setSpenderScreen("game");
 		} else if (msg.type === "ping") {
 			// Another player tapped your player box (or you tapped theirs) → chime.
 			playPing();
@@ -1245,7 +946,7 @@ export default function SpenderApp() {
 			if (gone && authUser) fetchGames(authUser);
 			setToast(msg.message);
 		}
-	}, [myId, screen, roomId, authUser, fetchGames]);
+	}, [myId, spenderScreen, roomId, authUser, fetchGames]);
 
 	// ── WebSocket ──────────────────────────────────────────────────────────
 	const pendingActionRef = useRef(null);
@@ -1269,7 +970,7 @@ export default function SpenderApp() {
 
 	// ── Mount: do NOT auto-resume a saved game ─────────────────────────────
 	// Auto-reconnecting on load snapped you from the home/lobby straight into the game
-	// (the async "reconnected"/"room_update" forced goSpender("game")) — jarring. Resume
+	// (the async "reconnected"/"room_update" forced setSpenderScreen("game")) — jarring. Resume
 	// is now EXPLICIT via the lobby's Resume/Continue buttons (handleContinue connects +
 	// enters). Keep only the disconnect cleanup so an explicit connection tears down on
 	// unmount.
@@ -1280,57 +981,36 @@ export default function SpenderApp() {
 	// ── Reconnect when tab becomes visible (iOS kills WS in background) ────
 	const roomIdRef = useRef(roomId);
 	roomIdRef.current = roomId;
-	const screenRef = useRef(screen);
-	screenRef.current = screen;
 	const spenderScreenRef = useRef(spenderScreen);
 	spenderScreenRef.current = spenderScreen;
 	const reviewingRef = useRef(reviewing);
 	reviewingRef.current = reviewing;
-	// A puzzle drives the "game" screen with roomId set to the puzzle id but NO socket
-	// (it's a local scripted line). Without this ref the visibility reconnect below would
-	// fire during a puzzle and open a bogus WS to a room named after the puzzle, whose
-	// server reply replaces roomData and wipes the puzzle board.
-	const puzzlingRef = useRef(puzzling);
-	puzzlingRef.current = puzzling;
-	// An offline game also drives the "game" screen with NO socket (roomId = the local save
-	// id) — same reasons as puzzlingRef: the visibility reconnect must never open a WS to a
-	// room named after a local save, and popstate must treat it as its own site-level mode.
-	const offlineRef = useRef(offline);
-	offlineRef.current = offline;
+	// The same mirror for the save, which the AI's reply lands on after an await.
 	const offlineRecordRef = useRef(offlineRecord);
 	offlineRecordRef.current = offlineRecord;
-	const offlinePlayRef = useRef(offlinePlay);
-	offlinePlayRef.current = offlinePlay;
 	// Fresh-closure mirror for the AI-dispatch effect's offline fork (the effect's deps are
 	// tuned for the online path; a ref keeps the fork from widening them).
 	const submitOfflineAiMoveRef = useRef(null);
 
 	// ── URL routing (shared/router.js) ─────────────────────────────────────
-	// Segment 1 (game mode) is owned HERE; each sub-game owns its own segment 2 (room id).
-	const initialRouteRef = useRef(parsePath());   // parsed once at first render; the boot lands on it
-	const applyPopRouteRef = useRef(() => {});     // fresh-closure mirror for the mount-once popstate effect
+	// The shell owns segment 1; this owns segment 2, the room, while online.
 	// A URL-driven room attempt in flight ({rid, retried}): its failure falls back to the
 	// lobby (replacePath /spender + toast) instead of leaving a dead room URL; a stale
 	// reconnect token is retried ONCE as a plain join (invite-link case).
 	const urlAttemptRef = useRef(null);
-	useEffect(() => subscribe((route) => {
-		// Back/Forward. While still booting, just retarget the landing; otherwise
-		// apply the route now.
-		if (screenRef.current === "loading") { initialRouteRef.current = route; return; }
-		applyPopRouteRef.current(route);
-	}), []); // eslint-disable-line react-hooks/exhaustive-deps
+	const applyPopRef = useRef(() => {});     // fresh-closure mirror for the mount-once popstate effect
+	useEffect(() => (online ? subscribe((route) => applyPopRef.current(route)) : undefined), []); // eslint-disable-line react-hooks/exhaustive-deps
 
 	useEffect(() => {
 		const handleVisibility = () => {
 			// Only auto-reconnect when actively on the game screen — otherwise tabbing
 			// back would dump a lobby/waiting user into a stale waiting room. Never while
-			// reviewing a finished game or playing a puzzle (neither has a live socket —
-			// a reconnect would be spurious and, in a puzzle, clobbers the board).
-			if (document.visibilityState === "visible"
-				&& screenRef.current === "spender" && spenderScreenRef.current === "game"
+			// reviewing a finished game, and never for a puzzle or a local save: neither has
+			// a socket, `roomId` there is a puzzle's or a save's id, and the server's reply
+			// to a room of that name would replace the board.
+			if (document.visibilityState === "visible" && online
+				&& spenderScreenRef.current === "game"
 				&& !reviewingRef.current
-				&& !puzzlingRef.current
-				&& !offlineRef.current
 				&& roomIdRef.current
 				&& getReadyState() !== WebSocket.OPEN) {
 				connect(`${WS_BASE}/${roomIdRef.current}/${myId}`);
@@ -1470,7 +1150,7 @@ export default function SpenderApp() {
 					console.info(`[client-AI] ${contrib} workers, ${sims} sims in ${ms}ms ->`, mv);
 					// Offline: the move is applied locally by the driver instead of submitted —
 					// the browser IS the server here. Same search, same move, different sink.
-					if (offlineRef.current) submitOfflineAiMoveRef.current?.(mv);
+					if (offline) submitOfflineAiMoveRef.current?.(mv);
 					else send({ action: "ai_move", move: mv });
 				}
 			} catch {}
@@ -1526,12 +1206,12 @@ export default function SpenderApp() {
 	}, [humanGame, myTurn]);
 
 	useEffect(() => {
-		if (screen === "spender" && spenderScreen === "browser" && authUser) fetchGames(authUser);
-	}, [screen]); // eslint-disable-line react-hooks/exhaustive-deps
+		if (online) fetchGames(authUser);
+	}, []); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// The game you just finished leaves Active and joins History the moment it
 	// ENDS, not when the lobby next loads — see useFinishedGameSync (shared kit).
-	useFinishedGameSync(roomData?.status === "over", roomData?.room_id, (rid) => {
+	useFinishedGameSync(online && roomData?.status === "over", roomData?.room_id, (rid) => {
 		dropLobbyGame("spender", myId, "active", rid, setActiveGames);
 		if (authUser) fetchGames(authUser);
 	});
@@ -1574,108 +1254,12 @@ export default function SpenderApp() {
 		const vp = document.querySelector('meta[name="viewport"]');
 		if (!vp) return;
 		const base = "width=device-width, initial-scale=1.0";
-		if (screen === "spender" && spenderScreen === "game") vp.setAttribute("content", base + ", maximum-scale=1.0, user-scalable=no");
+		// Puzzles and local games only. An online game has not been pinned since the shell's
+		// `screen` stopped changing between the lobby and the board, and pinning takes
+		// pinch-zoom away, so it was left that way when this file was split.
+		if (!online && spenderScreen === "game") vp.setAttribute("content", base + ", maximum-scale=1.0, user-scalable=no");
 		return () => vp.setAttribute("content", base);
-	}, [screen]);
-
-	// ── Boot: land from LOCAL state, never wait for the server ──────────────
-	// The first screen used to be gated on the backend: ping /games (250ms race),
-	// show "Waking the server…" and poll until a 200, validate the session, wait for
-	// the fonts, then a fixed 350ms — ~23s of progress bar on a cold Render instance
-	// and ~1s even when warm, in front of a menu that needs no server at all.
-	// Now: the URL decides where the visitor lands — Home, or a deep link — as soon as
-	// the fonts are in, and as WHOEVER THIS DEVICE ALREADY IS: an account, or a guest.
-	// Nobody is stopped at a sign-in screen first; that is a page a guest opens, from
-	// "Log in" beside their name. Everything that needs the server asks
-	// shared/backend.js, whose /health probe webapp/main.jsx started at load.
-	useEffect(() => {
-		if (screen !== "loading") return;
-		let cancelled = false;
-		// Wait for the web fonts (Cinzel/Crimson) to actually finish loading before
-		// revealing a real screen, so the first paint already uses them — otherwise the
-		// page paints in the fallback serif then "snaps" wider when the fonts swap in.
-		// document.fonts.load() is what TRIGGERS + awaits the load (document.fonts.ready
-		// alone resolves early, since the blank loading screen has no text to pull the
-		// fonts). Capped at 1.5s so a slow/failed font load never blocks the app; on
-		// reload the fonts are cached, so this resolves ~instantly.
-		const waitFonts = async () => {
-			try {
-				if (!document.fonts?.load) return;
-				await Promise.race([
-					Promise.all([
-						document.fonts.load('700 1rem Cinzel'),
-						document.fonts.load('600 1rem Cinzel'),
-						document.fonts.load('400 1rem Cinzel'),
-						document.fonts.load('400 1rem "Crimson Pro"'),
-						// the ITALIC face is a separate file and a separate
-						// display:optional decision — leaving it out of the gate
-						// (and out of index.html's preloads) is what made every
-						// italic on the site render in the heavier Georgia
-						// fallback until a reload warmed the cache
-						document.fonts.load('italic 400 1rem "Crimson Pro"'),
-					]),
-					new Promise(r => setTimeout(r, 1500)),
-				]);
-			} catch {}
-		};
-		const route = initialRouteRef.current;
-		// A deep link's screen is a lazy chunk: start fetching it NOW, alongside the
-		// fonts and the probe, rather than after the landing mounts its <Suspense>.
-		prefetchScreen(route.game);
-		// OFFLINE route: identity is local (a guest, or a cached login) and needs no
-		// network, so it never checks the session either.
-		if (route.game !== "offline") checkStoredSession(authUser);
-		(async () => {
-			await waitFonts();
-			// Read the route AFTER the fonts: a session the check has already found
-			// dead has retargeted the landing to sign-in in the meantime.
-			if (!cancelled) enterRoute(initialRouteRef.current);
-		})();
-		return () => { cancelled = true; };
-	}, [screen]); // eslint-disable-line react-hooks/exhaustive-deps
-
-	// Validate a stored login in the BACKGROUND. The token can be silently dead
-	// (unused for 90 days, or logged out — each device has its own session, see
-	// core.auth), which downgrades every authenticated request to anonymous while the
-	// UI still shows you logged in. Same rules as when this gated the boot:
-	//  - ok:true refreshes the cached identity (name / is_admin);
-	//  - a definite ok:false ends the stale login and sends the player to sign-in
-	//    (through the SESSION_EXPIRED path every lobby already uses, which returns
-	//    them to this route once they sign in and says why on the sign-in screen);
-	//  - a transport error, a 5xx or a non-JSON body NEVER signs anyone out: it waits
-	//    for the server to answer and asks again, a few times, then lets it be.
-	// It runs alongside the /health probe rather than after it; a cold start holds
-	// this request open just the same, and a success here marks the server awake.
-	const checkStoredSession = (user) => {
-		if (!isMember(user)) return;
-		(async () => {
-			for (let attempt = 0; attempt < 4; attempt++) {
-				let data = null;
-				try {
-					const res = await fetch(`${HTTP_BASE}/auth/session`,
-						{ headers: { Authorization: `Bearer ${user.session_token}` } });
-					if (res.ok || (res.status >= 400 && res.status < 500)) data = await res.json();
-				} catch { data = null; }
-				const current = readIdentity();
-				// Signed out, or signed in as someone else, while this was in flight.
-				if (!current || current.id !== user.id || current.session_token !== user.session_token) return;
-				if (data?.ok && data.user) {
-					markBackendAwake();
-					setAuthUser(writeIdentity({ ...current, name: data.user.name, is_admin: !!data.user.is_admin }));
-					return;
-				}
-				if (data && data.ok === false) {
-					markBackendAwake();
-					window.dispatchEvent(new CustomEvent(SESSION_EXPIRED,
-						{ detail: { ...user, notice: SIGNED_OUT_NOTICE } }));
-					return;
-				}
-				// No answer: wait for the server (or a short pause if it is up), then retry.
-				if (!isBackendAwake()) await whenBackendAwake();
-				else await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
-			}
-		})();
-	};
+	}, [online, spenderScreen]);
 
 	// ── Gem flash when bank count drops ───────────────────────────────────────
 	const prevBankRef = useRef(null);
@@ -1922,86 +1506,6 @@ export default function SpenderApp() {
 		return { name, action: mv.type };
 	}
 
-	// ── Auth actions ───────────────────────────────────────────────────────
-	// The FORM lives in shared/AuthScreen.jsx, at /login; the shell keeps identity
-	// (shared/identity.js). Signing in only changes WHO: the effect below is what
-	// leaves the screen, so every way of becoming an account while on it — the form,
-	// Forward into /login when already signed in, a typed /login — exits the same way.
-	const handleAuthenticated = (user) => setAuthUser(writeIdentity(user));
-
-	// Back to wherever "Log in" was pressed; opened cold (a typed URL), to Home.
-	const leaveLogin = () => {
-		if (cameFromInsideApp()) { window.history.back(); return; }
-		replacePath(buildPath("home"));
-		setScreen("home");
-	};
-	useEffect(() => {
-		if (screen === "login" && !authUser.guest) leaveLogin();
-		// The notice explains one arrival at sign-in; it does not outlive the visit.
-		if (screen !== "login") setAuthNotice("");
-	}, [screen, authUser]); // eslint-disable-line react-hooks/exhaustive-deps
-
-	// Only Home offers it, so there is nowhere to go: the menu redraws for the guest
-	// this device now is, with Log in where Logout was.
-	const handleLogout = () => {
-		// End this device's session on the server too (sessions last 90 days from last
-		// use, so forgetting the token locally is not a logout). Best effort: the local
-		// sign-out below happens regardless, even offline.
-		if (isMember(authUser)) {
-			fetch(`${HTTP_BASE}/auth/logout`, { method: "POST", headers: { Authorization: `Bearer ${authUser.session_token}` }, keepalive: true })
-				.catch(() => {});
-		}
-		setHistoryGames([]);
-		// The PRIVATE copies kept for reading offline leave with the login that made them
-		// (a shared device must not keep someone's notebook). Only on a real sign-out: an
-		// expired session is the same person, who will sign straight back in.
-		clearNotesOffline().catch(() => {});
-		try {
-			for (const k of Object.keys(localStorage)) if (k.startsWith("profile.history.")) localStorage.removeItem(k);
-			localStorage.removeItem("spender_roomId");
-		} catch {}
-		setAuthUser(guestAfterLogin());
-		setRoomData(null);
-		setRoomId("");
-		disconnect();
-	};
-
-	// Lobby refreshes can discover a session that expired while this tab was
-	// open. The player becomes a guest and is taken to sign-in, which says why;
-	// the cached lists stay, and signing in returns to the lobby they were in.
-	useEffect(() => {
-		const syncLogin = () => {
-			if (!isMember(authUser)) return;
-			try {
-				const latest = latestSession(authUser);
-				if (latest.session_token !== authUser.session_token) setAuthUser(latest);
-			} catch {}
-		};
-		const expired = ({ detail }) => {
-			if (!isMember(authUser) || detail.id !== authUser.id) return;
-			try { if (latestSession(authUser).session_token !== detail.session_token) { syncLogin(); return; } } catch { return; }
-			try { localStorage.removeItem("spender_roomId"); } catch {}
-			setAuthUser(guestAfterLogin());
-			setHistoryGames([]);
-			setAuthNotice(detail.notice || "Your session expired. Sign in again to load your game history.");
-			// To sign-in, as an entry Back (and signing in) returns from. Written here
-			// rather than through navigateTo: its popstate is a DISCRETE event, so React
-			// would render the new screen before the new identity, and for that one
-			// frame sign-in would be showing an account — which is what leaves it.
-			pushPath(buildPath("login"), IN_APP);
-			if (screenRef.current === "loading") initialRouteRef.current = parsePath();   // the boot lands there
-			else setScreen("login");
-			setRoomData(null); setRoomId(""); disconnect();
-		};
-		const storage = (event) => { if (event.key === "spender_user") syncLogin(); };
-		window.addEventListener(SESSION_EXPIRED, expired);
-		window.addEventListener("storage", storage);
-		return () => {
-			window.removeEventListener(SESSION_EXPIRED, expired);
-			window.removeEventListener("storage", storage);
-		};
-	}, [authUser, disconnect]);
-
 	// ── Room / game actions ────────────────────────────────────────────────
 	const handleCreate = (vsAI = false, aiVariant = "A", wp = 15, maxPlayers = 4) => {
 		if (vsAI) rememberVariant(aiVariant);   // this game's variant is the next modal's default
@@ -2095,7 +1599,7 @@ export default function SpenderApp() {
 					ai_variant: data.ai_variant,
 				});
 				setResultReady(true);
-				goSpender("game");
+				setSpenderScreen("game");
 			}
 			setReplaySnapshots(snaps);
 			setReplayTurn(null);
@@ -2240,7 +1744,6 @@ export default function SpenderApp() {
 		return pool[Math.floor(Math.random() * pool.length)].id;
 	};
 	const enterPuzzles = async () => {
-		setScreen("puzzles"); setPuzList(null); setPuzHistory([]);   // fresh session -> empty back-stack
 		const list = await loadPuzzles();
 		const id = pickPuzzleId(list);
 		if (id) startPuzzle(id);
@@ -2269,8 +1772,7 @@ export default function SpenderApp() {
 				status: "playing",
 				game: { ...relabelGame(puz.steps[0].snapshot, heroPid), moves: [] },
 			});
-			setPuzzling(true);
-			goSpender("game");
+			setSpenderScreen("game");
 		} catch { setToast("Couldn't reach the server"); }
 	};
 
@@ -2326,27 +1828,11 @@ export default function SpenderApp() {
 		showPuzzleAt(puzzle, puzHeroPid, 0);
 	};
 
-	// State-only puzzle teardown — shared by exitPuzzle (user action, pushes the URL) and
-	// the popstate handler (Back/Forward, which must NEVER write the URL).
-	const resetPuzzleState = () => {
-		setPuzzling(false); setPuzzle(null); setPuzSolved(false); setPuzWrong(false); setPuzFailed(false);
-		setPuzFeedback(""); setRoomData(null); setRoomId("");
-		setPuzHintOpen(false); setPuzAnswerOpen(false);
-		setSelectedGems([]); setSelectedCard(null); setReserveArmed(false);
-	};
-
-	const exitPuzzle = () => {
-		resetPuzzleState();
-		if (readFromHubRef.current) { exitReadToHub(); return; }
-		pushPath(buildPath("home"));
-		setScreen("home");
-	};
-
 	const nextPuzzle = () => {
 		if (puzzle?.id) { markSeen(puzzle.id); setPuzHistory(h => [...h, puzzle.id]); }  // remember where we were
 		const id = pickPuzzleId(puzList || []);
 		if (id) startPuzzle(id);
-		else exitPuzzle();
+		else onExit();
 	};
 
 	// Go back to the previously-shown puzzle (fixes an accidental Next; you can re-solve or review it).
@@ -2373,7 +1859,6 @@ export default function SpenderApp() {
 	};
 
 	const enterOfflineGame = async (rec) => {
-		disconnect();                              // an offline game must never share the screen with a live socket
 		setReviewing(false); setReplaySnapshots(null); setReplayTurn(null);
 		setResultReady(rec.status === "over");     // re-opening a finished save shows the result immediately
 		// reset the animation baselines so the resumed board doesn't spuriously animate
@@ -2381,93 +1866,8 @@ export default function SpenderApp() {
 		setSelectedGems([]); setSelectedCard(null); setReserveArmed(false);
 		aiDispatchPlyRef.current = -1;             // ply counters are per-game; a stale one would eat the first dispatch
 		setRoomId(rec.id);
-		setOffline(true);
-		offlineRef.current = true;                 // the render below may need it before the commit
 		await publishOfflineRoom(rec);
-		goSpender("game");
-	};
-
-	// Enter a saved game by record, routed by which game owns it: Spender plays on this
-	// file's game screen; a CoC/Duel record mounts that game's component instead.
-	const enterOfflineRecord = (rec) => {
-		if (rec.game === "coc" || rec.game === "duel" || rec.game === "dissonance") {
-			disconnect();                    // never share the screen with a live socket
-			setOfflinePlay(rec);
-			offlinePlayRef.current = rec;
-			return Promise.resolve();
-		}
-		return enterOfflineGame(rec);
-	};
-
-	// Enter the hub (list screen). A deep-linked save id resumes that game once loaded;
-	// a dead id just leaves you on the hub (replace the URL so reload doesn't re-try it).
-	// A Read screen opened FROM THE HUB returns to it, not to the menu: offline the hub
-	// is the one place to go next. Profile needs none of this — it already returns
-	// through history (navigateTo marks the entry as in-app).
-	const readFromHubRef = useRef(false);
-	const exitReadToHub = () => {
-		readFromHubRef.current = false;
-		pushPath(buildPath("offline"));
-		enterOfflineHub(null);
-	};
-	const exitRead = () => (readFromHubRef.current ? exitReadToHub() : nav("home"));
-	const openReadFromHub = (what) => {
-		readFromHubRef.current = true;
-		if (what === "puzzles") { pushPath(buildPath("puzzles")); enterPuzzles(); }
-		else if (what === "profile") navigateTo("profile");
-		else nav(what);
-	};
-
-	const enterOfflineHub = (rid) => {
-		setScreen("offline");
-		setOfflinePlay(null);
-		offlinePlayRef.current = null;
-		setOfflineGames(null);
-		listOfflineGames().then((list) => setOfflineGames(list));
-		if (rid) {
-			loadOfflineGame(rid).then((rec) => {
-				if (rec) enterOfflineRecord(rec);
-				else replacePath(buildPath("offline"));
-			});
-		}
-	};
-
-	const createAndEnterOffline = async () => {
-		try {
-			if (offlineGameSel === "coc") {
-				const rec = await createOfflineCocGame({
-					myBoard: offlineCocMyBoard, oppBoard: offlineCocOppBoard, tier: offlineCocTier,
-				});
-				pushPath(buildPath("offline", rec.id));
-				await enterOfflineRecord(rec);
-				return;
-			}
-			if (offlineGameSel === "duel") {
-				const rec = await createOfflineDuelGame({ tier: offlineDuelTier });
-				pushPath(buildPath("offline", rec.id));
-				await enterOfflineRecord(rec);
-				return;
-			}
-			if (offlineGameSel === "dissonance") {
-				const rec = await createOfflineDissonanceGame({ tier: "hard", myId });
-				pushPath(buildPath("offline", rec.id));
-				await enterOfflineRecord(rec);
-				return;
-			}
-			const rec = await createOfflineGame({ aiVariant: offlineVariant, winPoints: offlineWin });
-			pushPath(buildPath("offline", rec.id));
-			await enterOfflineGame(rec);
-		} catch (e) {
-			setToast(String(e?.message || "Couldn't start an offline game"));
-		}
-	};
-
-	// Exit a CoC/Duel offline game back to the hub (the component's onExit).
-	const exitOfflinePlayToHub = () => {
-		setOfflinePlay(null);
-		offlinePlayRef.current = null;
-		pushPath(buildPath("offline"));
-		enterOfflineHub(null);
+		setSpenderScreen("game");
 	};
 
 	// Human move sink (the sendMove fork). Illegal is user-visible; the engine failing to
@@ -2499,41 +1899,16 @@ export default function SpenderApp() {
 	};
 	submitOfflineAiMoveRef.current = submitOfflineAiMove;
 
-	// State-only teardown — shared by user exits (which also write the URL) and the
-	// popstate handler (which must never write it).
-	const resetOfflineState = () => {
-		setOffline(false);
-		offlineRef.current = false;
-		setOfflineRecord(null);
-		setRoomData(null); setRoomId("");
-		setReviewing(false); setReplaySnapshots(null); setReplayTurn(null);
-		setSelectedGems([]); setSelectedCard(null); setReserveArmed(false);
-		setConfirmAbandon(false);
-	};
-
-	const exitOfflineToHub = () => {
-		resetOfflineState();
-		pushPath(buildPath("offline"));
-		enterOfflineHub(null);
-	};
-
-	const handleDeleteOffline = async (id) => {
-		await deleteOfflineGame(id);
-		setOfflineGames(await listOfflineGames());
-	};
-
-	// ── Offline downloads (the hub's "Download" buttons) ─────────────────────
-	// The packs themselves are OFFLINE_PACKS at module scope; shared/offlinePacks.js
-	// owns the mechanics — the files through the service worker, the screen's own
-	// code, and re-downloading after a deploy (which used to throw every download away).
-	const startPrecache = (packKey) => {
-		const spec = OFFLINE_PACKS[packKey];
-		if (!spec) return;
-		const setPack = (v) => setPrecacheState((st) => ({ ...st, [packKey]: v }));
-		setPack({ done: 0, total: (spec.urls || []).length || 1 });
-		downloadPack({ ...spec, key: packKey }, { onProgress: setPack, ctx: { authUser } })
-			.then(() => setPack("ok"), () => setPack("err"));
-	};
+	// What this was mounted for, once (StrictMode runs an effect twice in dev, and a
+	// second draw would swap the puzzle under the player).
+	const [openError, setOpenError] = useState("");
+	const openedRef = useRef(false);
+	useEffect(() => {
+		if (openedRef.current) return;
+		openedRef.current = true;
+		if (puzzles) enterPuzzles();
+		else if (offline) enterOfflineGame(offlineStart).catch((e) => setOpenError(String(e?.message || "Couldn't open that game")));
+	}, []); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// State-only exit from a Spender room/review — shared by goToMenu (user action) and
 	// the popstate handler (which must never write the URL itself).
@@ -2551,98 +1926,31 @@ export default function SpenderApp() {
 	const goToMenu = () => {
 		leaveSpenderRoomState();
 		pushPath(buildPath("spender"));   // leave the room URL (dedup no-op when popstate-driven)
-		goSpender("browser");
+		setSpenderScreen("browser");
 		fetchGames(authUser);
 	};
 
-	// ── URL routing helpers (see shared/router.js for the contract) ─────────
-	// nav(): user-initiated navigation — write the URL FIRST, then the screen, so a mode
-	// component always mounts with its URL already correct (sub-games read it at mount).
-	const nav = (screenName) => {
-		pushPath(buildPath(MODE_FOR_SCREEN[screenName] || "home"));
-		setScreen(screenName);
-	};
-	// "Back to menu" on a screen that crashed (ScreenBoundary, shared/CrashScreen.jsx):
-	// the shell is still mounted, so going home is the shell's own navigation.
-	const crashHome = () => nav("home");
-
-	// enterRoute(): state-only navigation to a parsed route — used by boot and
-	// popstate. NEVER pushes (the URL is already what it should be); only an
-	// unknown path is normalized (replace, not push).
-	const enterRoute = (route) => {
-		const g = route?.game;
-		if (!g || g === "home") {
-			if (!g) replacePath(buildPath("home"));   // unknown path → "/"
-			setScreen("home");
-			return;
+	// Back/Forward within /spender: this owns segment 2 (the room), like every game.
+	// Leaving /spender altogether is the shell's, and unmounts this.
+	applyPopRef.current = (route) => {
+		if (route.game !== "spender") return;
+		const rid = route.room;
+		// "in a room" means waiting/game — the lobby (browser) is not a room.
+		const inRoom = spenderScreenRef.current === "waiting" || spenderScreenRef.current === "game";
+		if (rid && (!inRoom || rid !== roomIdRef.current)) {
+			// Forward into a room (or across rooms): via the lobby + the deep-entry effect.
+			if (inRoom) leaveSpenderRoomState();
+			setSpenderScreen("browser");
+			setDeepRoom(rid);
+		} else if (!rid && (inRoom || urlAttemptRef.current)) {
+			// Back out of the room → lobby — INCLUDING out of a still-connecting URL
+			// attempt (popping during the join's round trip would otherwise let the
+			// late "joined" push the room URL back). goToMenu disconnects; its push
+			// dedups (URL already /spender).
+			urlAttemptRef.current = null;
+			goToMenu();
 		}
-		if (g === "puzzles") { enterPuzzles(); return; }   // needs the fetch+pick, not just the screen
-		if (g === "offline") { enterOfflineHub(route.room); return; }   // needs the saved-game list (+ a deep-linked resume)
-		if (g === "spender") {
-			goSpender("browser");
-			if (route.room) setDeepRoom(route.room);   // deep entry once the lobby is up
-			return;
-		}
-		setScreen(SCREEN_FOR_MODE[g]);   // coc/werewolf/duel/books mount and read their own segment 2
 	};
-
-	// applyPopRoute(): Back/Forward while on a real screen. Mode-level plus Spender's own
-	// segment 2 — a same-mode pop in a SUB-game belongs to its own subscription. Mirrored
-	// into applyPopRouteRef every render so the mount-once popstate effect never runs a
-	// stale closure.
-	const applyPopRoute = (route) => {
-		const s = screenRef.current;
-		// "in a Spender ROOM" means waiting/game — the lobby (browser) is not a room.
-		const inRoomScreen = s === "spender"
-			&& (spenderScreenRef.current === "waiting" || spenderScreenRef.current === "game");
-		const inSpenderRoom = inRoomScreen && !puzzlingRef.current && !offlineRef.current;
-		// A puzzle or an offline game runs on Spender's game screen but is its own site-level mode.
-		const curMode = inRoomScreen
-			? (puzzlingRef.current ? "puzzles" : offlineRef.current ? "offline" : "spender")
-			: (MODE_FOR_SCREEN[s] || "home");
-		const target = route.game === null ? "home" : route.game;
-		if (target === curMode) {
-			if (target === "offline") {
-				// Offline owns its own segment 2 (the local save id): Back out of a game →
-				// the hub; Forward (or cross-save) into a game → resume it. State-only.
-				// Covers BOTH offline surfaces: Spender (offlineRef, this file's game
-				// screen) and CoC (offlinePlayRef, the mounted component).
-				const rid = route.room;
-				const inGame = offlineRef.current || !!offlinePlayRef.current;
-				const curRid = offlinePlayRef.current ? offlinePlayRef.current.id : roomIdRef.current;
-				if (!rid && inGame) { resetOfflineState(); enterOfflineHub(null); }
-				else if (rid && (!inGame || rid !== curRid)) {
-					resetOfflineState(); enterOfflineHub(rid);
-				}
-				return;
-			}
-			if (target === "spender") {
-				// Spender owns its own segment 2 (rooms live in the shell, unlike sub-games).
-				const rid = route.room;
-				if (rid && (!inSpenderRoom || rid !== roomIdRef.current)) {
-					// Forward into a room (or across rooms): via the lobby + the deep-entry effect.
-					if (inSpenderRoom) leaveSpenderRoomState();
-					goSpender("browser");
-					setDeepRoom(rid);
-				} else if (!rid && (inSpenderRoom || urlAttemptRef.current)) {
-					// Back out of the room → lobby — INCLUDING out of a still-connecting URL
-					// attempt (popping during the join's round trip would otherwise let the
-					// late "joined" push the room URL back). goToMenu disconnects; its push
-					// dedups (URL already /spender).
-					urlAttemptRef.current = null;
-					goToMenu();
-				}
-			}
-			return;   // a sub-game's segment-2 change is handled by its own subscription
-		}
-		// Leaving the current mode: state-only cleanup, then land on the target.
-		if (puzzlingRef.current) resetPuzzleState();
-		else if (offlineRef.current) resetOfflineState();
-		else if (inRoomScreen) leaveSpenderRoomState();
-		if (offlinePlayRef.current) { setOfflinePlay(null); offlinePlayRef.current = null; }
-		enterRoute(route);
-	};
-	applyPopRouteRef.current = applyPopRoute;
 
 	// Deep entry into a Spender room from the URL: once the lobby screen is up, run the
 	// EXISTING resume semantics (saved token → reconnect, else join — exactly the
@@ -2650,11 +1958,11 @@ export default function SpenderApp() {
 	// auto-reconnect fallback, so a deep link into room B can't cross-wire with a saved
 	// pointer at room A. Runs post-commit, so myId/playerName are settled after auth.
 	useEffect(() => {
-		if (!deepRoom || screen !== "spender" || spenderScreen !== "browser") return;
+		if (!deepRoom || spenderScreen !== "browser") return;
 		urlAttemptRef.current = { rid: deepRoom, retried: false };
 		handleContinue(deepRoom);
 		setDeepRoom(null);
-	}, [deepRoom, screen]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [deepRoom, spenderScreen]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	const handleAbandon = () => {
 		if (offline) {
@@ -2662,7 +1970,7 @@ export default function SpenderApp() {
 			// the save and returns to the hub.
 			const id = offlineRecordRef.current?.id;
 			if (id) deleteOfflineGame(id);
-			exitOfflineToHub();
+			onExit();
 			return;
 		}
 		send({ action: "abandon" });
@@ -2681,7 +1989,7 @@ export default function SpenderApp() {
 	const handleStart = () => send({ action: "start" });
 
 	const sendMove = (move) => {
-		if (puzzling) { submitPuzzleMove(move); return; }   // puzzle: compare to canonical, don't send
+		if (puzzles) { submitPuzzleMove(move); return; }   // puzzle: compare to canonical, don't send
 		if (offline) { submitOfflineMove(move); return; }   // offline: apply through the local engine
 		send({ action: "move", move });
 	};
@@ -2703,7 +2011,7 @@ export default function SpenderApp() {
 		// A puzzle is resolved locally with no socket, so its animation already comes
 		// from the state diff — pre-flying there would double it. Same for offline: the
 		// local apply lands in ~ms, so the diff animation IS the feedback.
-		if (!puzzling && !offline) {
+		if (!puzzles && !offline) {
 			const counts = {};
 			for (const c of selectedGems) counts[c] = (counts[c] || 0) + 1;
 			spawnFlyers(Object.entries(counts).map(([color, count]) =>
@@ -3045,454 +2353,25 @@ export default function SpenderApp() {
 
 	// ── Screens ────────────────────────────────────────────────────────────
 
-	// Boot: a blank frame while the fonts land (≤1.5s, ~0 when cached) — then a real
-	// screen from local state. There is no "Waking the server…" screen any more; the
-	// wait moved to the places that need the server (shared/backend.js).
-	if (screen === "loading") return <style>{css}</style>;
-
-	// Sign in / register (/login) — opened by a guest, from Log in beside their name
-	if (screen === "login") return (
-		// heroRule is the home menu's ornament, handed over rather than re-drawn:
-		// this screen and the menu behind it are one title plate.
-		<AuthScreen siteName={SITE_NAME} httpBase={HTTP_BASE} css={css} guestName={authUser.name}
-			heroRule={HERO_RULE} notice={authNotice}
-			onAuthenticated={handleAuthenticated} onBack={leaveLogin} />
-	);
-
-	// Home menu — pick a game (Forrest Games landing)
-	if (screen === "home") return (
-		<HomeScreen authUser={authUser} css={css} toast={toast}
-			onPickGame={nav}
-			onPuzzles={() => { pushPath(buildPath("puzzles")); enterPuzzles(); }}
-			onBooks={() => nav("books")}
-			onNotes={() => nav("notes")}
-			onProfile={() => navigateTo("profile")}
-			onLogin={() => navigateTo("login")}
-			onBridge={() => nav("bridge")}
-			onBggFilter={() => nav("bggfilter")}
-			onSteamFilter={() => nav("steamfilter")}
-			onAstral={() => nav("astral")}
-			onLolStats={() => nav("lolstats")}
-			onAnimeFilter={() => nav("animefilter")}
-			onBoxPuzzles={() => nav("boxpuzzles")}
-			onOffline={() => { pushPath(buildPath("offline")); enterOfflineHub(null); }}
-			onSiteHealth={() => setSiteHealthOpen(true)} siteAlerts={siteAlerts}
-			siteHealth={siteHealthOpen && (
-				<SiteHealth authUser={authUser} onClose={() => setSiteHealthOpen(false)} onChanged={refreshSiteAlerts} />
-			)}
-			onLogout={handleLogout} />
-	);
-
-	// Books — personal ranked reading list (public read, owner edit)
-	if (screen === "books") return (
-		<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-			<Books authUser={authUser} onExit={exitRead} />
-		</Suspense></ScreenBoundary>
-	);
-
-	// Notes — the owner's private notebook (folders, notes, screenshots). The server
-	// refuses everyone else on every route; the page shows them a "private" notice.
-	if (screen === "notes") return (
-		<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-			<Notes authUser={authUser} onExit={exitRead} />
-		</Suspense></ScreenBoundary>
-	);
-
-	// Profile — the signed-in player's own results (core/results.py). Reached by
-	// clicking your name on the menu or in any lobby; Back returns there.
-	if (screen === "profile") return (
-		<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-			<Profile authUser={authUser}
-				onExit={() => (cameFromInsideApp() ? window.history.back() : nav("home"))} />
-		</Suspense></ScreenBoundary>
-	);
-
-	if (screen === "bridge") return (
-		<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-			<Bridge onExit={exitRead} />
-		</Suspense></ScreenBoundary>
-	);
-
-	// BGG Filter — static BoardGameGeek dataset, filtered client-side. No backend.
-	if (screen === "bggfilter") return (
-		<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-			<BggFilter onExit={exitRead} />
-		</Suspense></ScreenBoundary>
-	);
-
-	// Steam Filter — static Steam reviews dataset, filtered client-side. No backend.
-	if (screen === "steamfilter") return (
-		<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-			<SteamFilter authUser={authUser} onExit={exitRead} />
-		</Suspense></ScreenBoundary>
-	);
-
-	// Astral Ascent Guide — static wiki-derived data, browsed client-side. No backend.
-	// Owns its segment 2 (/astral/<tab>) and the hash (#<type>:<id>, the open entry).
-	if (screen === "astral") return (
-		<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-			<AstralGuide onExit={exitRead} />
-		</Suspense></ScreenBoundary>
-	);
-
-	// Anime Filter — the top shows across MAL, AniList and Kitsu, seasons averaged;
-	// static data filtered client-side. No backend.
-	if (screen === "animefilter") return (
-		<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-			<AnimeFilter authUser={authUser} onExit={exitRead} />
-		</Suspense></ScreenBoundary>
-	);
-
-	// LoL Stats — Worlds seed records (Liquipedia) and champion stats (Oracle's Elixir),
-	// static data browsed client-side. No backend. Owns its segment 2 (/lolstats/<tab>)
-	// and the hash (#<champion>, the open champion).
-	if (screen === "lolstats") return (
-		<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-			<LolStats onExit={exitRead} />
-		</Suspense></ScreenBoundary>
-	);
-
-	// Box Puzzles — solo boxes played in the browser; the server keeps the
-	// leaderboard. Owns its own segment 2 (/boxpuzzles/<n>).
-	if (screen === "boxpuzzles") return (
-		<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-			<BoxPuzzles authUser={authUser} onExit={() => nav("home")} />
-		</Suspense></ScreenBoundary>
-	);
-
-	// Castles of Crimson — self-contained game component, mounted by the shell.
-	if (screen === "coc") {
-		return (
-			<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-				<CastlesOfCrimson myId={myId} authUser={authUser} onExit={() => nav("home")} />
-			</Suspense></ScreenBoundary>
-		);
-	}
-
-	// Where Wolf? — self-contained social-deduction game component.
-	if (screen === "werewolf") {
-		return (
-			<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-				<WhereWolf myId={myId} authUser={authUser} onExit={() => nav("home")} />
-			</Suspense></ScreenBoundary>
-		);
-	}
-
-	// Spender Duel — self-contained 2-player game component.
-	if (screen === "duel") {
-		return (
-			<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-				<SpenderDuel myId={myId} authUser={authUser} onExit={() => nav("home")} />
-			</Suspense></ScreenBoundary>
-		);
-	}
-
-	if (screen === "dontminion") {
-		return (
-			<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-				<Dontminion myId={myId} authUser={authUser} onExit={() => nav("home")} />
-			</Suspense></ScreenBoundary>
-		);
-	}
-
-	// Dissonance — self-contained 2-player trick-taking game component.
-	if (screen === "dissonance") {
-		return (
-			<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-				<Dissonance myId={myId} authUser={authUser} onExit={() => nav("home")} />
-			</Suspense></ScreenBoundary>
-		);
-	}
-
-	// Rag Tag — self-contained 2-player auto battler.
-	if (screen === "ragtag") {
-		return (
-			<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-				<RagTag myId={myId} authUser={authUser} onExit={() => nav("home")} />
-			</Suspense></ScreenBoundary>
-		);
-	}
-
-	// Orbit — faithful two-player Zenith with a random first-release opponent.
-	if (screen === "orbit") {
-		return (
-			<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-				<Orbit myId={myId} authUser={authUser} onExit={() => nav("home")} />
-			</Suspense></ScreenBoundary>
-		);
-	}
-
-	// Black Castle — the 2–4 seat Himeji worker-placement game.
-	if (screen === "blackcastle") {
-		return (
-			<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-				<BlackCastle myId={myId} authUser={authUser} onExit={() => nav("home")} />
-			</Suspense></ScreenBoundary>
-		);
-	}
-
-	// Pinch — two-player rings, reversible markers, and a random practice bot.
-	if (screen === "pinch") {
-		return (
-			<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-				<Pinch myId={myId} authUser={authUser} onExit={() => nav("home")} />
-			</Suspense></ScreenBoundary>
-		);
-	}
-
-	// Halcyon Rift — the solo ARPG (public on the menu since 2026-11-18). Coded like
-	// an Extra: no room segment, no lobby (halcyon/CLAUDE.md).
-	if (screen === "halcyon") {
-		return (
-			<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-				<HalcyonRift authUser={authUser} onExit={() => nav("home")} />
-			</Suspense></ScreenBoundary>
-		);
-	}
-
-	if (screen === "bossrush") {
-		return (
-			<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-				<BossRush authUser={authUser} onExit={() => nav("home")} />
-			</Suspense></ScreenBoundary>
-		);
-	}
-
-	// Pip Market — the 2–4 player dice auction.
-	if (screen === "pipmarket") {
-		return (
-			<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-				<PipMarket myId={myId} authUser={authUser} onExit={() => nav("home")} />
-			</Suspense></ScreenBoundary>
-		);
-	}
-
-	// SecretNames — the two-player cooperative word game.
-	if (screen === "secretnames") {
-		return (
-			<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-				<SecretNames myId={myId} authUser={authUser} onExit={() => nav("home")} />
-			</Suspense></ScreenBoundary>
-		);
-	}
-
-	// Puzzle picker — pick a scripted endgame puzzle to solve vs S.
-	if (screen === "puzzles") return (
+	// A puzzle being drawn from the bank, or a local save being opened.
+	if (spenderScreen === "opening") return (
 		<>
 			<style>{css}</style>
 			<div className="app">
-				<div className="puzzle-top">
-					<button className="btn btn-ghost btn-sm" onClick={() => nav("home")}>← Back</button>
-					<span className="puzzle-top-title">Spender Puzzles</span>
-					<span style={{ width: 56 }} />
-				</div>
-				<div className="puzzle-picker">
-						{(puzList == null) && <div className="puzzle-empty">Loading puzzle…</div>}
-						{(puzList != null && puzList.length === 0) && <div className="puzzle-empty">No puzzles available yet.</div>}
+				{(puzzles || openError) && (
+					<div className="puzzle-top">
+						<button className="btn btn-ghost btn-sm" onClick={onExit}>← Back</button>
+						<span className="puzzle-top-title">{puzzles ? "Spender Puzzles" : "Spender"}</span>
+						<span style={{ width: 56 }} />
 					</div>
-					{toast && <div className="toast">{toast}</div>}
-			</div>
-		</>
-	);
-
-	// A CoC/Duel offline game in play: mount that game's component with the record. It
-	// renders its own whole screen (CoC's board layout / Duel's card catalog come from
-	// their localStorage caches, warmed by the precache).
-	if (screen === "offline" && offlinePlay) return (
-		<ScreenBoundary key="offline-play" onHome={exitOfflinePlayToHub}><Suspense fallback={<GameChunkLoading />}>
-			{offlinePlay.game === "duel"
-				? <SpenderDuel myId={myId} authUser={authUser} offline={offlinePlay}
-					onExit={exitOfflinePlayToHub} />
-				: offlinePlay.game === "dissonance"
-					? <Dissonance myId={myId} authUser={authUser} offline={offlinePlay}
-						onExit={exitOfflinePlayToHub} />
-					: <CastlesOfCrimson myId={myId} authUser={authUser} offline={offlinePlay}
-						onExit={exitOfflinePlayToHub} />}
-		</Suspense></ScreenBoundary>
-	);
-
-	// Local vs AI hub — start/resume/delete offline games + the offline-asset download.
-	// Reachable with NO backend (the boot gate skips the ping for /offline).
-	if (screen === "offline") return (
-		<>
-			<style>{css}</style>
-			<div className="app" style={{ "--lby-accent": "#7fb069" }}>
-				<LobbyHeader
-					onBack={() => nav("home")}
-					title="Offline"
-					user={<LobbyUser user={authUser} profile={false} />}
-				/>
-				<div className="browser offline-hub">
-					<div className="offline-panel">
-						<h3 className="offline-h">Play vs AI</h3>
-						<CmRow label="Game">
-							{/* WRAP: four games no longer fit one phone row, and the base
-							    control clips rather than scrolls -- see cm-seg-wrap. */}
-							<CmSeg wrap value={offlineGameSel} onChange={setOfflineGameSel} options={[
-								{ value: "spender", label: "Spender" },
-								{ value: "coc", label: "Castles of Crimson" },
-								{ value: "duel", label: "Spender Duel" },
-								{ value: "dissonance", label: "Dissonance" },
-							]} />
-						</CmRow>
-						{offlineGameSel === "duel" && (
-							<CmRow label="Difficulty">
-								<CmSeg value={offlineDuelTier} onChange={setOfflineDuelTier} options={[
-									{ value: "hard", label: "Hard" }, { value: "expert", label: "Expert" },
-								]} />
-								<span className="cm-hint">The client-WASM tiers — the same nets that play online.</span>
-							</CmRow>
-						)}
-						{offlineGameSel === "spender" && (<>
-							<CmRow label="Opponent">
-								<div className="cm-pills">
-									{["S", "N"].map(v => (
-										<button key={v} type="button" className={`cm-pill${offlineVariant === v ? " sel" : ""}`}
-											onClick={() => setOfflineVariant(v)}>
-											<span className="cm-pill-name">{aiPersona(v)}</span>
-											<span className="cm-pill-sub">{aiTierLabel(v)}</span>
-										</button>
-									))}
-								</div>
-								<span className="cm-hint">These are the strongest opponents — the same AI that runs in your browser online.</span>
-							</CmRow>
-							<CmRow label="Length">
-								<CmSeg value={offlineWin} onChange={setOfflineWin} options={[
-									{ value: 15, label: "Classic 15" }, { value: 21, label: "Long 21" },
-								]} />
-							</CmRow>
-						</>)}
-						{offlineGameSel === "coc" && (<>
-							<CmRow label="Difficulty">
-								<CmSeg value={offlineCocTier} onChange={setOfflineCocTier} options={[
-									{ value: "hard", label: "Hard" }, { value: "expert", label: "Expert" },
-								]} />
-								<span className="cm-hint">The client-WASM tiers — the same nets that play online.</span>
-							</CmRow>
-							<CmRow label="Your Board">
-								<select className="input offline-select" value={offlineCocMyBoard}
-									onChange={(e) => setOfflineCocMyBoard(e.target.value)}>
-									{Object.entries(COC_BOARD_NAMES).map(([id, nm]) =>
-										<option key={id} value={id}>{id} — {nm}</option>)}
-								</select>
-							</CmRow>
-							<CmRow label="Bot's Board">
-								<select className="input offline-select" value={offlineCocOppBoard}
-									onChange={(e) => setOfflineCocOppBoard(e.target.value)}>
-									{Object.entries(COC_BOARD_NAMES).map(([id, nm]) =>
-										<option key={id} value={id}>{id} — {nm}</option>)}
-								</select>
-							</CmRow>
-						</>)}
-						{offlineGameSel === "dissonance" && (
-							<CmRow label="Difficulty">
-								<span className="cm-hint">
-									Hard — the exact solver, in this browser. Classic rounds to 200.
-								</span>
-							</CmRow>
-						)}
-						{/* duel: the Difficulty row above is its whole config (always 2p, one board) */}
-						<button type="button" className="cm-create" style={{ marginTop: 10 }}
-							onClick={createAndEnterOffline}>
-							Start Game
-						</button>
-					</div>
-
-					<div className="offline-panel">
-						<h3 className="offline-h">Saved games</h3>
-						{offlineGames == null && <div className="puzzle-empty">Loading…</div>}
-						{offlineGames != null && offlineGames.length === 0 &&
-							<div className="puzzle-empty">No local games yet — start one above.</div>}
-						{(offlineGames || []).map(g => (
-							<div key={g.id} className="offline-save-row">
-								<div className="offline-save-info">
-									{g.game === "coc"
-										? <><b>Castles</b> · {g.tier === "hard" ? "Hard" : "Expert"}</>
-										: g.game === "duel"
-											? <><b>Duel</b> · {g.tier === "hard" ? "Hard" : "Expert"}</>
-											: <><b>Spender · {aiPersona(g.aiVariant)}</b> · {g.winPoints === 21 ? "Long 21" : "Classic 15"}</>}
-									{" · "}{g.status === "over" ? "finished" : "in progress"}
-									<span className="offline-save-time"> · {timeAgo(Math.floor((g.updated || 0) / 1000))}</span>
-								</div>
-								<div className="offline-save-btns">
-									<button className="btn btn-gold btn-sm"
-										onClick={() => { pushPath(buildPath("offline", g.id)); enterOfflineRecord(g); }}>
-										{g.status === "over" ? "View" : "Continue"}
-									</button>
-									<button className="btn btn-ghost btn-sm" onClick={() => handleDeleteOffline(g.id)}>✕</button>
-								</div>
-							</div>
-						))}
-					</div>
-
-					{/* READ — the site's other screens, read-only offline. Each works from a copy
-					    this device keeps: Puzzles and BGG Filter from the Reading download,
-					    Books, Notes and your profile from the last time they were open online
-					    (the Reading download takes one too). Nothing here edits: a screen showing
-					    a saved copy turns its editing off. Verbs differ from the scorecard's
-					    "Open" on purpose — the render gate finds that button by name. */}
-					<div className="offline-panel offline-read">
-						<h3 className="offline-h">Read</h3>
-						{offlineReadRows(authUser, packReady("reading")).map((row) => (
-							<div key={row.id} className="offline-save-row" data-read={row.id}>
-								<div className="offline-save-info"><b>{row.label}</b> · <span className="offline-read-state">{row.state}</span></div>
-								<div className="offline-save-btns">
-									<button className="btn btn-outline btn-sm" disabled={!row.enabled}
-										onClick={() => openReadFromHub(row.id)}>{row.verb}</button>
-								</div>
-							</div>
-						))}
-					</div>
-
-					<div className="offline-panel">
-						<h3 className="offline-h">Downloads</h3>
-						<p className="offline-note">
-							Keep a game's AI, or the Read section, on this device so it works with no
-							connection — even in airplane mode. Downloads stay up to date on their own
-							whenever the site is opened online. Install the site to your home screen
-							first for the best experience.
-						</p>
-						{Object.entries(OFFLINE_PACKS).map(([key, spec]) => {
-							const st = precacheState[key];
-							return (
-								<div key={key} className="offline-save-row">
-									<div className="offline-save-info"><b>{spec.label}</b> · {spec.size}</div>
-									<div className="offline-save-btns">
-										{st === "ok" && <span className="offline-note ok">✓ Ready offline</span>}
-										{st && typeof st === "object" &&
-											<span className="offline-note">Downloading… {st.done}/{st.total}</span>}
-										{st === "err" &&
-											<span className="offline-note err">Unavailable here — open the live site once, then retry. </span>}
-										{(st == null || st === "err") &&
-											<button className="btn btn-outline btn-sm" onClick={() => startPrecache(key)}>Download</button>}
-									</div>
-								</div>
-							);
-						})}
-					</div>
-
-					{/* KEEPING SCORE AT A REAL TABLE — the one thing here that needs no
-					    engine at all. The card is localStorage plus `pricing.js`, the
-					    same mirror of `engine._terms_for` the board prices with, so it
-					    works with no connection and no download. It sits in the hub
-					    because the hub is the only screen you can REACH with no
-					    connection: the Dissonance lobby is behind the backend ping. */}
-					<div className="offline-panel">
-						<h3 className="offline-h">Playing with real cards?</h3>
-						<p className="offline-note">
-							Keep a Dissonance scorecard here — it works with no connection and
-							nothing to download, and it scores each round the way the game does.
-						</p>
-						<div className="offline-save-row">
-							<div className="offline-save-info"><b>Paper scorecard</b> · classic</div>
-							<div className="offline-save-btns">
-								<button className="btn btn-outline btn-sm"
-									onClick={() => setOfflineCard(true)}>Open</button>
-							</div>
+				)}
+				{(puzzles || openError) && (
+					<div className="puzzle-picker">
+						<div className="puzzle-empty">
+							{openError || (puzList?.length === 0 ? "No puzzles available yet." : "Loading puzzle…")}
 						</div>
 					</div>
-				</div>
-				{offlineCard && <DissonanceScorecard onClose={() => setOfflineCard(false)} />}
+				)}
 				{toast && <div className="toast">{toast}</div>}
 			</div>
 		</>
@@ -3500,7 +2379,7 @@ export default function SpenderApp() {
 
 	// Game browser screen
 	// connecting to a room while still on the lobby → spinner, not a lobby flash (CoC)
-	if (screen === "spender" && spenderScreen === "browser" && connecting) return (
+	if (spenderScreen === "browser" && connecting) return (
 		<>
 			<style>{css}</style>
 			<div className="app" style={{ "--lby-accent": GAME_ACCENTS.spender }}>
@@ -3508,7 +2387,7 @@ export default function SpenderApp() {
 			</div>
 		</>
 	);
-	if (screen === "spender" && spenderScreen === "browser") return (
+	if (spenderScreen === "browser") return (
 		<>
 			<style>{css}</style>
 			<div className="app" style={{ "--lby-accent": GAME_ACCENTS.spender }}>
@@ -3518,7 +2397,7 @@ export default function SpenderApp() {
 				    them is two titles, not a hierarchy. The bar keeps Back and the user,
 				    which is all it is for here; in-GAME it still carries its title. */}
 				<LobbyHeader
-					onBack={() => nav("home")}
+					onBack={onExit}
 					user={<LobbyUser user={authUser} />}
 				/>
 				<div className="browser lby-page">
@@ -3708,7 +2587,7 @@ export default function SpenderApp() {
 	// Waiting screen — the SHARED kit (`WaitingRoom` in shared/lobby.jsx). It used to
 	// be a hand-built panel here: a click-to-copy ROOM CODE, a `<ul>` of seats, and a
 	// "← Back to Menu" that no other game spelled the same way.
-	if (screen === "spender" && spenderScreen === "waiting") {
+	if (spenderScreen === "waiting") {
 		return (
 			<>
 				<style>{css}</style>
@@ -3731,7 +2610,7 @@ export default function SpenderApp() {
 
 	// Winner screen (held back 0.5s after the game ends — see the resultReady effect —
 	// so the final board is visible for a beat before the result is revealed).
-	if (screen === "spender" && spenderScreen === "game" && game?.phase === "over" && !reviewing && !puzzling && resultReady) {
+	if (spenderScreen === "game" && game?.phase === "over" && !reviewing && !puzzles && resultReady) {
 		const winners = Array.isArray(game.winner) ? game.winner : [game.winner];
 		const isTie = winners.length > 1;
 		const iWon = winners.includes(myId);
@@ -3762,13 +2641,13 @@ export default function SpenderApp() {
 								? <button className="btn btn-gold" onClick={() => setResultReady(false)}>View board</button>
 								: <button className="btn btn-gold" onClick={() => enterReview(roomId)}>Review game</button>}
 							{offline
-								? <button className="btn btn-outline" onClick={exitOfflineToHub}>Back to Local Games</button>
+								? <button className="btn btn-outline" onClick={onExit}>Back to Local Games</button>
 								: <button className="btn btn-outline" onClick={() => {
 									try { localStorage.removeItem("spender_roomId"); } catch {}
 									setReviewing(false);
 									setReplaySnapshots(null); setReplayTurn(null);
 									pushPath(buildPath("spender"));   // leave the finished room's URL
-									goSpender("browser"); setRoomData(null); setRoomId(""); disconnect();
+									setSpenderScreen("browser"); setRoomData(null); setRoomId(""); disconnect();
 									fetchGames(authUser);
 								}}>
 									Back to lobby
@@ -3781,13 +2660,13 @@ export default function SpenderApp() {
 	}
 
 	// Game screen
-	if (screen === "spender" && spenderScreen === "game" && game) return (
+	if (spenderScreen === "game" && game) return (
 		<>
 			<style>{css}</style>
 			<div className="app game-screen fg-table">
-				<div className={`game-nav${puzzling ? " puzzle-nav" : ""}`}>
-					{puzzling
-						? <button className="btn btn-ghost btn-sm" onClick={exitPuzzle}>← Puzzles</button>
+				<div className={`game-nav${puzzles ? " puzzle-nav" : ""}`}>
+					{puzzles
+						? <button className="btn btn-ghost btn-sm" onClick={onExit}>← Puzzles</button>
 						: reviewChrome
 						? <button className="btn btn-ghost btn-sm" onClick={() => { setReplayTurn(null); setReviewing(false); setResultReady(true); }}>← Back to Results</button>
 						/* Offline: "menu" is the Local Games hub, and leaving just closes the
@@ -3796,11 +2675,11 @@ export default function SpenderApp() {
 						   `{/* … *​/}` comment is not legal here: this is the expression half of
 						   a ternary, not JSX children. */
 						: <GameMenu local={!!offline}
-								onLeave={offline ? exitOfflineToHub : goToMenu}
+								onLeave={offline ? onExit : goToMenu}
 								onRules={() => setShowRules(true)}
 								onAbandon={() => setConfirmAbandon(true)} />}
-					<span className="game-nav-title">Spender{puzzling ? " — Puzzle" : reviewChrome ? " — Review" : ""}</span>
-					{puzzling
+					<span className="game-nav-title">Spender{puzzles ? " — Puzzle" : reviewChrome ? " — Review" : ""}</span>
+					{puzzles
 						? <div className="puzzle-nav-aids">
 								<button className="btn btn-ghost btn-sm" onClick={() => setPuzHintOpen(true)} disabled={puzSolved}>💡 Hint</button>
 								<button className="btn btn-ghost btn-sm" onClick={() => setPuzAnswerOpen(true)} disabled={puzSolved}>Answer</button>
@@ -3818,7 +2697,7 @@ export default function SpenderApp() {
 						data-nobles={(game.nobles || []).length + (game.order || []).reduce((n, pid) => n + (game.players?.[pid]?.nobles?.length || 0), 0)}>
 
 						<div className="action-bar">
-								{reviewing ? renderReplayBar() : puzzling ? renderPuzzleBar() : (<>
+								{reviewing ? renderReplayBar() : puzzles ? renderPuzzleBar() : (<>
 							<span className={`turn-badge ${game.phase === "over" ? "theirs" : myTurn ? "mine" : "theirs"}`}>
 								{game.phase === "over" ? "Game Over" : myTurn ? "Your Turn" : `${displayName(roomData?.players?.[game.turn])}'s Turn`}
 							</span>
@@ -4041,7 +2920,7 @@ export default function SpenderApp() {
 					</div>
 				</div>
 
-				{puzzling && puzHintOpen && (
+				{puzzles && puzHintOpen && (
 					<div className="modal-backdrop" onClick={() => setPuzHintOpen(false)}>
 						<div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 320, textAlign: "center" }}>
 							<h3 style={{ marginTop: 0 }}>💡 Hint</h3>
@@ -4054,7 +2933,7 @@ export default function SpenderApp() {
 					</div>
 				)}
 
-				{puzzling && puzAnswerOpen && (
+				{puzzles && puzAnswerOpen && (
 					<div className="modal-backdrop" onClick={() => setPuzAnswerOpen(false)}>
 						<div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 320 }}>
 							<h3 style={{ marginTop: 0 }}>Solution</h3>
@@ -4069,7 +2948,7 @@ export default function SpenderApp() {
 					</div>
 				)}
 
-				{puzzling && puzSolved && !puzHideOverlay && (
+				{puzzles && puzSolved && !puzHideOverlay && (
 					<div className="puzzle-won">
 						<div className="puzzle-won-card">
 							<div className="puzzle-won-title">Solved!</div>
@@ -4083,13 +2962,13 @@ export default function SpenderApp() {
 								<button className="btn btn-gold" onClick={nextPuzzle}>Next ▸</button>
 								<button className="btn btn-outline" onClick={() => setPuzHideOverlay(true)}>Return</button>
 								{!!puzHistory.length && <button className="btn btn-outline" onClick={prevPuzzle}>◀ Prev</button>}
-								<button className="btn btn-outline" onClick={exitPuzzle}>Exit</button>
+								<button className="btn btn-outline" onClick={onExit}>Exit</button>
 							</div>
 						</div>
 					</div>
 				)}
 
-				{puzzling && puzFailed && !puzHideOverlay && (
+				{puzzles && puzFailed && !puzHideOverlay && (
 					<div className="puzzle-fail">
 						<div className="puzzle-fail-card">
 							<div className="puzzle-fail-title">✗ Wrong Move</div>
@@ -4102,7 +2981,7 @@ export default function SpenderApp() {
 								<button className="btn btn-gold" onClick={restartPuzzle}>↻ Try again</button>
 								<button className="btn btn-outline" onClick={() => setPuzHideOverlay(true)}>Return</button>
 								{!!puzHistory.length && <button className="btn btn-outline" onClick={prevPuzzle}>◀ Prev</button>}
-								<button className="btn btn-outline" onClick={exitPuzzle}>Exit</button>
+								<button className="btn btn-outline" onClick={onExit}>Exit</button>
 							</div>
 						</div>
 					</div>

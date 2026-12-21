@@ -1,17 +1,11 @@
 /* Game-screen render gate — the coverage `smoke.mjs` cannot provide.
  *
- * WHY THIS EXISTS. The smoke test loads three routes and asserts #root is non-empty,
- * which reads like "the app renders". It isn't: the shell pings the backend BEFORE it
- * routes anywhere, and the smoke run has no backend — so all three routes sit on the
- * loading screen. They report an identical #root length that is ~99% injected CSS.
- * Smoke genuinely catches a blank page, a bundle that throws, and layout shift. It has
- * never once rendered a game.
- *
- * So every game screen has been shipping unverified, which is also why the Spender.jsx
- * shell/game split keeps getting deferred: there is nothing to catch a regression in it.
+ * WHY THIS EXISTS. Smoke runs with no backend, so it reaches the first screen and no
+ * further: it catches a blank page, a bundle that throws and layout shift, and never
+ * plays a game.
  *
  * WHAT THIS DOES: boots the REAL backend (uvicorn on the composition root), serves the
- * built frontend on 5173 — which is load-bearing, `core/config.py` only allowlists that
+ * built frontend on 5173 (SCREENS_PORTS moves both) — `core/config.py` only allowlists that
  * port for CORS, and on any other port the browser fetch is blocked and the app hangs
  * on the loader — seeds a guest identity, then drives each game route and asserts it
  * rendered ITS OWN screen: distinct, substantial content and no uncaught page errors.

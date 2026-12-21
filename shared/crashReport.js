@@ -16,7 +16,7 @@
 //   * after MAX_REPORTS in one page load — a crash loop is one report, not a flood;
 //   * the same first line twice — a boundary catch and a window error for one throw;
 //   * the known non-bugs: a lazy chunk that failed after a deploy (`lazyChunk` in
-//     Spender.jsx already retries it and reloads once), `ResizeObserver loop` noise,
+//     shell/Shell.jsx already retries it and reloads once), `ResizeObserver loop` noise,
 //     a cross-origin "Script error." with nothing in it, and a browser extension's
 //     own throws.
 // What is sent is the build, the PATH (never the query or hash), the message and a

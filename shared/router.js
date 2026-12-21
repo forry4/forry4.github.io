@@ -1,5 +1,5 @@
 // shared/router.js — minimal hand-rolled History-API sync for the games site.
-// No router library on purpose: the shell (Spender.jsx) routes by `screen` state and the
+// No router library on purpose: the shell (shell/Shell.jsx) routes by `screen` state and the
 // sub-games are self-contained; this module is just a thin two-way mirror between that
 // state and the address bar. Path grammar:
 //   "/"                 -> { game: "home",  room: null }

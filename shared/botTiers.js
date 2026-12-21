@@ -18,6 +18,8 @@
 // ─── Spender ── variant code -> tier word. The codes are what the server stores
 // (`ai_variant`); the create modal's offered list (AI_VARIANTS) stays in Spender.jsx.
 export const SPENDER_AI_TIERS = { H2: "easy", H3: "medium", S: "hard", N: "expert" };
+// ...and the name each one plays under (the wire codes stay H2/H3/S/N).
+export const SPENDER_AI_PERSONAS = { H2: "Henry", H3: "Herald", S: "Steve", N: "Nina" };
 
 // ─── Castles of Crimson ──────────────────────────────────────────
 // The tiers the create modal OFFERS. `main.AI_DIFFICULTIES` also carries

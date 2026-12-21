@@ -11,8 +11,11 @@ import { FEATURE_BLOCKS } from "../affected.mjs";
 
 export const webappDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const repoRoot = path.resolve(webappDir, "..");
-export const PORT = 5173;            // CORS-allowlisted; see above
-export const API_PORT = 8000;
+// SCREENS_PORTS=<api>,<site> moves a run off 8000/5173, so two checkouts can test at
+// once. The bundle is then built for that backend, and the backend told to allow that
+// site (core/config.py allowlists only 5173 by itself).
+export const [API_PORT, PORT] = (process.env.SCREENS_PORTS || "8000,5173").split(",").map(Number);
+const OWN_PORTS = API_PORT !== 8000 || PORT !== 5173;
 export const PYTHON = process.env.SCREENS_PYTHON || "python";
 export const resultsDir = path.join(webappDir, "test-results", "screens");
 mkdirSync(resultsDir, { recursive: true });
@@ -22,6 +25,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // a CSS class from that game's own stylesheet, so a screen that silently fell back to
 // the shell (or to the loader) fails instead of passing on "something rendered".
 export const SCREENS = [
+	{ path: "/spender", chunk: "Spender", marker: ".lobby-grid" },
 	{ path: "/duel", chunk: "SpenderDuel", marker: ".duel" },
 	{ path: "/coc", chunk: "CastlesOfCrimson", marker: ".coc" },
 	{ path: "/werewolf", chunk: "WhereWolf", marker: ".ww" },
@@ -123,7 +127,7 @@ export function newestSourceMtime() {
 // from, it rebuilds anyway. So the invariant survives a stale flag, a partial
 // build, and an edit made between the two gates.
 export function runBuild() {
-	if (process.env.SCREENS_REUSE_BUILD === "1") {
+	if (process.env.SCREENS_REUSE_BUILD === "1" && !OWN_PORTS) {
 		let builtAt = 0;
 		try { builtAt = statSync(path.join(webappDir, "dist", "index.html")).mtimeMs; } catch {}
 		const srcAt = newestSourceMtime();
@@ -136,7 +140,8 @@ export function runBuild() {
 			: "  no dist/ to reuse — building");
 	}
 	return new Promise((res, rej) => {
-		const b = spawn("npx", ["vite", "build"], { cwd: webappDir, stdio: ["ignore", "ignore", "inherit"], shell: true });
+		const b = spawn("npx", ["vite", "build"], { cwd: webappDir, stdio: ["ignore", "ignore", "inherit"], shell: true,
+			env: { ...process.env, ...(OWN_PORTS ? { VITE_WS_URL: `ws://localhost:${API_PORT}/ws` } : {}) } });
 		b.on("exit", (code) => (code === 0 ? res() : rej(new Error(`vite build exited ${code}`))));
 	});
 }
@@ -271,8 +276,8 @@ export async function start() {
 	// our spawn fail to bind while the health check succeeds instantly — against the OLD
 	// code. Every backend assertion then silently tests a build that no longer exists.
 	// Caught exactly that way: a deliberately broken engine.apply_move still "passed".
-	// The port can't just be randomised — VITE_WS_URL bakes localhost:8000 into the
-	// bundle — so detect it and fail loudly instead.
+	// The port can't just be randomised — VITE_WS_URL bakes it into the bundle — so
+	// detect it and fail loudly instead (or name free ones with SCREENS_PORTS).
 	const spawnedAt = Math.floor(Date.now() / 1000);
 	console.log("starting backend (uvicorn app:app) + building ...");
 	// GAMES_DEAL_SEED makes every deal a function of WHO IS AT THE TABLE instead
@@ -300,6 +305,7 @@ export async function start() {
 				// The Boss Rush blocks cut boss HP to clear in seconds, faster than the
 				// server's time floor allows (bossrush/api.py MIN_CLEAR_S): turn it off.
 				BOSS_RUSH_MIN_CLEAR_SCALE: "0",
+				...(OWN_PORTS ? { CORS_ALLOWED_ORIGINS: `http://localhost:${PORT}` } : {}),
 				...(freshDb ? { SITE_DB_PATH: path.join(freshDb, "site.db") } : {}) } });
 	// The build needs nothing from the backend, so it runs WHILE uvicorn boots
 	// rather than after it. Started before the await so both clocks run together.

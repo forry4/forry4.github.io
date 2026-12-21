@@ -15,7 +15,7 @@
  *     the health track and the log also use.
  *
  * Every icon is a 24x24 stroke drawing on `currentColor`, matching the site's
- * existing icon language (see shared/HomeScreen.jsx).
+ * existing icon language (see shell/HomeScreen.jsx).
  */
 
 /* ── Per-fighter identity ────────────────────────────────────────────────

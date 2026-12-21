@@ -33,7 +33,7 @@ function checkCssBackticks() {
 			else if (name.endsWith(".jsx")) jsxFiles.push(full);
 		}
 	};
-	for (const d of ["games", "bridge", "books", "notes", "shared", "webapp"]) {
+	for (const d of ["shell", "games", "bridge", "books", "notes", "shared", "webapp"]) {
 		try { walk(path.join(repoRoot, d)); } catch {}
 	}
 	const bad = [];
@@ -182,7 +182,7 @@ async function launchBrowser() {
 // used to be unable to assert one: the shell pinged the server before it routed,
 // and this gate has no server, so every path sat on the loading screen and the
 // best it could say was "something rendered". The boot lands from local state now
-// (Spender.jsx), so a visitor must reach Home and a deep link its lobby — with a
+// (shell/Shell.jsx), so a visitor must reach Home and a deep link its lobby — with a
 // stored identity or, having none, as the guest the shell makes them — and /login
 // the sign-in screen. If a ping ever creeps back in front of the landing, these go red.
 const GUEST = JSON.stringify({ id: "smoke-guest", name: "Smoke", guest: true });

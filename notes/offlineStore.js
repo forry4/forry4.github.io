@@ -12,7 +12,7 @@
  *
  * PRIVATE DATA ON A DEVICE, so: its own database (`forrest-notes`, separate from the
  * offline games), keyed by account, and `clearNotesOffline()` wipes all of it on
- * sign-out (Spender.jsx handleLogout). A note deleted or trashed on the server is
+ * sign-out (shell/Shell.jsx handleLogout). A note deleted or trashed on the server is
  * dropped from the copy at the next sync.
  *
  * Every call swallows storage failures (private mode, eviction) into "no copy".

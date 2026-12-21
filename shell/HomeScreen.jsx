@@ -1,16 +1,13 @@
 /* The site landing menu — pick a game.
  *
- * Second piece of the shell/game split (see AuthScreen.jsx). Purely presentational:
- * no state of its own, no data fetching. The shell still owns identity and routing
- * and passes them in, so the eventual inversion has one less screen to untangle.
- *
- * The game catalogue lives here rather than in games/spender/Spender.jsx because it
- * describes the SITE, not the Spender game — Spender is just one of its entries.
+ * Purely presentational: no state of its own, no data fetching. The shell owns
+ * identity and routing and passes them in; `onOpen(mode)` is the one way to a screen,
+ * with a shared/router.js mode.
  */
-import { GAME_CATALOG } from "./catalog.js";
+import { GAME_CATALOG } from "../shared/catalog.js";
 // The emblems live in their own module: a game's LOBBY hero draws the same mark,
 // and it must come from one source rather than a second hand-drawn copy.
-import { GAME_EMBLEM } from "./emblems.jsx";
+import { GAME_EMBLEM } from "../shared/emblems.jsx";
 
 const SITE_NAME = "Forrest Games";
 
@@ -146,29 +143,32 @@ const GO_CHEVRON = (
 
 export { SITE_NAME, GAMES, GAME_EMBLEM, HERO_RULE };
 
-export default function HomeScreen({ authUser, css, toast, onPickGame, onPuzzles, onBoxPuzzles, onBooks, onNotes, onBridge, onBggFilter, onSteamFilter, onAstral, onLolStats, onAnimeFilter, onOffline, onSiteHealth, siteAlerts = 0, siteHealth = null, onProfile, onLogin, onLogout }) {
-	// Built here rather than at module scope because each entry closes over a prop.
+// The side features, in menu order: `mode` is the screen each opens.
+const EXTRAS = [
+	{ id: "puzzles", label: "Spender Puzzles", mode: "puzzles" },
+	{ id: "boxpuzzles", label: "Box Puzzles", mode: "boxpuzzles" },
+	{ id: "books", label: "Books", mode: "books" },
+	{ id: "bridge", label: "Bridge", mode: "bridge" },
+	{ id: "bgg", label: "BGG Filter", mode: "bggfilter" },
+	{ id: "steam", label: "Steam Filter", mode: "steamfilter" },
+	{ id: "astral", label: "Astral Ascent", mode: "astral" },
+	{ id: "lolstats", label: "LoL Stats", mode: "lolstats" },
+	{ id: "animefilter", label: "Anime Filter", mode: "animefilter" },
+	// A private notebook per account. Shown to guests too: the page offers them
+	// Log in, which is how they find out it exists (notes/api.py refuses them).
+	{ id: "notes", label: "Notes", mode: "notes" },
+	// The one door to everything that works with no connection: vs-AI games, the
+	// Read section, and the downloads that keep them.
+	{ id: "offline", label: "Offline", mode: "offline" },
+];
+
+export default function HomeScreen({ authUser, css, onOpen, onSiteHealth, siteAlerts = 0, siteHealth = null, onProfile, onLogin, onLogout }) {
 	const games = visibleGames(authUser);
 	const extras = [
-		{ id: "puzzles", label: "Spender Puzzles", onClick: onPuzzles },
-		onBoxPuzzles && { id: "boxpuzzles", label: "Box Puzzles", onClick: onBoxPuzzles },
-		{ id: "books", label: "Books", onClick: onBooks },
-		onBridge && { id: "bridge", label: "Bridge", onClick: onBridge },
-		{ id: "bgg", label: "BGG Filter", onClick: onBggFilter },
-		onSteamFilter && { id: "steam", label: "Steam Filter", onClick: onSteamFilter },
-		onAstral && { id: "astral", label: "Astral Ascent", onClick: onAstral },
-		onLolStats && { id: "lolstats", label: "LoL Stats", onClick: onLolStats },
-		onAnimeFilter && { id: "animefilter", label: "Anime Filter", onClick: onAnimeFilter },
-		// A private notebook per account. Shown to guests too: the page offers them
-		// Log in, which is how they find out it exists (notes/api.py refuses them).
-		onNotes && { id: "notes", label: "Notes", onClick: onNotes },
-		// The one door to everything that works with no connection: vs-AI games, the
-		// Read section, and the downloads that keep them. Here so it can be set up
-		// while there IS signal; the loading screen offers the same hub when there is not.
-		onOffline && { id: "offline", label: "Offline", onClick: onOffline },
+		...EXTRAS.map((x) => ({ ...x, onClick: () => onOpen(x.mode) })),
 		// The owner's alerts panel. Hidden from everyone else as a convenience only:
 		// every /admin route refuses a non-owner server-side (core/monitor.py).
-		authUser.is_admin && onSiteHealth && { id: "health", label: "Site health", onClick: onSiteHealth, badge: siteAlerts },
+		authUser.is_admin && { id: "health", label: "Site health", onClick: onSiteHealth, badge: siteAlerts },
 	].filter(Boolean);
 	return (
 		<>
@@ -216,7 +216,7 @@ export default function HomeScreen({ authUser, css, toast, onPickGame, onPuzzles
 						{games.map(gm => (
 							<button key={gm.id} className={`home-game-card ${gm.status}`} data-game={gm.id}
 								style={{ "--accent": gm.accent }}
-								onClick={() => onPickGame(gm.screen)}>
+								onClick={() => onOpen(gm.screen)}>
 								{/* FOUR FLAT CHILDREN, PLACED BY grid-template-areas, because the
 								    card is two different objects at two sizes and they must not
 								    be two different DOMs. In a single column it is a LIST ROW —
@@ -254,7 +254,6 @@ export default function HomeScreen({ authUser, css, toast, onPickGame, onPuzzles
 					</section>
 					</div>
 				</div>
-				{toast && <div className="toast">{toast}</div>}
 				{siteHealth}
 			</div>
 		</>

@@ -21,7 +21,7 @@ SELECTED = ".on"
 
 
 def _sheets():
-    out = sorted((REPO / "games").rglob("*.css")) + sorted((REPO / "shared").rglob("*.css"))
+    out = sorted((REPO / "shell").rglob("*.css")) + sorted((REPO / "games").rglob("*.css")) + sorted((REPO / "shared").rglob("*.css"))
     assert out, "no stylesheets found — this guard has rotted"
     return out
 

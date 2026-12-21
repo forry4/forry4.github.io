@@ -19,6 +19,7 @@ on:
     branches: [main]
     paths:
       - 'webapp/**'
+      - 'shell/**'
       - 'games/spender/**'
       - 'games/castles_of_crimson/**'
       - 'games/wherewolf/**'
@@ -92,7 +93,33 @@ permissions:
 # needs all of them, so nothing ships unless every one is green.
 
 jobs:
+  scope:
+    # A change inside one feature runs the blocks that open that feature; anything
+    # shared, or not plainly one feature's own, runs them all. webapp/test/affected.mjs
+    # (`ciPlan`) decides, from a record of what each block really loads. The comparison
+    # is with the commit that is LIVE, not the previous push: if the last deploy failed
+    # or was cancelled, its changes are still unpublished and must be covered here.
+    # Its own job because the shards must all split the SAME list: a deploy landing
+    # between two shards' own readings would leave blocks that no shard ran.
+    runs-on: ubuntu-24.04
+    outputs:
+      blocks: ${{ steps.pick.outputs.blocks }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Pick the render-gate blocks
+        id: pick
+        shell: bash
+        run: |
+          blocks=''
+          live=$(curl -fsS --max-time 20 https://forry4.github.io/version.json \
+            | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).build' || true)
+          if printf '%s' "$live" | grep -Eq '^[0-9a-f]{40}$' && git fetch -q --depth=1 origin "$live"; then
+            blocks=$(node webapp/test/affected.mjs --ci "$live" '${{ github.sha }}') || blocks=''
+          fi
+          echo "blocks=$blocks" >> "$GITHUB_OUTPUT"
+          echo "Compared with live build '${live:-unknown}': ${blocks:-every block}"
   gates:
+    needs: scope
     # PINNED, not ubuntu-latest: that label moves to Ubuntu 26 from 2026-10-19, and
     # this gate measures text against the runner's own fonts (CI already runs ~27%
     # wider than the dev box -- docs/deploy-reliability-log.md). An image change
@@ -111,9 +138,6 @@ jobs:
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@v5
-        with:
-          # The focused screen selection compares this push with its parent.
-          fetch-depth: 2
 
       - uses: actions/setup-node@v5
         with:
@@ -124,29 +148,6 @@ jobs:
       - name: Install dependencies
         working-directory: webapp
         run: npm ci
-
-      # Game-local changes exercise that game's full real-backend play-through.
-      # A shared, shell, test-harness, or mixed change stays on the complete suite;
-      # this is a reduction in redundant coverage, not a weakening of its boundary.
-      - name: Select render-gate scope
-        id: screen_scope
-        shell: bash
-        run: |
-          before='${{ github.event.before }}'
-          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
-            || ! git cat-file -e "$before^{commit}" 2>/dev/null; then
-            echo "scope=full" >> "$GITHUB_OUTPUT"
-            echo "No comparable parent commit; using the full render gate."
-            exit 0
-          fi
-          changed=$(git diff --name-only "$before" "${{ github.sha }}")
-          if [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -qv '^games/orbit/'; then
-            echo "scope=orbit" >> "$GITHUB_OUTPUT"
-            echo "Orbit-only change; using its focused real play-through."
-          else
-            echo "scope=full" >> "$GITHUB_OUTPUT"
-            echo "Shared or mixed change; using the full render gate."
-          fi
 
       # Cache the browser DOWNLOAD (~170MB), which is what made this step 22s on a
       # cold runner. Keyed on the lockfile because that is what pins Playwright's
@@ -181,7 +182,6 @@ jobs:
       # backend and asserts each game screen mounts its own markup.
       # Verified by injecting a runtime throw into WhereWolf: smoke PASSED, this FAILED.
       - name: Set up Python (for the screens gate's backend)
-        if: steps.screen_scope.outputs.scope == 'full' || matrix.shard == 1
         uses: actions/setup-python@v6
         with:
           python-version: '3.14'
@@ -190,7 +190,6 @@ jobs:
           cache-dependency-path: games/spender/requirements.txt
 
       - name: Install backend deps
-        if: steps.screen_scope.outputs.scope == 'full' || matrix.shard == 1
         run: |
           python -m pip install --upgrade pip
           pip install -r games/spender/requirements.txt
@@ -199,14 +198,11 @@ jobs:
       # previous working dist/ in place, so skipping it would let a broken change
       # sail through green. It takes about four seconds.
       - name: Game-screen render gate (real backend), shard ${{ matrix.shard }} of 5
-        if: steps.screen_scope.outputs.scope == 'full' || matrix.shard == 1
         working-directory: webapp
-        run: |
-          if [ "${{ steps.screen_scope.outputs.scope }}" = "orbit" ]; then
-            npm run screens:orbit
-          else
-            SCREENS_SHARD='${{ matrix.shard }}/5' npm run screens
-          fi
+        env:
+          SCREENS_SHARD: '${{ matrix.shard }}/5'
+          SCREENS_ONLY: ${{ needs.scope.outputs.blocks }}
+        run: npm run screens
 
       - name: Save failed render-gate measurements
         if: failure()
@@ -221,7 +217,7 @@ jobs:
         if: always()
         run: |
           echo "## Pages validation, shard ${{ matrix.shard }} of 5" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Render-gate scope: \`${{ steps.screen_scope.outputs.scope || 'not reached' }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Render-gate scope: \`${{ needs.scope.outputs.blocks || 'every block' }}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Local pushes run a targeted gate (webapp/test/affected.mjs); this workflow is the authoritative browser gate." >> "$GITHUB_STEP_SUMMARY"
 
   quick:

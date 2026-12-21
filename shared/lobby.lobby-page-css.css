@@ -11,7 +11,7 @@
  * gradient banding. Clicking a game card walked out of that room into a plain #0f0e0c
  * rectangle with three columns of rows on it, and the lamp the whole site is lit by
  * simply went out. Nothing here is new invention: it is the shell's own recipe
- * (`.home::before/::after` in games/spender/Spender.css), tinted by the game's accent so
+ * (`.home::before/::after` in shell/Shell.css), tinted by the game's accent so
  * seven lobbies are seven rooms rather than one template painted seven times.
  */
 

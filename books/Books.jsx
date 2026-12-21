@@ -10,7 +10,7 @@ import { baseCss } from "../shared/theme.js";
 import _cssText from "./Books.css?inline";
 
 // ─── Config ────────────────────────────────────────────────────────────────
-// Derive the HTTP base the same way Spender.jsx does, so dev (localhost:8000)
+// Derive the HTTP base the same way the shell does, so dev (localhost:8000)
 // and prod (Render) both work without extra config.
 const WS_BASE = import.meta.env.VITE_WS_URL || "ws://localhost:8000/ws";
 const HTTP_BASE = WS_BASE.replace(/^ws/, "http").replace(/\/ws$/, "");
@@ -51,7 +51,7 @@ async function inlineCover(url) {
 // The last list (and this reader's own suggestions) this browser loaded, for the
 // offline hub's Read section. Covers are already inlined data URIs (above), so the
 // copy is complete. A screen showing it is READ-ONLY: editing needs the server.
-// The key is also read by the hub (Spender.jsx offlineReadRows) to say whether a
+// The key is also read by the hub (shell/OfflineHub.jsx offlineReadRows) to say whether a
 // copy exists — keep them in step.
 const OFFLINE_KEY = "books.offline.v1";
 function readOfflineCopy() {

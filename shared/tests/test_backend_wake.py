@@ -2,7 +2,7 @@
 
 The shell used to gate EVERY screen on a backend ping, so by the time any lobby,
 socket or sign-in ran, the server was known to be up. That gate is gone
-(shared/backend.js, and the boot effect in games/spender/Spender.jsx): Home and
+(shared/backend.js, and the boot effect in shell/Shell.jsx): Home and
 sign-in paint from local state, and a lobby can be open while a cold Render
 instance is still ~30s from answering. Two opt-ins carry the rest, and both are
 the kind that compiles and renders perfectly when forgotten:
@@ -22,7 +22,7 @@ import pathlib
 import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-FRONTEND_DIRS = ("games", "shared", "books", "notes", "boxpuzzles", "halcyon", "bossrush", "steamfilter",
+FRONTEND_DIRS = ("shell", "games", "shared", "books", "notes", "boxpuzzles", "halcyon", "bossrush", "steamfilter",
                  "bridge", "bggfilter", "astralguide", "animefilter", "lolstats", "webapp")
 
 
@@ -76,7 +76,7 @@ def test_every_lobby_refetches_when_the_server_answers():
 
 def test_the_boot_does_not_wait_for_the_server():
     """The regression this whole change exists to prevent: a ping in front of the landing."""
-    src = (ROOT / "games" / "spender" / "Spender.jsx").read_text(encoding="utf-8")
+    src = (ROOT / "shell" / "Shell.jsx").read_text(encoding="utf-8")
     boot = src[src.index("// ── Boot: land from LOCAL state"):src.index("const checkStoredSession")]
     boot = "\n".join(l for l in boot.splitlines() if not l.strip().startswith("//"))
     assert "enterRoute(initialRouteRef.current)" in boot

@@ -1,6 +1,6 @@
 /* Self-hosted fonts (latin-subset variable woff2 in webapp/public/fonts/) — no external
    dependency, preloaded in index.html, and held off first paint by the load gate in
-   Spender.jsx (`waitFonts`).
+   shell/Shell.jsx (`waitFonts`).
    font-display is SWAP, and it must not go back to `optional`. `optional` gives a font a
    ~100ms block period and then, if it has not arrived, uses the fallback FOR THE LIFETIME
    OF THE PAGE — the later load still fills the cache, and `document.fonts.check()` starts

@@ -1,7 +1,7 @@
 /* The screen a player sees when a page throws, and the boundaries that draw it.
  *
  * Two boundaries, one screen:
- *   * `ScreenBoundary` wraps each lazily loaded screen in the shell (Spender.jsx), so a
+ *   * `ScreenBoundary` wraps each lazily loaded screen in the shell (shell/Shell.jsx), so a
  *     crash inside one game is THAT game's problem: the shell stays mounted, and
  *     "Back to menu" is the shell's own `nav("home")`, no reload needed.
  *   * `AppBoundary` is the last resort at the root (webapp/main.jsx), for a throw in

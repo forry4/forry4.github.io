@@ -1,7 +1,7 @@
 /* THE GAME CATALOGUE — one entry per game, and the only place a game's NAME and
  * PLAYER RANGE are written down.
  *
- * It used to live inside `HomeScreen.jsx` as a private `GAMES` const, which was
+ * It used to live inside `shell/HomeScreen.jsx` as a private `GAMES` const, which was
  * correct while the menu was the only page that named a game. It is not any more:
  * every lobby now opens with an identity band carrying the same emblem, the same
  * name and the same player range as the card that was clicked to get there

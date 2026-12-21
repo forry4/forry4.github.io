@@ -9,7 +9,7 @@ import _baseCssText from "./theme.base-css.css?inline";
 import _gameKitText from "./theme.game-kit.css?inline";
 // Shared design system for the Forrest Games site — the single source of truth
 // for fonts, color tokens, and primitive controls (buttons, inputs). Imported by
-// the shell (games/spender/Spender.jsx) and by any standalone page (e.g. the
+// the shell (shell/Shell.jsx) and by any standalone page (e.g. the
 // books page) so every screen shares one look. Prepend it to a screen's own CSS:
 //   <style>{baseCss + myScreenCss}</style>
 // The @import must stay first in the stylesheet, so baseCss always leads.

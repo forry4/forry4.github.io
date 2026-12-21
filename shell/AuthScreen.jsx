@@ -1,20 +1,5 @@
 /* The site's sign-in / register / guest screen, at /login.
  *
- * FIRST PIECE OF THE SHELL/GAME SPLIT. games/spender/Spender.jsx is both the site
- * shell (auth, home menu, routing to every game, Books, Puzzles) and Spender's own
- * game UI, in ONE component with 58 useState hooks. Auth is the cleanest seam in it:
- * six of those hooks (tab, name, password, guest name, error, loading) are touched by
- * nothing else in the file, and the screen's only outward effect is "a user was
- * authenticated". So it lifts out whole, with a one-callback interface.
- *
- * It lives in shared/ so the dependency runs ONE WAY, games -> shared, exactly like
- * every other game. It sat briefly in webapp/shell/ — which is where it belongs in the
- * finished architecture (main.jsx -> Shell.jsx -> games/*) — but until the shell is
- * actually lifted out of Spender.jsx that made games/spender import from webapp/ while
- * webapp/main.jsx imports games/spender: a directory-level cycle, and Spender the only
- * game reaching outside shared/. A mild naming compromise (shared/ otherwise means
- * cross-game kits) beats a cycle waiting on a refactor that may never happen.
- *
  * Owns only its own form state. It does NOT know about localStorage, routing, or the
  * session — the shell still owns identity. `onAuthenticated(user)` hands an account
  * back; `onBack()` changes nothing (it is also what "Continue as Guest" does).
@@ -26,12 +11,12 @@
  * gives them `Guest1234`, and a name of your own is what an account is for.
  *
  * It shares the home menu's ground, wordmark and ornament rather than approximating
- * them: the `.auth-screen`/`.home` selector pairs in Spender.css are deliberate, so
+ * them: the `.auth-screen`/`.home` selector pairs in Shell.css are deliberate, so
  * the two screens cannot drift into two looks.
  */
 import { useState } from "react";
-import { isBackendAwake, whenBackendAwake, markBackendAwake } from "./backend.js";
-import { useBackendAwake } from "./lobby.jsx";
+import { isBackendAwake, whenBackendAwake, markBackendAwake } from "../shared/backend.js";
+import { useBackendAwake } from "../shared/lobby.jsx";
 
 const TABS = [
 	{ id: "login", label: "Sign In" },

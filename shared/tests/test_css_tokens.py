@@ -42,7 +42,7 @@ def _game_dirs() -> list[pathlib.Path]:
     out = sorted(d for d in (ROOT / "games").iterdir()
                  if d.is_dir() and any(d.glob("*.css")))
     assert len(out) >= 5, f"expected the games with stylesheets, found {out}"
-    return out
+    return [*out, ROOT / "shell"]   # the shell's own screens are scoped like a game's
 
 
 def _shared_tokens() -> set[str]:
@@ -106,7 +106,7 @@ def test_one_games_private_token_is_not_in_scope_for_another():
     token so it does not quietly depend on whatever the sheets happen to hold.
 
     It deliberately does NOT use `--accent` as its example: that one is also set
-    inline by `shared/HomeScreen.jsx`, so it is reachable everywhere by this
+    inline by `shell/HomeScreen.jsx`, so it is reachable everywhere by this
     model and is precisely the case the docstring says belongs to `screens.mjs`.
     """
     shared = _shared_tokens()

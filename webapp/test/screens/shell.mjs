@@ -48,9 +48,8 @@ export async function routeMounts(log) {
 
 // ── Shell interactions ────────────────────────────────────────────────────
 // Rendering a screen by URL proves the component mounts. These prove the SHELL
-// still works: the state it owns (screen, identity, routing) is exactly what a
-// Spender.jsx shell/game split would break, and none of it is exercised by
-// loading a deep link directly.
+// still works: it owns the screen, the identity and the routing, and loading a deep
+// link directly exercises none of them.
 export async function shellNav(log) {
 	const ctx = await browser.newContext();
 	await ctx.addInitScript(() => localStorage.setItem("spender_user",
@@ -347,7 +346,7 @@ export async function authScreen(log) {
 //     to clear AA on the card (the titles are ~1.2rem — under the large-text
 //     exemption), and all game accents have to be tellable APART or the colour is not
 //     doing the identifying job it exists for. Two of them were the same gold.
-//     Both are properties of a hex literal in shared/HomeScreen.jsx, i.e. exactly
+//     Both are properties of a hex literal in shell/HomeScreen.jsx, i.e. exactly
 //     the kind of thing a new game copies from its neighbour and gets wrong; the
 //     failure is a title that is merely hard to read, which nothing else fails on.
 //
@@ -932,7 +931,7 @@ export async function updateNudgeLayout(log) {
 // THE FIRST SCREEN DOES NOT WAIT FOR THE SERVER. The shell used to ping the
 // backend before it routed, so a cold Render instance meant ~25s of "Waking the
 // server…" in front of a menu that needs no server. It lands from local state now
-// (Spender.jsx's boot effect, shared/backend.js), and this drives the whole
+// (the boot effect in shell/Shell.jsx, shared/backend.js), and this drives the whole
 // arrangement against a real backend with the API origin switched off and back on:
 // Home paints with no server, a lobby paints its own frame with no site-wide
 // banner over it, and when the server answers the lobby fills in without a

@@ -6,7 +6,8 @@
 // 2026-10-07). This is the middle ground: the checks a change can plausibly break,
 // which for a one-game change is seconds, while GitHub Actions still runs everything.
 //
-//   node test/affected.mjs <git range>...   prints PYTEST_ARGS=… / SCREENS_BLOCKS=… for the hook
+//   node test/affected.mjs <git range>...     prints PYTEST_ARGS=… / SCREENS_BLOCKS=… for the hook
+//   node test/affected.mjs --ci <live> <sha>  prints the blocks CI must run; empty = all of them
 //
 // The map is held to the tree by `assertAffectedMap`, which screens.mjs calls on every
 // run (so CI enforces it, not just whoever has the hook on): a block named here must
@@ -14,7 +15,7 @@
 // one — so a new game cannot join without someone deciding what guards it.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -41,9 +42,7 @@ export const FEATURE_BLOCKS = {
 	"games/pipmarket": ["pipMarketPlay"],
 	"games/rag_tag": ["ragtagFight"],
 	"games/secretnames": ["secretNamesPlay"],
-	// Spender.jsx is the site SHELL, so it gets the kit-wide set as well as its own.
-	"games/spender": [...SHELL, "authScreen", "homeScreen", "spenderPlayTurn",
-		"spenderWaitingRoom", "offlineSpender", "profilePage"],
+	"games/spender": ["routeMounts", "spenderPlayTurn", "spenderWaitingRoom", "offlineSpender"],
 	"games/spender_duel": ["offlineDuel"],
 	"games/wherewolf": ["routeMounts"],   // no block of its own; this one mounts it
 	"books": ["offlineRead"],
@@ -58,6 +57,7 @@ export const FEATURE_BLOCKS = {
 	"lolstats": ["lolStats", "formControlZoom", "offlineRead"],
 	"animefilter": ["routeMounts", "formControlZoom", "offlineRead", "animeSaved"],
 	"shared": SHELL,
+	"shell": [...SHELL, "authScreen", "homeScreen", "offlineSpender", "offlineRead", "profilePage"],
 	"webapp": SHELL,
 };
 
@@ -156,6 +156,7 @@ export function plan(files, ranges = []) {
 export function assertAffectedMap(declared = declaredBlocks()) {
 	const known = new Set(declared);
 	const named = new Set([...Object.values(FEATURE_BLOCKS).flat(), ...SHELL, ...GAME_EXTRA,
+		...(existsSync(VISITS) ? Object.keys(readVisits()) : []),
 		"orbitPlay", "routeMounts"]);
 	const missing = [...named].filter((b) => !known.has(b));
 	const games = readdirSync(path.join(repoRoot, "games"), { withFileTypes: true })
@@ -170,14 +171,127 @@ export function assertAffectedMap(declared = declaredBlocks()) {
 	}
 }
 
-export function assertVisitsMapped() {}
+// ── What CI runs ─────────────────────────────────────────────────────────────
+// A change inside ONE feature cannot break a page that never loads that feature's code,
+// so CI runs the blocks that do and skips the rest. Which blocks those are is MEASURED,
+// not declared: every run records the lazily loaded screens each block opened, and
+// test/screens/visits.json holds the full record. `assertVisitsMapped` fails any run in
+// which a block opened a screen the record does not name, so it cannot go stale quietly.
+// Anything that is not plainly one feature's own code runs everything.
+const VISITS = path.join(repoRoot, SCREENS_DIR, "visits.json");
+const readVisits = () => JSON.parse(readFileSync(VISITS, "utf8"));
+
+// A lazily loaded screen's chunk is named for its file, and shell/Shell.jsx holds the
+// one list of them: chunk name -> the feature directory it comes from.
+function chunkFeatures() {
+	const src = readFileSync(path.join(repoRoot, "shell/Shell.jsx"), "utf8");
+	const out = {};
+	for (const m of src.matchAll(/import\("\.\.\/([^"]+)\/(\w+)\.jsx"\)/g)) out[m[2]] = m[1];
+	if (Object.keys(out).length < 20) throw new Error("affected.mjs found almost no lazy screens in shell/Shell.jsx");
+	return out;
+}
+
+const visitedFeatures = (chunks, features = chunkFeatures()) =>
+	[...new Set([...chunks].map((c) => features[c]).filter((f) => f && f !== "shared"))].sort();
+
+export function assertVisitsMapped(visited) {
+	const features = chunkFeatures();
+	const now = Object.fromEntries([...visited].map(([block, chunks]) => [block, visitedFeatures(chunks, features)]));
+	const recorded = existsSync(VISITS) ? readVisits() : {};
+	if (process.env.SCREENS_RECORD_VISITS) {
+		// A union with what is there: a focused run must not drop the other blocks.
+		const known = new Set(declaredBlocks());
+		const next = {};
+		for (const b of [...new Set([...Object.keys(recorded), ...Object.keys(now)])].filter((b) => known.has(b)).sort())
+			next[b] = [...new Set([...(now[b] || recorded[b])])].sort();
+		writeFileSync(VISITS, `{\n${Object.entries(next).map(([b, f]) => `\t${JSON.stringify(b)}: ${JSON.stringify(f)}`).join(",\n")}\n}\n`);
+		return;
+	}
+	const gaps = Object.entries(now).flatMap(([b, fs]) => fs.filter((f) => !recorded[b]?.includes(f)).map((f) => `${b} opened ${f}`));
+	if (gaps.length) {
+		throw new Error(`test/screens/visits.json is stale (CI picks blocks from it): ${gaps.join("; ")}. `
+			+ "Run the same blocks with SCREENS_RECORD_VISITS=1 and commit the file.");
+	}
+}
+
+// Every frontend source file -> the files that import it STATICALLY. A dynamic import()
+// is how the shell reaches a screen, and is exactly the boundary this relies on.
+function staticImporters() {
+	const importers = new Map();
+	const walk = (dir) => {
+		for (const e of readdirSync(path.join(repoRoot, dir), { withFileTypes: true })) {
+			if (["node_modules", "dist", "test", "tests", "public"].includes(e.name) || e.name.startsWith(".")) continue;
+			const rel = `${dir}/${e.name}`;
+			if (e.isDirectory()) { walk(rel); continue; }
+			if (!/\.(jsx?|mjs|css)$/.test(e.name)) continue;
+			const src = readFileSync(path.join(repoRoot, rel), "utf8");
+			for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*|@import\s*|new URL\(\s*)["'](\.[^"'?]+)/g)) {
+				const target = path.posix.normalize(path.posix.join(dir, m[1]));
+				if (!importers.has(target)) importers.set(target, new Set());
+				importers.get(target).add(rel);
+			}
+		}
+	};
+	Object.keys(FEATURE_BLOCKS).forEach(walk);
+	return importers;
+}
+
+const blocksIn = (file) => declaredBlocks([path.basename(file)]);
+
+// The blocks a set of changed files needs, or null for "all of them".
+export function ciPlan(files) {
+	const visits = readVisits();
+	let importers = null;
+	const blocks = new Set();
+	for (const file of files) {
+		// Nothing a page can load, and checked by a workflow or a test of its own.
+		if (file.endsWith(".md") || /(^|\/)(tests|research_tests|tools)\//.test(file) || /\/ai\/offline\//.test(file)) continue;
+		if (/^(docs|rust-cores|keepalive-worker|data-worker|\.githooks)\//.test(file) || file.startsWith("webapp/test/unit/")) continue;
+		if (file.startsWith(".github/") && file !== ".github/workflows/deploy-pages.yml") continue;
+		if (file.startsWith(`${SCREENS_DIR}/`) && file.endsWith(".mjs") && !file.endsWith("/harness.mjs")) {
+			if (!existsSync(path.join(repoRoot, file))) return null;
+			blocksIn(file).forEach((b) => blocks.add(b));   // a helper there may serve any of them
+			continue;
+		}
+		if (file.startsWith("webapp/public/")) {
+			const hit = PUBLIC_TOKENS.find(([re]) => re.test(file));
+			if (!hit) return null;
+			forFeature(hit[1]);
+			continue;
+		}
+		const feature = featureOf(file);
+		if (!feature || ["shared", "shell", "webapp"].includes(feature)) return null;
+		// Code another part of the site imports is not this feature's alone: the offline
+		// hub carries four games' offline drivers and Dissonance's scorecard.
+		importers ??= staticImporters();
+		const seen = new Set([file]), queue = [file];
+		while (queue.length) {
+			for (const by of importers.get(queue.pop()) || []) {
+				if (!by.startsWith(`${feature}/`)) return null;
+				if (!seen.has(by)) { seen.add(by); queue.push(by); }
+			}
+		}
+		forFeature(feature);
+	}
+	function forFeature(feature) {
+		FEATURE_BLOCKS[feature].forEach((b) => blocks.add(b));
+		for (const [block, opened] of Object.entries(visits)) if (opened.includes(feature)) blocks.add(block);
+	}
+	return blocks.size ? [...blocks].sort() : null;
+}
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	const ranges = process.argv.slice(2);
+	const ci = process.argv[2] === "--ci";
+	const ranges = ci ? [] : process.argv.slice(2);
 	assertAffectedMap();
-	const files = [...new Set(ranges.flatMap((r) => git("diff", "--name-only", r).split("\n").filter(Boolean)))];
-	const p = plan(files, ranges);
-	console.log(`PYTEST_ARGS='${p.fullPytest ? "" : p.pytest.join(" ")}'`);
-	console.log(`PYTEST_SCOPE='${p.fullPytest ? "full suite" : p.pytest.join(", ")}'`);
-	console.log(`SCREENS_BLOCKS='${p.blocks.join(",")}'`);
+	// A rename lists both names (--no-renames): the file's old home is affected too.
+	const changed = (...args) => git("diff", "--name-only", "--no-renames", ...args).split("\n").filter(Boolean);
+	if (ci) {
+		console.log((ciPlan(changed(process.argv[3], process.argv[4])) || []).join(","));
+	} else {
+		const p = plan([...new Set(ranges.flatMap((r) => changed(r)))], ranges);
+		console.log(`PYTEST_ARGS='${p.fullPytest ? "" : p.pytest.join(" ")}'`);
+		console.log(`PYTEST_SCOPE='${p.fullPytest ? "full suite" : p.pytest.join(", ")}'`);
+		console.log(`SCREENS_BLOCKS='${p.blocks.join(",")}'`);
+	}
 }
