@@ -117,7 +117,7 @@ export async function boxPuzzles(log) {
 		// THE RULES: a book button in the header (where the n/71 counter was) opens the
 		// shared rules panel — the goal, the ten colors, daily mode. The page itself still
 		// carries no prose; the words live only in the panel.
-		const head = await page.locator(".bx-headright").innerText();
+		const head = await page.locator(".bx .lby-head-right").innerText();
 		check("the header has no solved counter", !/\d+\s*\/\s*\d+/.test(head), JSON.stringify(head));
 		await page.locator(".bx-rules").click();
 		await page.waitForSelector(".rl-panel", { timeout: 5000 }).catch(() => {});

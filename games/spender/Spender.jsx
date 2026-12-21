@@ -276,7 +276,7 @@ const css = baseCss + lobbyCss + _cssText
 .game-nav-spacer{height:calc(env(safe-area-inset-top,0px) + 49px);flex-shrink:0}
 .replay-nav{display:flex;align-items:center;gap:6px}
 .replay-where{min-width:58px;text-align:center;font-size:.86rem;color:var(--text-dim);white-space:nowrap;font-variant-numeric:tabular-nums}
-@media(max-width:600px){.game-nav:has(.replay-nav) .lby-title{display:none}}
+@media(max-width:600px){.game-nav:has(.replay-nav) .lby-title{display:none}.game-nav:has(.replay-nav) .lby-head-left{flex:0 0 auto}.game-nav .replay-nav{flex-wrap:nowrap}}
 
 /* ── Desktop (wide) game layout ──────────────────────────────────────────────
    game-main becomes a 2-column grid: a big-card board on the left and the gem
