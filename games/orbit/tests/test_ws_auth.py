@@ -157,19 +157,12 @@ def test_auth_reconnect_needs_a_session_that_matches_the_pid(monkeypatch):
 # ------------------------------------------------------------- the gate itself
 
 def test_every_mutating_action_is_gated_on_authed():
-    """The socket loop refuses start/move/abandon until the handshake passed.
-
-    Read off the source rather than driven, because the alternative is asserting
-    on a loop that needs a live socket — and the thing worth pinning is that the
-    LIST of gated actions has not quietly lost a member.
-    """
+    """The shared loop refuses every action in `SEATS`' table until a handshake has
+    passed (core/tests/test_seats.py); what is this game's is that its actions are in it."""
     import inspect
 
-    src = inspect.getsource(m.ws_room_player)
-    gated = src.split('elif action in (')[1].split(')')[0]
-    for action in ("start", "move", "abandon"):
-        assert f'"{action}"' in gated, f"{action} is no longer behind the gate"
-    assert "not authenticated for this seat" in src
+    assert {"start", "move", "abandon"} <= set(m.SEATS._actions)
+    assert "SEATS.serve(websocket, room, player)" in inspect.getsource(m.ws_room_player)
 
 
 def test_an_unauthed_socket_cannot_move():

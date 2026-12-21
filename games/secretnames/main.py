@@ -25,16 +25,16 @@ completely normal from either seat.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, Query, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, Query, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 
 from core import rooms as _rooms
 from core.gamestore import GameStore
+from core.seats import SeatServer
 from core import results as _results
 from core.auth import get_user_by_session
 from core.build_info import build_info
@@ -57,7 +57,6 @@ secretnames_app.add_middleware(
 ROOMS: dict[str, dict] = {}
 ROOM_LOCK = asyncio.Lock()
 normalize_room = _rooms.normalize_room
-_gen_token = _rooms.gen_room_token
 _db = _rooms.db_conn
 _send = _rooms.send_json
 
@@ -187,135 +186,41 @@ def mk_room_state(room_id: str, viewer_pid: str | None = None) -> dict[str, Any]
     }
 
 
-async def broadcast_state(room_id: str, mtype: str = "room_update") -> None:
-    room = ROOMS.get(room_id)
-    if not room:
-        return
-    for pid, ws in list(room.get("sockets", {}).items()):
-        try:
-            await ws.send_text(json.dumps({"type": mtype,
-                                           "room": mk_room_state(room_id, pid)}))
-        except Exception:
-            pass
-
-
-def _release_socket(room_id: str, pid: str, websocket: WebSocket) -> None:
-    _rooms.release_socket(ROOMS, room_id, pid, websocket)
-
-
-@secretnames_app.websocket("/ws/{room}/{player}")
-async def ws_room_player(websocket: WebSocket, room: str, player: str):
-    await websocket.accept()
-    room_id, pid = normalize_room(room), player
-    if await _rooms.reject_if_connecting_too_fast(websocket):
-        return
-    throttle = _rooms.MessageThrottle()
-    # SEAT IDENTITY IS BOUND BEFORE ANY ACTION. `player` is a client-supplied
-    # path segment and every pid is broadcast in the public players map, so a
-    # socket must PROVE it owns its seat before it can act OR receive that
-    # seat's view — which here is the seat's KEY CARD. The socket is also not
-    # registered in `room["sockets"]` until that handshake, so merely opening
-    # one claiming a victim's pid returns nothing.
-    authed = False
-    try:
-        while True:
-            raw = await websocket.receive_text()
-            if not throttle.allow():
-                await websocket.close(code=1008)
-                return
-            try:
-                msg = json.loads(raw)
-            except Exception:
-                await _send(websocket, {"type": "error", "message": "bad message"})
-                continue
-            if not isinstance(msg, dict):
-                # Valid JSON that is not an OBJECT ([], 1, "x", null): every branch
-                # below reads it with .get(), which raised and dropped the socket.
-                await _send(websocket, {"type": "error", "message": "bad message"})
-                continue
-            action = msg.get("action")
-            if action == "create":
-                if not await _rooms.reject_room_create(websocket):
-                    authed = await _handle_create(websocket, room_id, pid, msg) or authed
-            elif action == "join":
-                authed = await _handle_join(websocket, room_id, pid, msg) or authed
-            elif action == "reconnect":
-                authed = await _handle_reconnect(websocket, room_id, pid, msg) or authed
-            elif action == "auth_reconnect":
-                authed = await _handle_auth_reconnect(websocket, room_id, pid, msg) or authed
-            elif action in {"start", "move", "abandon"}:
-                if not authed:
-                    await _send(websocket, {"type": "error",
-                                            "message": "not authenticated for this seat"})
-                    continue
-                if action == "start":
-                    await _handle_start(websocket, room_id, pid)
-                elif action == "move":
-                    await _handle_move(websocket, room_id, pid, msg)
-                else:
-                    await _handle_abandon(room_id, pid)
-            else:
-                await _send(websocket, {"type": "error", "message": "unknown action"})
-    except WebSocketDisconnect:
-        pass
-    finally:
-        _release_socket(room_id, pid, websocket)
-
-
-async def _handle_create(ws: WebSocket, room_id: str, pid: str, msg: dict) -> bool:
-    room_id = normalize_room(room_id)
-    name = str(msg.get("name") or "Player").strip()[:24] or "Player"
+def _new_room(room: dict, pid: str, msg: dict) -> None:
     try:
         turns = int(msg.get("turns", engine.DEFAULT_TURNS))
     except (TypeError, ValueError):
         turns = engine.DEFAULT_TURNS
-    if turns not in engine.TURN_OPTIONS:
-        turns = engine.DEFAULT_TURNS
-    async with _locked_room(room_id) as existing:
-        if existing:
-            await _send(ws, {"type": "error", "message": "room already exists"})
-            return False
-        ROOMS[room_id] = {
-            "players": {pid: name}, "sockets": {pid: ws}, "status": "open",
-            "host": pid, "game": None, "meta": {pid: {"token": _gen_token()}},
-            "turns": turns, "created_at": int(time.time()),
-        }
-        save_game(room_id)
-    await _send(ws, {"type": "created", "room_id": room_id,
-                     "room": mk_room_state(room_id, pid)})
-    return True
+    room.update(turns=turns if turns in engine.TURN_OPTIONS else engine.DEFAULT_TURNS,
+                created_at=int(time.time()))
 
 
-async def _handle_join(ws: WebSocket, room_id: str, pid: str, msg: dict) -> bool:
-    room_id = normalize_room(room_id)
-    name = str(msg.get("name") or "Player").strip()[:24] or "Player"
-    session_uid = None
-    if msg.get("session_token"):
-        session_uid = ((await asyncio.to_thread(get_user_by_session, msg.get("session_token"))) or {}).get("id")
-    async with _locked_room(room_id) as room:
-        if not room:
-            await _send(ws, {"type": "error", "message": "no such room"})
-            return False
-        if pid in room["players"]:
-            # An existing seat may only be re-entered by its owner: a matching
-            # session proves it. Anyone else is told to reconnect (which needs
-            # the room token) rather than being handed the seat's key card.
-            if session_uid != pid:
-                await _send(ws, {"type": "error",
-                                 "message": "seat already taken — reconnect to rejoin"})
-                return False
-        else:
-            if room.get("status") != "open" or len(room["players"]) >= 2:
-                await _send(ws, {"type": "error", "message": "this table is full"})
-                return False
-            room["players"][pid] = name
-            room.setdefault("meta", {})[pid] = {"token": _gen_token()}
-        room.setdefault("sockets", {})[pid] = ws
-        save_game(room_id)
-    await _send(ws, {"type": "joined", "room_id": room_id,
-                     "room": mk_room_state(room_id, pid)})
-    await broadcast_state(room_id)
-    return True
+def _can_join(room: dict) -> str | None:
+    if room.get("status") != "open" or len(room["players"]) >= 2:
+        return "this table is full"
+    return None
+
+
+# The connection, the ways into a seat and the per-seat broadcast are shared with
+# every other game (core.seats); what follows is this game's own.
+SEATS = SeatServer(
+    ROOMS, locked_room=lambda rid: _locked_room(rid), save=lambda rid: save_game(rid),
+    view=lambda rid, pid: mk_room_state(rid, pid),
+    user_of=lambda token: get_user_by_session(token),
+    new_room=_new_room, can_join=_can_join,
+    actions={
+        "start": lambda ws, rid, pid, msg: _handle_start(ws, rid, pid),
+        "move": lambda ws, rid, pid, msg: _handle_move(ws, rid, pid, msg),
+        "abandon": lambda ws, rid, pid, msg: _handle_abandon(rid, pid),
+    })
+broadcast_state = SEATS.broadcast
+_handle_create, _handle_join = SEATS.create, SEATS.join
+_handle_reconnect, _handle_auth_reconnect = SEATS.reconnect, SEATS.auth_reconnect
+
+
+@secretnames_app.websocket("/ws/{room}/{player}")
+async def ws_room_player(websocket: WebSocket, room: str, player: str):
+    await SEATS.serve(websocket, room, player)
 
 
 async def _handle_start(ws: WebSocket, room_id: str, pid: str) -> None:
@@ -362,37 +267,6 @@ async def _handle_move(ws: WebSocket, room_id: str, pid: str, msg: dict) -> None
             room["status"] = "over"
         save_game(room_id)
     await broadcast_state(room_id, "move")
-
-
-async def _handle_reconnect(ws: WebSocket, room_id: str, pid: str, msg: dict) -> bool:
-    room_id = normalize_room(room_id)
-    async with _locked_room(room_id) as room:
-        token = room.get("meta", {}).get(pid, {}).get("token") if room else None
-        if not room or not token or msg.get("token") != token:
-            await _send(ws, {"type": "error", "message": "bad reconnect token"})
-            return False
-        room.setdefault("sockets", {})[pid] = ws
-    await _send(ws, {"type": "joined", "room_id": room_id,
-                     "room": mk_room_state(room_id, pid)})
-    await broadcast_state(room_id)
-    return True
-
-
-async def _handle_auth_reconnect(ws: WebSocket, room_id: str, pid: str, msg: dict) -> bool:
-    room_id = normalize_room(room_id)
-    user = (await asyncio.to_thread(get_user_by_session, msg.get("session_token"))) if msg.get("session_token") else None
-    if not user or user.get("id") != pid:
-        await _send(ws, {"type": "error", "message": "bad session"})
-        return False
-    async with _locked_room(room_id) as room:
-        if not room or pid not in room.get("players", {}):
-            await _send(ws, {"type": "error", "message": "no such seat"})
-            return False
-        room.setdefault("sockets", {})[pid] = ws
-    await _send(ws, {"type": "joined", "room_id": room_id,
-                     "room": mk_room_state(room_id, pid)})
-    await broadcast_state(room_id)
-    return True
 
 
 async def _handle_abandon(room_id: str, pid: str) -> None:

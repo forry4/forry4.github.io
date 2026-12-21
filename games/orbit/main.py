@@ -40,11 +40,12 @@ import logging
 import time
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, Query, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, Query, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 
 from core import rooms as _rooms
 from core.gamestore import GameStore
+from core.seats import SeatServer
 from core import results as _results
 from core.auth import get_user_by_session
 from core.build_info import build_info
@@ -129,7 +130,6 @@ ROOM_LOCK = asyncio.Lock()
 
 # ── Shared room-server primitives (core/rooms.py) ────────────────────────────
 normalize_room = _rooms.normalize_room
-_gen_token = _rooms.gen_room_token
 _db = _rooms.db_conn
 _send = _rooms.send_json
 
@@ -739,18 +739,6 @@ def mk_room_state(room_id: str, viewer_pid: str | None = None) -> dict[str, Any]
     return state
 
 
-async def broadcast_state(room_id: str, mtype: str = "room_update") -> None:
-    room = ROOMS.get(room_id)
-    if not room:
-        return
-    for pid, ws in list(room.get("sockets", {}).items()):
-        try:
-            await ws.send_text(json.dumps(
-                {"type": mtype, "room": mk_room_state(room_id, viewer_pid=pid)}))
-        except Exception:
-            pass
-
-
 def _sync_status_from_game(room: dict) -> None:
     if engine.is_over(room.get("game")):
         room["status"] = "over"
@@ -1048,7 +1036,7 @@ async def _schedule_bot_turn(room_id: str) -> None:
                     room["ai_decisions_this_turn"] = 0
 
 
-def _start_new_game(room: dict, room_id: str) -> None:
+def _start_new_game(room: dict) -> None:
     seats = list(room["players"].keys())
     rng = _rooms.deal_rng(seats, mode="orbit")
     room["game"] = engine.new_game(
@@ -1092,142 +1080,52 @@ def _release_orbit_socket(room_id: str, pid: str, websocket) -> None:
 
 
 # ── WebSocket ────────────────────────────────────────────────────────────────
+def _new_room(room: dict, pid: str, msg: dict) -> None:
+    room.update(
+        vs_ai=bool(msg.get("vs_ai")), ai_player=None,
+        ai_difficulty=_requested_difficulty(msg.get("ai_difficulty")),
+        seat_histories={}, ai_memory={}, ai_budget_remaining_ms=None, ai_turn_started_at=None,
+        ai_decisions_this_turn=0, client_ai=False,
+        _ai_search=None, _ai_pending_move=None, _ai_pending_sent_at=None,
+        # Always a random technology board, decided here so an older cached client
+        # cannot quietly create the retired S.U.N. variant.
+        configuration="random")
+    if room["vs_ai"]:
+        room["players"][AI_PID] = "Bot"
+        room["ai_player"] = AI_PID
+        _start_new_game(room)
+
+
+def _can_join(room: dict) -> str | None:
+    if room.get("status") != "open" or len(room["players"]) >= 2:
+        return "room is full"
+    return None
+
+
+# The connection, the ways into a seat and the per-seat broadcast are shared with
+# every other game (core.seats); what follows is this game's own.
+SEATS = SeatServer(
+    ROOMS, locked_room=lambda rid: _locked_room(rid), save=lambda rid: save_game(rid),
+    view=lambda rid, pid: mk_room_state(rid, pid),
+    user_of=lambda token: get_user_by_session(token),
+    new_room=_new_room, can_join=_can_join,
+    wake=lambda rid: asyncio.create_task(_schedule_bot_turn(rid)),
+    release=lambda rid, pid, ws: _release_orbit_socket(rid, pid, ws),
+    actions={
+        "start": lambda ws, rid, pid, msg: _handle_start(ws, rid, pid),
+        "move": lambda ws, rid, pid, msg: _handle_move(ws, rid, pid, msg),
+        "abandon": lambda ws, rid, pid, msg: _handle_abandon(ws, rid, pid),
+        "client_ai_ready": lambda ws, rid, pid, msg: _handle_client_ai_ready(ws, rid, pid, msg),
+        "ai_move": lambda ws, rid, pid, msg: _handle_ai_move(ws, rid, pid, msg),
+    })
+broadcast_state = SEATS.broadcast
+_handle_create, _handle_join = SEATS.create, SEATS.join
+_handle_reconnect, _handle_auth_reconnect = SEATS.reconnect, SEATS.auth_reconnect
+
+
 @orbit_app.websocket("/ws/{room}/{player}")
 async def ws_room_player(websocket: WebSocket, room: str, player: str):
-    await websocket.accept()
-    room_id = normalize_room(room)
-    pid = player
-    if await _rooms.reject_if_connecting_too_fast(websocket):
-        return
-    _msg_throttle = _rooms.MessageThrottle()
-    # See the module docstring: the pid in the path is not trusted until a
-    # handshake proves ownership. NOTHING registers this socket in
-    # room["sockets"] before that.
-    authed = False
-    try:
-        while True:
-            raw = await websocket.receive_text()
-            if not _msg_throttle.allow():
-                await websocket.close(code=1008)
-                return
-            try:
-                msg = json.loads(raw)
-            except Exception:
-                await _send(websocket, {"type": "error", "message": "bad message"})
-                continue
-            if not isinstance(msg, dict):
-                # Valid JSON that is not an OBJECT ([], 1, "x", null): every branch
-                # below reads it with .get(), which raised and dropped the socket.
-                await _send(websocket, {"type": "error", "message": "bad message"})
-                continue
-            action = msg.get("action")
-
-            if action == "create":
-                if not await _rooms.reject_room_create(websocket):
-                    authed = await _handle_create(websocket, room_id, pid, msg) or authed
-            elif action == "join":
-                authed = await _handle_join(websocket, room_id, pid, msg) or authed
-            elif action == "reconnect":
-                authed = await _handle_reconnect(websocket, room_id, pid, msg) or authed
-            elif action == "auth_reconnect":
-                authed = await _handle_auth_reconnect(websocket, room_id, pid, msg) or authed
-            elif action in ("start", "move", "abandon", "client_ai_ready", "ai_move"):
-                if not authed:
-                    await _send(websocket, {
-                        "type": "error",
-                        "message": "not authenticated for this seat"})
-                    continue
-                if action == "start":
-                    await _handle_start(websocket, room_id, pid)
-                elif action == "move":
-                    await _handle_move(websocket, room_id, pid, msg)
-                elif action == "abandon":
-                    await _handle_abandon(websocket, room_id, pid)
-                elif action == "client_ai_ready":
-                    await _handle_client_ai_ready(websocket, room_id, pid, msg)
-                else:
-                    await _handle_ai_move(websocket, room_id, pid, msg)
-            else:
-                await _send(websocket, {"type": "error", "message": "unknown action"})
-    except WebSocketDisconnect:
-        pass
-    finally:
-        _release_orbit_socket(room_id, pid, websocket)
-
-
-async def _handle_create(ws, room_id, pid, msg):
-    name = (msg.get("name") or "Player").strip()[:24] or "Player"
-    vs_ai = bool(msg.get("vs_ai"))
-    difficulty = _requested_difficulty(msg.get("ai_difficulty"))
-    # New rooms always use a random technology board.  Keep this server-side so
-    # an older cached client cannot quietly create the retired S.U.N. variant.
-    configuration = "random"
-    async with _locked_room(room_id) as existing:
-        if existing:
-            await _send(ws, {"type": "error", "message": "room already exists"})
-            return False
-        room = {
-            "players": {pid: name},
-            "sockets": {pid: ws},
-            "status": "open",
-            "host": pid,
-            "game": None,
-            "meta": {pid: {"token": _gen_token()}},
-            "vs_ai": vs_ai,
-            "ai_player": None,
-            "ai_difficulty": difficulty,
-            "seat_histories": {},
-            "ai_memory": {},
-            "ai_budget_remaining_ms": None,
-            "ai_turn_started_at": None,
-            "ai_decisions_this_turn": 0,
-            "client_ai": False,
-            "_ai_search": None,
-            "_ai_pending_move": None,
-            "_ai_pending_sent_at": None,
-            "configuration": configuration,
-        }
-        ROOMS[room_id] = room
-        if vs_ai:
-            room["players"][AI_PID] = "Bot"
-            room["ai_player"] = AI_PID
-            _start_new_game(room, room_id)
-        save_game(room_id)
-        bot_turn = vs_ai and _bot_should_act(room)
-    await _send(ws, {"type": "created", "room_id": room_id,
-                     "room": mk_room_state(room_id, viewer_pid=pid)})
-    if bot_turn:
-        asyncio.create_task(_schedule_bot_turn(room_id))
-    return True   # the creator minted this seat, so they own it
-
-
-async def _handle_join(ws, room_id, pid, msg):
-    name = (msg.get("name") or "Player").strip()[:24] or "Player"
-    sess = msg.get("session_token")
-    session_uid = ((await asyncio.to_thread(get_user_by_session, sess)) or {}).get("id") if sess else None
-    async with _locked_room(room_id) as room:
-        if not room:
-            await _send(ws, {"type": "error", "message": "no such room"})
-            return False
-        if pid in room["players"]:
-            # Re-entering an EXISTING seat: prove it, or the reply below hands a
-            # stranger that seat's private hand and pending choices.
-            if session_uid != pid:
-                await _send(ws, {"type": "error",
-                                 "message": "seat already taken — reconnect to rejoin"})
-                return False
-        else:
-            if room.get("status") != "open" or len(room["players"]) >= 2:
-                await _send(ws, {"type": "error", "message": "room is full"})
-                return False
-            room["players"][pid] = name
-            room.setdefault("meta", {})[pid] = {"token": _gen_token()}
-        room["sockets"][pid] = ws
-        save_game(room_id)
-    await _send(ws, {"type": "joined", "room_id": room_id,
-                     "room": mk_room_state(room_id, viewer_pid=pid)})
-    await broadcast_state(room_id)
-    return True
+    await SEATS.serve(websocket, room, player)
 
 
 async def _handle_start(ws, room_id, pid):
@@ -1244,7 +1142,7 @@ async def _handle_start(ws, room_id, pid):
         if room.get("game"):
             await _send(ws, {"type": "error", "message": "already started"})
             return
-        _start_new_game(room, room_id)
+        _start_new_game(room)
         save_game(room_id)
         bot_turn = _bot_should_act(room)
     await broadcast_state(room_id, "started")
@@ -1410,43 +1308,6 @@ async def _handle_ai_move(ws, room_id, pid, msg):
         event = room.get("_ai_move_evt")
     if event:
         event.set()
-
-
-async def _handle_reconnect(ws, room_id, pid, msg):
-    token = msg.get("token")
-    async with _locked_room(room_id) as room:
-        if not room:
-            await _send(ws, {"type": "error", "message": "no such room"})
-            return False
-        want = room.get("meta", {}).get(pid, {}).get("token")
-        if not token or not want or token != want:
-            await _send(ws, {"type": "error", "message": "bad reconnect token"})
-            return False
-        room["sockets"][pid] = ws
-    await _send(ws, {"type": "joined", "room_id": room_id,
-                     "room": mk_room_state(room_id, viewer_pid=pid)})
-    await broadcast_state(room_id)
-    # Deliberate: unsticks a vs-bot game whose scheduler died with the socket.
-    asyncio.create_task(_schedule_bot_turn(room_id))
-    return True
-
-
-async def _handle_auth_reconnect(ws, room_id, pid, msg):
-    sess = msg.get("session_token")
-    user = (await asyncio.to_thread(get_user_by_session, sess)) if sess else None
-    if not user or user.get("id") != pid:
-        await _send(ws, {"type": "error", "message": "bad session"})
-        return False
-    async with _locked_room(room_id) as room:
-        if not room or pid not in room.get("players", {}):
-            await _send(ws, {"type": "error", "message": "no such seat"})
-            return False
-        room["sockets"][pid] = ws
-    await _send(ws, {"type": "joined", "room_id": room_id,
-                     "room": mk_room_state(room_id, viewer_pid=pid)})
-    await broadcast_state(room_id)
-    asyncio.create_task(_schedule_bot_turn(room_id))
-    return True
 
 
 async def _handle_abandon(ws, room_id, pid):

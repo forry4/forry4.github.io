@@ -29,7 +29,7 @@ import logging
 import time
 from typing import Any
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Depends, Header, Query
+from fastapi import FastAPI, WebSocket, Depends, Header, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import engine
@@ -43,6 +43,7 @@ from core.config import cors_allowed_origins
 from core.build_info import build_info
 from core import rooms as _rooms
 from core.gamestore import GameStore
+from core.seats import SeatServer
 from core import results as _results
 
 LOG = logging.getLogger("games.wherewolf")
@@ -81,7 +82,6 @@ ROOM_LOCK = asyncio.Lock()
 # names so the rest of this module (and its tests) are unchanged.
 
 normalize_room = _rooms.normalize_room
-_gen_token = _rooms.gen_room_token
 _db = _rooms.db_conn
 _send = _rooms.send_json
 
@@ -474,135 +474,41 @@ def _ensure_day_timer(room_id: str) -> None:
 
 
 # ── WebSocket protocol ────────────────────────────────────────────────────────
+def _new_room(room: dict, pid: str, msg: dict) -> None:
+    room.update(deck=None, _events={})
+
+
+def _can_join(room: dict) -> str | None:
+    if room.get("status") != "open":
+        return "game already started"
+    if len(room["players"]) >= MAX_PLAYERS:
+        return "room is full"
+    return None
+
+
+# The connection, the ways into a seat and the per-seat broadcast are shared with
+# every other game (core.seats); what follows is this game's own.
+SEATS = SeatServer(
+    ROOMS, locked_room=lambda rid: _locked_room(rid), save=lambda rid: save_game(rid),
+    view=lambda rid, pid: mk_room_state(rid, pid),
+    user_of=lambda token: get_user_by_session(token),
+    new_room=_new_room, can_join=_can_join,
+    wake=lambda rid: _ensure_day_timer(rid),
+    broadcast=lambda rid: broadcast_room(rid),
+    consume_token=lambda token, ok: consume_reconnect_token(token, ok),
+    actions={
+        "set_roles": lambda ws, rid, pid, msg: _handle_set_roles(ws, rid, pid, msg),
+        "start": lambda ws, rid, pid, msg: _handle_start(ws, rid, pid),
+        "move": lambda ws, rid, pid, msg: _handle_move(ws, rid, pid, msg),
+        "abandon": lambda ws, rid, pid, msg: _handle_abandon(ws, rid, pid),
+    })
+_handle_create, _handle_join = SEATS.create, SEATS.join
+_handle_reconnect, _handle_auth_reconnect = SEATS.reconnect, SEATS.auth_reconnect
+
+
 @werewolf_app.websocket("/ws/{room}/{player}")
 async def ws_room_player(websocket: WebSocket, room: str, player: str):
-    await websocket.accept()
-    room_id = normalize_room(room)
-    pid = player
-    # Abuse throttles (core.rooms): cap connects per IP and messages per socket.
-    if await _rooms.reject_if_connecting_too_fast(websocket):
-        return
-    _msg_throttle = _rooms.MessageThrottle()
-    # The `player` path segment is CLIENT-SUPPLIED and NOT trusted: anyone can open a
-    # socket claiming any pid (all pids are broadcast in the public players map). So a
-    # socket must PROVE ownership of `pid` before it can act as that seat or receive
-    # that seat's private (secret-role / night-action) view. `authed` flips true only
-    # through a handshake that establishes ownership — create (minted it), join as a
-    # brand-new seat, reconnect with the per-seat room token, auth_reconnect with a
-    # valid server token, or join to an existing seat proven by a matching session
-    # token. Every mutating/host action is gated on it, so a spoofed pid is inert.
-    authed = False
-    try:
-        while True:
-            raw = await websocket.receive_text()
-            if not _msg_throttle.allow():
-                await websocket.close(code=1008)
-                return
-            try:
-                msg = json.loads(raw)
-            except Exception:
-                await websocket.send_text(json.dumps({"type": "error", "message": "bad message"}))
-                continue
-            if not isinstance(msg, dict):
-                # Valid JSON that is not an OBJECT ([], 1, "x", null): every branch
-                # below reads it with .get(), which raised and dropped the socket.
-                await websocket.send_text(json.dumps({"type": "error", "message": "bad message"}))
-                continue
-            action = msg.get("action")
-            if action == "create":
-                if not await _rooms.reject_room_create(websocket):
-                    authed = await _handle_create(websocket, room_id, pid, msg) or authed
-            elif action == "join":
-                authed = await _handle_join(websocket, room_id, pid, msg) or authed
-            elif action == "reconnect":
-                authed = await _handle_reconnect(websocket, room_id, pid, msg) or authed
-            elif action == "auth_reconnect":
-                authed = await _handle_auth_reconnect(websocket, room_id, pid, msg) or authed
-            elif action in ("set_roles", "start", "move", "abandon"):
-                # Privileged: only an authenticated seat may act. (set_roles/start also
-                # re-check host==pid, but pid alone is spoofable, so authed is what makes
-                # that check meaningful.)
-                if not authed:
-                    await websocket.send_text(json.dumps(
-                        {"type": "error", "message": "not authenticated for this seat"}))
-                    continue
-                if action == "set_roles":
-                    await _handle_set_roles(websocket, room_id, pid, msg)
-                elif action == "start":
-                    await _handle_start(websocket, room_id, pid)
-                elif action == "move":
-                    await _handle_move(websocket, room_id, pid, msg)
-                else:
-                    await _handle_abandon(websocket, room_id, pid)
-            else:
-                await websocket.send_text(json.dumps({"type": "error", "message": "unknown action"}))
-    except WebSocketDisconnect:
-        pass
-    finally:
-        # Stale-socket guard + empty-room cleanup, shared: core/rooms.py.
-        # Drops only empty, not-yet-started open rooms; playing/over stay resident.
-        _rooms.release_socket(ROOMS, room_id, pid, websocket)
-
-
-async def _handle_create(ws, room_id, pid, msg) -> bool:
-    name = (msg.get("name") or "Player").strip()[:24] or "Player"
-    async with _locked_room(room_id) as existing:
-        if existing:
-            await _send(ws, {"type": "error", "message": "room already exists"})
-            return False
-        ROOMS[room_id] = {
-            "players": {pid: name},
-            "sockets": {pid: ws},
-            "status": "open",
-            "host": pid,
-            "game": None,
-            "deck": None,
-            "meta": {pid: {"token": _gen_token()}},
-            "_events": {},
-        }
-        save_game(room_id)
-    await _send(ws, {"type": "created", "room_id": room_id, "room": mk_room_state(room_id, pid)})
-    return True   # the creator minted this seat → owns it
-
-
-async def _handle_join(ws, room_id, pid, msg) -> bool:
-    name = (msg.get("name") or "Player").strip()[:24] or "Player"
-    # A logged-in user re-entering a seat they ALREADY hold (new device / cleared
-    # storage → no per-seat room token) proves ownership with their session token:
-    # pid == their account id, which an attacker can't forge. Resolved before the lock
-    # (a DB read; mirrors _handle_auth_reconnect validating before ROOM_LOCK).
-    sess = msg.get("session_token")
-    session_uid = ((await asyncio.to_thread(get_user_by_session, sess)) or {}).get("id") if sess else None
-    async with _locked_room(room_id) as room:
-        if not room:
-            await _send(ws, {"type": "error", "message": "no such room"})
-            return False
-        if pid in room["players"]:
-            # Re-entry to an EXISTING seat. Identity MUST be proven or the "joined"
-            # reply below would hand a stranger this seat's secret role / night view.
-            # `join` carries no room token (that's `reconnect`), so the only proof
-            # here is a session token whose account id == pid.
-            if session_uid != pid:
-                await _send(ws, {"type": "error",
-                                 "message": "seat already taken — reconnect to rejoin"})
-                return False
-            room["sockets"][pid] = ws
-            save_game(room_id)
-        else:
-            if room.get("status") != "open":
-                await _send(ws, {"type": "error", "message": "game already started"})
-                return False
-            if len(room["players"]) >= MAX_PLAYERS:
-                await _send(ws, {"type": "error", "message": "room is full"})
-                return False
-            room["players"][pid] = name
-            room.setdefault("meta", {})[pid] = {"token": _gen_token()}
-            room["sockets"][pid] = ws
-            save_game(room_id)
-    await _send(ws, {"type": "joined", "room_id": room_id, "room": mk_room_state(room_id, pid)})
-    await broadcast_room(room_id)
-    _ensure_day_timer(room_id)
-    return True
+    await SEATS.serve(websocket, room, player)
 
 
 async def _handle_set_roles(ws, room_id, pid, msg):
@@ -689,46 +595,6 @@ async def _handle_move(ws, room_id, pid, msg):
     await broadcast_room(room_id)
     if fire_night:
         asyncio.create_task(_run_night(room_id))
-
-
-async def _handle_reconnect(ws, room_id, pid, msg) -> bool:
-    token = msg.get("token")
-    async with _locked_room(room_id) as room:
-        if not room or pid not in room.get("players", {}):
-            await _send(ws, {"type": "error", "message": "invalid token"})
-            return False
-        # A MISSING token must never match a seat that HAS none. A bot seat carries
-        # no meta entry, so `stored != sent` read None != None for a `reconnect`
-        # sent without a token and handed an anonymous socket the bot's seat: its
-        # private view, and its moves. seat_proof_matches needs both sides present.
-        if not _rooms.seat_proof_matches(room, pid, room_token=token):
-            await _send(ws, {"type": "error", "message": "invalid token"})
-            return False
-        room["sockets"][pid] = ws
-        save_game(room_id)
-    await _send(ws, {"type": "reconnected", "room": mk_room_state(room_id, pid)})
-    _ensure_day_timer(room_id)
-    return True   # proved ownership via the per-seat room token
-
-
-async def _handle_auth_reconnect(ws, room_id, pid, msg) -> bool:
-    token = msg.get("token")
-    _info, ok = await asyncio.to_thread(
-        consume_reconnect_token, token,
-        lambda i: _rooms.reconnect_token_matches(i, room_id, pid))
-    if not ok:
-        await _send(ws, {"type": "error", "message": "invalid token"})
-        return False
-    async with _locked_room(room_id) as room:
-        if not room or pid not in room.get("players", {}):
-            await _send(ws, {"type": "error", "message": "no such room"})
-            return False
-        room["sockets"][pid] = ws
-        room.setdefault("meta", {}).setdefault(pid, {})["token"] = _gen_token()
-        save_game(room_id)
-    await _send(ws, {"type": "reconnected", "room": mk_room_state(room_id, pid)})
-    _ensure_day_timer(room_id)
-    return True   # proved ownership via a valid server reconnect token
 
 
 async def _handle_abandon(ws, room_id, pid):

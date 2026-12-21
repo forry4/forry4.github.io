@@ -154,8 +154,8 @@ def test_game_ws_handlers_make_no_blocking_auth_calls():
         n, b = _async_offenders(path.read_text(encoding="utf-8"), str(path.relative_to(REPO)))
         total += n
         bad += b
-    # Derived roster: eleven game servers with a dozen-plus async handlers each.
-    assert total > 150, f"found only {total} async functions"
+    # Derived roster: core.seats plus every game server's own async handlers.
+    assert total > 120, f"found only {total} async functions"
     assert not bad, ("Wrap the call in `await asyncio.to_thread(fn, ...)` -- and validate "
                      "plus mark a reconnect token together, through consume_reconnect_token:\n  "
                      + "\n  ".join(bad))
