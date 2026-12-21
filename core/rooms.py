@@ -612,7 +612,7 @@ async def reject_if_connecting_too_fast(ws) -> bool:
 # message throttles above allow ~60 of those a minute from one address, which
 # is a lobby flood, not play. A vs-bot game is one create per game, so the
 # hourly budget is far above anyone actually playing — including a household
-# behind one NAT. Every game's dispatcher calls this first in its `create`
+# behind one NAT. `core/seats.py` calls this first in its `create`
 # branch; shared/tests/test_room_create_throttle.py fails a game that does not.
 #
 # ROOM_CREATES_PER_HOUR is an env knob for the render gate, whose harness

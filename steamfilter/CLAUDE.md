@@ -176,5 +176,5 @@ looked for.
 ## Wiring
 
 Same five places as BGG Filter (see `bggfilter/CLAUDE.md`), plus the offline hub: the
-`steamfilter` Read row and the reading pack in `Spender.jsx`, and `offlineRead`'s expected row
+`steamfilter` Read row and the reading pack in `shell/OfflineHub.jsx`, and `offlineRead`'s expected row
 list in `screens.mjs`.

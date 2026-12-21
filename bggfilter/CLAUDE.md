@@ -114,9 +114,7 @@ threshold; four is consistently the easier of the two ends after two.) Poll size
 
 ## Wiring (the five places a new screen must be registered)
 
-`shared/router.js` `MODES` · `shared/HomeScreen.jsx` (the `onBggFilter` button) ·
-`games/spender/Spender.jsx` (**three** spots: the `lazyChunk`, the `screen === "bggfilter"`
-branch, **and both `SCREEN_FOR_MODE` / `MODE_FOR_SCREEN`** — missing the maps compiles, renders
-a working home button, and then the route simply never mounts) · `webapp/test/screens.mjs`
+`shared/router.js` `MODES` · `shell/HomeScreen.jsx` (its `EXTRAS` row) ·
+`shell/Shell.jsx` (its `SCREENS` row) · `webapp/test/screens.mjs`
 `SCREENS` · and **both deploy path filters** (`.github/workflows/deploy-pages.yml` and
 `.githooks/pre-push`) — a top-level directory absent from those never triggers a deploy.

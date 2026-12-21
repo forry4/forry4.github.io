@@ -139,7 +139,6 @@ whole show, and Saved lists all of that show's seasons.
 
 ## Wiring
 
-The BGG Filter five (`bggfilter/CLAUDE.md`) — `MODES`, the Extras tile (`onAnimeFilter`),
-`Spender.jsx`'s lazy chunk / screen branch / both screen maps, `screens.mjs` `SCREENS`, both
-deploy path filters — plus the offline hub's Read row and reading pack, `offlineRead`'s
+The list in `shell/CLAUDE.md` ("Adding a screen"), plus the offline hub's Read row and reading pack
+(`shell/OfflineHub.jsx`), `offlineRead`'s
 row list and `formControlZoom`'s walk in `screens.mjs`, and `affected.mjs`.

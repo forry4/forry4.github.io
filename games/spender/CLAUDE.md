@@ -207,8 +207,8 @@ design: no server row, no history, no sync. Games vs the client-WASM tiers only 
   work but buys nothing here) — and the copy is transient (cleared when the turn completes) and
   bounded (≤500 tiny entries in ONE overwritten IDB record), so the server-side every-save
   blob-growth rationale doesn't apply. Do not "align" it.
-- **Shell** (`Spender.jsx`): `/offline` = hub (create/resume/delete + the offline-asset download),
-  `/offline/<LOCALID>` = a save; the game screen renders a puzzle-mode-style synthesized `roomData`
+- **Hub** (`shell/OfflineHub.jsx`): `/offline` = hub (create/resume/delete + the offline-asset download),
+  `/offline/<LOCALID>` = a save (`Spender` with its `offline` prop); the game screen renders a puzzle-mode-style synthesized `roomData`
   whose `ai_search` is built locally, so the EXISTING worker-pool dispatch plays the AI unchanged —
   the one `ai_move` send has an offline fork into the driver. The boot never waits for the backend on
   any route now (root `CLAUDE.md`, "THE FIRST SCREEN NEVER WAITS FOR THE SERVER"); `/offline` also
@@ -227,40 +227,14 @@ design: no server row, no history, no sync. Games vs the client-WASM tiers only 
 
 ---
 
-## Frontend (`Spender.jsx` — also the site shell)
+## Frontend (`Spender.jsx`)
 
-`webapp/main.jsx` mounts `Spender.jsx`, which is both the site shell (home menu, auth, routing to every
-game/Books/Puzzles) and Spender's own game UI.
-
-**Shell/game split — PARTIALLY DONE, and parked deliberately.** The auth screen and home menu live
-in `shared/` (`AuthScreen.jsx`, `HomeScreen.jsx`), outside the Spender package, along with the site's
-game catalogue. **They are in `shared/` for the DEPENDENCY DIRECTION, not for semantics** — `shared/`
-otherwise means cross-game kits. They briefly sat in `webapp/shell/`, which is where they belong once
-the shell is really lifted out (`main.jsx` -> `Shell.jsx` -> `games/*`), but until then that made
-`games/spender` import from `webapp/` while `webapp/main.jsx` imports `games/spender` — a
-directory-level cycle. One-way (`games -> shared`) beats a cycle waiting on a refactor. AuthScreen owns
-its own form-state hooks and reports back through `onAuthenticated(user)` (an account) or `onBack()`
-(stay a guest, unchanged); the shell keeps identity, through `shared/identity.js` — there is ALWAYS one, a guest
-until someone signs in, stored either way (root `CLAUDE.md`, "Everyone has an identity").
-**Still to invert:** `screen`, `authUser` and `toast` remain in `SpenderApp`, and ~38
-routing-machinery references (`screenRef`/`applyPopRoute`/`enterRoute`/`deepRoom`) are still entangled
-there. Finishing it means the shell takes those over AND Spender takes over its own room segment, the
-way CoC/WW/Duel already do.
-
-**Adding a 5th game does NOT require finishing it** — the `{ myId, authUser, onExit }` peer contract
-already works four times. A new game is ~8 edits: 4 in `Spender.jsx` (lazy import, the two
-SCREEN_FOR_MODE/MODE_FOR_SCREEN entries, a render branch), 2 in `shared/HomeScreen.jsx` (catalogue +
-emblem), 1 in `webapp/test/screens.mjs` (a SCREENS entry), 1 mount block in `app.py`. Doing the split
-LATER costs only those 4 lines moving with the rest, so a new game is a weak reason to do it now.
-
-**The real forcing function is the shell needing to change INDEPENDENTLY of Spender** (its own
-auth/nav/layout work, conditional mounting, two people working in parallel) — not another game.
-
-**Before attempting it, extend `npm run screens`:** review/replay (~30 refs), the discard and noble
-sub-decisions, and the client-WASM AI path (`ai_search`/`client_ai` — how the strongest AI serves) all
-have ZERO browser coverage today, and the split rewrites routing right next to them. Note also that a
-smaller, purely mechanical step (splitting `screen`) still shipped two regressions including broken
-invite links.
+**The site shell is NOT here any more (2026-12-21).** Boot, identity, routing between screens, the menu,
+sign-in and the offline hub are in `shell/` (see its CLAUDE.md). `Spender` is a peer of the other games:
+`({ myId, authUser, onExit, puzzles, offline })`, loaded lazily, owning its own `/spender/<ROOM>` URL
+segment through `shared/router.js`'s `subscribe`. Two props say how it was opened: `puzzles` (the Puzzles
+screen, no server) and `offline` (a new or saved game against the AI on this device, no server);
+otherwise it is online. Its internal screens are `spenderScreen`: opening, browser, waiting, game.
 
 ### Screen flow & derived state
 - `"browser"` → `"waiting"` (2-player) | `"game"` (vs-AI goes straight to game). Sign-in is not on

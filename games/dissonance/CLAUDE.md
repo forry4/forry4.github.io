@@ -2682,17 +2682,9 @@ Cards render as **rank + suit glyph in CSS** — there are no image assets and
 none are needed. Suits differ by glyph as well as colour, so red/black is never
 the only signal.
 
-## Wiring points (there are five, and one is easy to miss)
+## Wiring points
 
-1. `shared/router.js` → `MODES`
-2. `games/spender/Spender.jsx` → `lazyChunk` + `<Suspense>` branch
-3. **`games/spender/Spender.jsx` → `SCREEN_FOR_MODE` *and* `MODE_FOR_SCREEN`** —
-   missing these is why the chunk was never fetched; the route resolved to no
-   screen at all and the `screens` gate caught it.
-4. `shared/HomeScreen.jsx` → card + icon
-5. `webapp/test/screens.mjs` → `SCREENS` entry, marker `.dis` (and any new
-   interaction block must also be listed in a LANE at the foot of that file —
-   forgetting compiles, runs and passes with the block never executing)
+What a screen has to be registered in is listed once, in `shell/CLAUDE.md` ("Adding a screen").
 
 `LobbyHeader`'s `user` prop takes a **node**, not the auth object — passing
 `authUser` raw throws React error #31 and blanks the screen.

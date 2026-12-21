@@ -8,7 +8,7 @@ Cross-game frontend kits. **Dependency direction is one-way: `games/* → shared
   **`font-display` IS `swap` AND MUST NOT GO BACK TO `optional`.** `optional` gives a face a
   ~100ms block period and then, if it has not arrived, uses the fallback **for the lifetime of
   the page** — the font still lands in the cache and `document.fonts.check()` starts answering
-  true, but nothing on screen changes. So Spender.jsx's `waitFonts` gate would wait for Cinzel,
+  true, but nothing on screen changes. So the shell's `waitFonts` gate would wait for Cinzel,
   see it resolve, and then the whole site painted in Georgia; only the SECOND visit looked
   right. Caught in the shot harness, where every browser context is a cold cache: the wordmark
   came out in lowercase Georgia with `cinzel:true` in the same probe. `swap` is safe here
@@ -119,13 +119,12 @@ Cross-game frontend kits. **Dependency direction is one-way: `games/* → shared
   before this existed). Gems are matte gradient via a `--gc` custom property + drop shadow, **no ring**
   (a same-hue ring paints a bright lower-edge arc). `CardView` is game-rule-free (Duel's extras are
   optional props). Verify a splice against the pristine pre-refactor commit `dc1b005`, not a `.bak`.
-- **`AuthScreen.jsx` / `HomeScreen.jsx`** — site-SHELL screens, here for the DEPENDENCY DIRECTION, not
-  for semantics. See `games/spender/CLAUDE.md` → Frontend for why, and what finishing the split needs.
+- **`AuthScreen.jsx` / `HomeScreen.jsx` moved to `shell/` (2026-12-21)**, with their CSS (`Shell.css`).
   **THE SHELL HAS TWO DELIBERATE WORDMARK TREATMENTS.** The menu keeps a compact mark in
   its upper-left identity rail; loading and auth are one entrance sequence and share the
   foiled hero wordmark and `HERO_RULE` ornament. All three share the fixed warm ground,
   vignette and tiled feTurbulence grain through paired selectors in
-  `games/spender/Spender.css`. (There was a third, the loading screen; it went when the boot
+  `shell/Shell.css`. (There was a third, the loading screen; it went when the boot
   stopped waiting for the server, 2026-11-12.)
   `HERO_RULE` is exported from `HomeScreen.jsx` and passed into `AuthScreen`; do not copy
   its declaration.
@@ -273,7 +272,7 @@ The seven lobbies were rebuilt to the site menu's design. What changed is worth 
 because most of it is now SHARED, so a new game inherits it and a new game can break it.
 
 * **`shared/catalog.js` is the game catalogue** — id, name, player range, screen, accent.
-  It was a private `GAMES` const inside `HomeScreen.jsx`; a lobby's identity band draws
+  It was a private `GAMES` const inside the menu (`shell/HomeScreen.jsx`); a lobby's identity band draws
   the same three facts, and two lists that agree by habit is the drift this repo keeps
   paying for. `shared/emblems.jsx` is the same move for the glyphs (a lobby importing the
   home SCREEN for one `<svg>` would have dragged the whole catalogue into every game's

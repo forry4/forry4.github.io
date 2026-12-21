@@ -229,9 +229,8 @@ are dropped: boxes are numbered by difficulty and not tied to the game.
 
 ## Wiring (places a change of route/name must touch)
 
-`shared/router.js` `MODES` · `shared/HomeScreen.jsx` (Extras tile + icon) ·
-`games/spender/Spender.jsx` (`lazyChunk`, the `screen === "boxpuzzles"` branch, both
-mode maps) · `webapp/test/screens.mjs` (`SCREENS` + the `boxPuzzles` block in lane B) ·
+`shared/router.js` `MODES` · `shell/HomeScreen.jsx` (its `EXTRAS` row) ·
+`shell/Shell.jsx` (its `SCREENS` row) · `webapp/test/screens.mjs` (`SCREENS` + the `boxPuzzles` block in lane B) ·
 `app.py` · `pytest.ini` · `core/tests/test_routes_off_event_loop.py` · the path filters in
 `deploy-pages.yml`, `deploy-render.yml` (the `.py` files AND the two JSON files api.py
 loads) and `.githooks/pre-push`.

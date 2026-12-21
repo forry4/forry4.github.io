@@ -1,8 +1,9 @@
 // Which screens blocks CI runs for a change (webapp/test/affected.mjs). Choosing too few
 // ships an unchecked page behind a green tick, so what must run EVERYTHING is pinned here.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { assertVisitsMapped, ciPlan } from "../affected.mjs";
+import { FEATURE_BLOCKS, assertVisitsMapped, ciPlan } from "../affected.mjs";
 
 test("a change inside one feature runs every block that opens it", () => {
 	const orbit = ciPlan(["games/orbit/Orbit.jsx", "games/orbit/engine.py", "games/orbit/CLAUDE.md"]);
@@ -33,4 +34,14 @@ test("a changed block file runs its own blocks", () => {
 test("a block that opened a screen the record does not name is refused", () => {
 	assertVisitsMapped(new Map([["pinchPlay", new Set(["Pinch"])]]));
 	assert.throws(() => assertVisitsMapped(new Map([["pinchPlay", new Set(["Pinch", "Orbit"])]])), /pinchPlay opened games\/orbit/);
+});
+
+test("every feature directory triggers the pre-push gate and the Pages deploy", () => {
+	const read = (file) => readFileSync(new URL(`../../../${file}`, import.meta.url), "utf8");
+	const hook = read(".githooks/pre-push"), pages = read(".github/workflows/deploy-pages.yml");
+	for (const dir of Object.keys(FEATURE_BLOCKS)) {
+		const top = dir.split("/")[0];
+		assert.ok(hook.includes(`${top}/*|`) || hook.includes(`|${top}/*)`), `${top} is missing from .githooks/pre-push`);
+		assert.ok(pages.includes(`- '${dir}/**'`), `${dir} is missing from deploy-pages.yml`);
+	}
 });

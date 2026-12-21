@@ -14,7 +14,8 @@ that had been replaced. `core/tests/test_one_manual.py` holds both halves.
 
 | File | Covers |
 |---|---|
-| [`games/spender/CLAUDE.md`](games/spender/CLAUDE.md) | Spender engine/backend, the AI variant zoo, Puzzle mode, and `Spender.jsx` (also the site shell) |
+| [`games/spender/CLAUDE.md`](games/spender/CLAUDE.md) | Spender engine/backend, the AI variant zoo, Puzzle mode, and `Spender.jsx` |
+| [`shell/CLAUDE.md`](shell/CLAUDE.md) | The site shell — boot, routing, the menu, sign-in, the offline hub, and **what adding a screen takes** |
 | [`games/castles_of_crimson/CLAUDE.md`](games/castles_of_crimson/CLAUDE.md) | CoC engine contract, AI tiers, frontend layout maths |
 | [`games/wherewolf/CLAUDE.md`](games/wherewolf/CLAUDE.md) | WW roles, redaction matrix, night conductor |
 | [`games/spender_duel/CLAUDE.md`](games/spender_duel/CLAUDE.md) | Duel engine, hidden info, and the current coherent/minimax search |
@@ -123,6 +124,7 @@ core/                  # SHARED BACKEND PLATFORM (imported by every feature; imp
   config.py            #   cors_allowed_origins()
   rooms.py             #   shared room-server primitives + the state_json codec
                        #   (encode/decode_state, pack/unpack_rng) — every game uses it
+  seats.py             #   the WebSocket loop + the four ways into a seat, once for every game
   gamestore.py         #   each game's TABLE: write thread, upsert, state read, lobby queries
   build_info.py        #   commit + started_at for /health, so a deploy can be VERIFIED not assumed
   alerts.py            #   owner alerts: dedup + a queue + one thread -> site_alerts table + ntfy/webhook push
@@ -180,10 +182,11 @@ animefilter/           # Anime Filter — static payload + api.py (each account'
 lolstats/              # LoL Stats — frontend-only; tools/ builds webapp/public/data/lol-*.json (GENERATED) from
                        #   Oracle's Elixir (champions) and Leaguepedia (Worlds seeds); derive.js holds all the logic
 shared/                # theme.js (baseCss), lobby.jsx, splendor.jsx, router.js — cross-game frontend kits
-                       #   + AuthScreen.jsx / HomeScreen.jsx — site-SHELL screens, here for the
-                       #   dependency direction (games -> shared, never back)
-webapp/                # Vite + React build (neutral, repo-root) — main.jsx mounts Spender.jsx (the shell)
-  test/                #   smoke.mjs (blank-page/CLS gate) + screens.mjs (real render gate)
+shell/                 # the SITE: Shell.jsx (boot, identity, routing, the SCREENS table), the menu,
+                       #   sign-in, the offline hub. Imports every feature; no feature imports it
+webapp/                # Vite + React build (neutral, repo-root) — main.jsx mounts shell/Shell.jsx
+  test/                #   smoke.mjs (blank-page/CLS gate) + screens.mjs (real render gate; its blocks
+                       #   are in screens/<area>.mjs) + affected.mjs (which blocks a change needs)
 wwsd/                  # "What Would Steve Do" — browser autoplayer for a friend's external site
 rust-cores/            # Per-game Rust→WASM search crates (client-side serving). NOT the Python core/.
   spender-core/        #   Spender variant S/N search core
@@ -254,7 +257,7 @@ drops to ephemeral local sqlite and the site stays up — so `/health` reports `
   Back), and its Guest tab says what staying a guest means and goes back. **A guest never
   picks a display name** — it is always the site-given `Guest####` (`isGuestName`; `loadIdentity`
   resets any other stored guest name, keeping the id); a name of your own is what an account is for. Leaving it — signing in, Continue as Guest — returns to where Log in was pressed
-  (`history.back()` when the entry is in-app, else Home). **One effect in `Spender.jsx` leaves
+  (`history.back()` when the entry is in-app, else Home). **One effect in `shell/Shell.jsx` leaves
   `/login` whenever the identity on it is an account**, which covers the form, Forward into
   `/login`, and a typed `/login` alike.
 - **Logout and a dead session both end in a NEW guest** (`guestAfterLogin`): never the account's
@@ -341,19 +344,18 @@ drops to ephemeral local sqlite and the site stays up — so `/health` reports `
   load, and on the known non-bugs — a lazy chunk that failed after a deploy (`lazyChunk`
   already reloads once for it), `ResizeObserver loop`, a contentless "Script error." and an
   extension's own throws; the server drops the first two kinds too.
-- **The crash screen is `shared/CrashScreen.jsx`, and every lazy screen in `Spender.jsx` has its
-  own `ScreenBoundary`** (`key={screen}`: the branches all return one at the same position, so
-  without a key React reuses one instance — and its error — across screens). A crash inside a
+- **The crash screen is `shared/CrashScreen.jsx`, and `mount()` in `shell/Shell.jsx` puts
+  every screen in its own `ScreenBoundary`** (`key={screen}`: they all render at the same position,
+  so without a key React reuses one instance — and its error — across screens). A crash inside a
   game leaves the shell mounted, so "Back to menu" is the shell's own `nav("home")` with no
   reload; `AppBoundary` at the root is the last resort for the shell itself and does a full load
   of the home path. Both offer Reload and fold the technical detail behind a disclosure, and
-  bring their own sheet, because the game's sheet left with the game. **A new lazy screen goes
-  inside a `ScreenBoundary` like its siblings.** `screens.mjs`'s `crashScreen` block rewrites
+  bring their own sheet, because the game's sheet left with the game. `screens.mjs`'s `crashScreen` block rewrites
   BGG Filter's chunk on the wire to throw and asserts the screen, the report's 200, Back to
   menu WITHOUT a reload (red with only the root boundary) and Reload recovering.
 
 ### Auth correctness & security (hard-won — do not regress)
-- **WS SEAT IDENTITY IS BOUND IN EVERY GAME.** The `player` path segment is client-supplied and
+- **WS SEAT IDENTITY IS BOUND IN EVERY GAME, IN ONE PLACE — `core/seats.py`.** The `player` path segment is client-supplied and
   every pid is broadcast in the public players map, so a socket must PROVE it owns its pid before it
   can act as that seat or receive that seat's view. `authed` flips true only via create / join-as-a-new-
   seat / join-with-a-matching-`session_token` / reconnect-with-the-room-token / auth_reconnect; every
@@ -384,15 +386,14 @@ drops to ephemeral local sqlite and the site stays up — so `/health` reports `
     authed socket could `abandon` — which ended the game for the people actually playing it. An
     authed socket must always be a SEATED one.
   `shared/tests/test_ws_seat_proof.py` derives its rosters from the tree and drives all of it across
-  every game; Spender's inline dispatcher is covered in its own `test_ws_auth.py`.
+  every game.
 - **Every action is gated on the room's STATUS as well as the seat.** Spender's `start` checked the
   host and the seat count and nothing else, so a host could send it again MID-GAME and re-deal the
-  board, nobles, bank and turn order under a game in progress (the eleven handler-based games all
-  answered "already started").
+  board, nobles, bank and turn order under a game in progress. A game's own `actions` still have to check it.
 - **The connect gate (`core.rooms.reject_if_connecting_too_fast`) also bounds the room and player
   ids** (`MAX_ID_LEN`, 64). Both are client-chosen path segments that become dict keys, DB columns
   and part of every lobby list; only Spender bounded them. And a WS message must be a JSON OBJECT:
-  `[]`/`1`/`null` reached `msg.get("action")` and dropped the socket in all twelve dispatchers
+  `[]`/`1`/`null` reached `msg.get("action")` and dropped the socket in every game
   (`_rooms.move_of(msg)` is the same guard for the nested `move`).
 - **Any new broadcast field must be per-field redacted** — "an honest client ignores it" is NOT security.
   A 2026-07 audit found 3 of 4 games shipping raw hidden ordered state (Spender `decks`, WW `deck`, CoC
@@ -421,8 +422,7 @@ drops to ephemeral local sqlite and the site stays up — so `/health` reports `
 ## Shared room-server pattern (mirrored in every game's `main.py`)
 
 Each game's `main.py` builds the same scaffolding: in-memory `ROOMS: dict[str, dict]` under a single
-`ROOM_LOCK`, `save_game`/`load_game_to_memory`, `broadcast_room`, `mk_room_state`, a stale-socket
-disconnect guard, and an async opponent scheduler.
+`ROOM_LOCK`, `save_game`/`load_game_to_memory`, `mk_room_state`, and an async opponent scheduler.
 
 ```python
 ROOMS[room_id] = {
@@ -438,6 +438,20 @@ private names): `normalize_room`, `gen_room_token`, `db_conn`, `locked_room` (th
 collection; per-game policy stays explicit as the `disarm_client_ai` / `drop_empty_open_only` flags).
 Extracting it was not tidiness: the same hidden-info broadcast leak had to be found and fixed THREE
 times because three copies of `mk_room_state` each leaked differently.
+
+**The connection is shared — `core/seats.py` (2026-12-21).** Each game builds one `SEATS =
+SeatServer(ROOMS, locked_room=, save=, view=, user_of=, new_room=, can_join=, actions=, …)` and its
+`/ws` route is one line, `await SEATS.serve(websocket, room, player)`. That owns accept, the
+throttles, parsing, `create` / `join` / `reconnect` / `auth_reconnect`, the authed gate, the
+per-seat broadcast and the release. It replaced twelve copies of the same loop, which is how the
+seat holes below came to be fixed several times over. A game supplies what is its own: `new_room`
+(its room keys, bots, a vs-bot deal), `can_join` (the reason a NEW player may not sit), the
+`actions` a seated socket may send, `wake` (restart its bot or timer; called after every handshake)
+and optionally `seated`. **A new action goes in `actions`, never in a loop of its own** — that is
+what puts it behind the seat check. The arguments are lambdas over the module's names so a test that
+patches `m.save_game` is honoured, and `_handle_create`/`_handle_join`/`_handle_reconnect`/
+`_handle_auth_reconnect` stay as aliases the tests drive. Gates: `core/tests/test_seats.py` (the
+loop), `shared/tests/test_ws_seat_proof.py` (every game's seats), each game's `test_ws_auth.py`.
 
 **The table is shared too — `core/gamestore.py` (2026-11-13).** Each game builds one `STORE =
 GameStore(table, seats=, connect=, decode=, label=, cleanup=)` and its persistence goes through it:
@@ -1056,7 +1070,8 @@ covers the logic; each game's wiring is one line).
   the shell, so vite outlived every run. It now reaps the TREE (`taskkill /T`), as `screens.mjs` does.
 - **`npm run screens` is the real render gate** (`webapp/test/screens.mjs`): boots the actual backend,
   builds, serves on **5173** (load-bearing — `core/config.py` only allowlists that port for CORS;
-  anywhere else the fetch is blocked and the app hangs on the loader), seeds a guest identity, and
+  anywhere else the fetch is blocked and the app hangs on the loader; `SCREENS_PORTS=8011,5183` moves a
+  run off 8000/5173 with the bundle and CORS to match, so two checkouts can test at once), seeds a guest identity, and
   asserts each game route mounts ITS OWN markup (`.duel`/`.coc`/`.ww`/`.bk-app`), fetches its lazy
   chunk, and logs no page errors. Proven to work by injecting a mount-time throw into WhereWolf:
   **smoke PASSED, screens FAILED** with the exact TypeError. It builds first on purpose — a failed
@@ -1067,8 +1082,17 @@ covers the logic; each game's wiring is one line).
   split is checked to cover every block exactly once before anything runs. The production bundle builds
   in its own job alongside, and deploy needs every shard green. Refresh `BLOCK_SECONDS` from a full run's
   `── block (Ns)` lines if the shards drift uneven; a stale number only unbalances them.
-- **`screens` runs its blocks (58 on 2026-12-21) in TWO LANES, and a new block MUST be listed in one** (`laneA`/`laneB`
-  at the foot of the file; at ~20 blocks it cut 116s to ~60s). The split is not arbitrary and is not
+- **CI skips blocks a change cannot affect (2026-12-21) — `ciPlan` in `webapp/test/affected.mjs`.** A
+  change inside ONE feature runs that feature's blocks plus every block RECORDED as opening its screen
+  (`test/screens/visits.json`); anything in `shared/`, `shell/`, `webapp/`, `core/`, or a feature file
+  something outside the feature imports statically, runs everything. The comparison is with the commit
+  that is LIVE (`version.json`), so a failed deploy's changes are not skipped by the next push, and one
+  `scope` job decides for all five shards. The record is checked on every run: a block that opens a
+  screen it does not name fails, and the fix is `SCREENS_RECORD_VISITS=1 npm run screens -- --only=<block>`.
+- **`screens` blocks live in `webapp/test/screens/<area>.mjs`** (one file per game or area, helpers in
+  `harness.mjs`); `screens.mjs` is only the runner: lanes, shards, the roster checks.
+- **`screens` runs its blocks (54 on 2026-12-21) in TWO LANES, and a new block MUST be listed in one** (`laneA`/`laneB`
+  in `screens.mjs`; at ~20 blocks it cut 116s to ~60s). The split is not arbitrary and is not
   "parallelise everything": a client-WASM pool takes `max(1, min(hc-1, 4))` workers, so **lane A holds
   every block that arms a pool (Dissonance Hard + the FOUR offline blocks) plus the two that measure
   frame-level TIMING** (skat's panel recorder; the beat block's per-trick dwells, which want ≥550ms out
@@ -1187,20 +1211,20 @@ covers the logic; each game's wiring is one line).
 - **The gates hand their build to each other: `SCREENS_REUSE_BUILD=1` (set by CI and `.githooks/pre-push`)
   lets `screens` reuse the bundle `smoke` just built** — the same `vite build` was running twice. It is
   **verified, not trusted**: `runBuild()` rebuilds anyway unless `dist/` is newer than every source file
-  under `webapp`/`games`/`shared`/`books`, so the build-first invariant survives a stale flag, a bailed
+  of every feature directory, so the build-first invariant survives a stale flag, a bailed
   smoke run, or an edit made between the two gates. Never replace that check with the flag alone.
-- **Every screen but Spender is CODE-SPLIT** (`React.lazy` in Spender.jsx) — Spender itself is
-  the shell, so it is not lazy. The first load is ~138KB gzipped as of 2026-12-21, in three chunks
+- **Every screen is CODE-SPLIT, Spender included since the shell left it (2026-12-21)** — one row each in
+  the `SCREENS` table of `shell/Shell.jsx`. The first load is ~100KB gzipped (138KB before), in three chunks
   (`vendor`, `kit`, the entry); part of that is deliberate — the offline hub eagerly carries CoC/Duel/Dissonance's
-  offline drivers and the Dissonance scorecard so they are cached for play without signal. Adding a game screen means
-  a `lazy()` + `<Suspense>` branch, and a `SCREENS` entry in `webapp/test/screens.mjs`.
+  offline drivers and the Dissonance scorecard so they are cached for play without signal. What adding a screen
+  takes is in [`shell/CLAUDE.md`](shell/CLAUDE.md).
 - **THE OFFLINE HUB (`/offline`) IS THE ONE DOOR WITH NO CONNECTION (2026-09-26)** — the one screen
   built to need no server at all (it never even checks the stored session), reached from the menu's
   Offline tile. (It used to be
   the only route the boot gate let through; there is no boot gate now — see the next bullet.) Two sections: **Play vs AI** (the local games) and **Read** —
   Spender Puzzles, BGG Filter, Books, Notes, your profile — each READ-ONLY from a copy this device
   keeps, and each returning to the hub on Back. Where the copies come from:
-  - **Downloads are PACKS** (`OFFLINE_PACKS` in Spender.jsx, mechanics in
+  - **Downloads are PACKS** (`OFFLINE_PACKS` in `shell/OfflineHub.jsx`, mechanics in
     `shared/offlinePacks.js`): static files through the service worker, the screen's own LAZY
     CHUNK (imported so the SW keeps it — the hub used to fetch a game's wasm but never its code),
     and a `warm` step. A download is RECORDED against the build and re-fetched after every deploy,
@@ -1218,7 +1242,7 @@ covers the logic; each game's wiring is one line).
   250ms race, then a 2s poll with a 5s abort), validate the session, wait for the fonts and then a fixed
   350ms before drawing ANYTHING — measured on the live site at ~23.5s of "Waking the server…" on a cold
   Render instance and ~1s warm with no open connection, in front of a menu that needs no server. Now the
-  boot effect in `Spender.jsx` lands from `localStorage` once the fonts are in: on Home (or its deep link),
+  boot effect in `shell/Shell.jsx` lands from `localStorage` once the fonts are in: on Home (or its deep link),
   as the stored identity or — having none — as a new guest (next section). The question "is the server up?" moved to **`shared/backend.js`**:
   - **ONE `/health` probe, started in `webapp/main.jsx`, that HOLDS each request up to 90s** and retries
     a refusal or 503 with a backoff capped at 8s — never a short abort, for the reason the keepalive
@@ -1354,7 +1378,7 @@ covers the logic; each game's wiring is one line).
 
 **The build is CI-owned — NEVER build or commit the frontend bundle by hand.** Pages source = "GitHub
 Actions" (since 2026-07-05). `.github/workflows/deploy-pages.yml` fires on every push to `main` touching
-the frontend (`webapp/**`, each game's dir, `shared/**`, `books/**`): a `build` job builds `webapp/`
+the frontend (`webapp/**`, `shell/**`, `shared/**`, each feature's dir): a `build` job builds `webapp/`
 (bakes `VITE_WS_URL=wss://splendid-nelz.onrender.com/ws`), runs the smoke gate, uploads via
 `upload-pages-artifact`; a `deploy` job publishes via `deploy-pages`. It commits/pushes nothing. If deploy
 flakes, re-run the workflow's `deploy` job. `gh-pages` branch + `docs/` are kept only as rollback nets.

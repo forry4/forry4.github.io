@@ -184,8 +184,8 @@ gates do not apply. The two catalog-keyed gates carry written, self-policing
 exemptions: `NOT_TABLE_GAMES` in `shared/tests/test_profile_results.py` and
 `NOT_A_LOBBY` in `webapp/test/screens.mjs`. It is wired like Box Puzzles: `app.py`,
 `pytest.ini`, `deploy-pages.yml` (`halcyon/**`), `deploy-render.yml` (`halcyon/*.py`),
-`.githooks/pre-push`, `affected.mjs`, a lazy route in `Spender.jsx` inside a
-`ScreenBoundary`, `SCREENS`, and the kit/backend-wake/off-loop gates' directory lists.
+`.githooks/pre-push`, `affected.mjs`, a row in `shell/Shell.jsx`'s
+`SCREENS`, one in the test harness's, and the kit/backend-wake/off-loop gates' directory lists.
 **A feature missing from `deploy-render.yml` never deploys, and nothing goes red.**
 
 ## The store's rules (do not regress)

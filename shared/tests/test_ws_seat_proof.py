@@ -15,12 +15,11 @@ no single game's file thought to ask:
      could take any seat in the five games that accept those tokens.
   3. A message that was valid JSON but not an OBJECT (`[]`, `1`, `null`) reached
      `msg.get("action")` and dropped the socket with an AttributeError, in all
-     twelve dispatchers.
+     twelve games.
 
 The rosters are DERIVED from the tree, so the thirteenth game is held to all of
-it the day it ships. Spender's dispatcher is inline (it has no `_handle_*`
-functions), so 1 and 2 for Spender live in its own test_ws_auth.py; 3 is here
-for every game, Spender included.
+it the day it ships. The seat rules live once in core/seats.py; this drives them
+through each game's own server.
 """
 import asyncio
 import importlib
@@ -109,7 +108,7 @@ def _vs_bot_room(mod, rid="SEATS", host="human"):
 # ── the rosters ──────────────────────────────────────────────────────────────
 def test_the_rosters_are_the_whole_tree():
     assert len(GAMES) >= 12, sorted(GAMES)
-    assert len(HANDLER_GAMES) >= 11, sorted(HANDLER_GAMES)
+    assert len(HANDLER_GAMES) == len(GAMES), sorted(HANDLER_GAMES)
     # The games that redeem a core.auth reconnect token. If this set grows, the
     # new game is covered below on its own; if it SHRINKS, a rename hid one.
     assert {"spender_duel", "dontminion", "castles_of_crimson", "wherewolf"} <= set(TOKEN_GAMES)

@@ -187,7 +187,7 @@
     filter:drop-shadow(0 1px 0 rgba(0,0,0,.5))}
 }
 /* HEIGHT COMES FROM THE VIEWBOX, NOT FROM A NUMBER HERE. The rule used to be a
-   240x14 box pinned to 19px; it now carries the site's mark (shared/HomeScreen.jsx)
+   240x14 box pinned to 19px; it now carries the site's mark (shell/HomeScreen.jsx)
    and is 340x52, so a hardcoded height would either crop the tree or letterbox it
    with `meet`. `aspect-ratio` + `height:auto` keeps one ratio at every width, which
    is what the clamp on the width was already assuming.

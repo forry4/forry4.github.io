@@ -309,8 +309,8 @@ Ten edits outside the package. Each is a one-liner whose omission fails quietly.
 1. `app.py` — defensive `try/except` mount of `ragtag_app` at `/ragtag` (copy the Dissonance block, `app.py:133-141`)
 2. `pytest.ini` — add `games/rag_tag/tests` to `testpaths`
 3. `shared/router.js:18` — `MODES` += `"ragtag"`
-4. `shared/HomeScreen.jsx:22,38` — tile entry + inline icon SVG
-5. `games/spender/Spender.jsx` — `lazyChunk` (~:45), `SCREEN_FOR_MODE` (:111), `MODE_FOR_SCREEN` (:112), the screen branch (~:2853)
+4. `shared/catalog.js` + `shared/emblems.jsx` — tile entry + inline icon SVG
+5. `shell/Shell.jsx` — a row in `SCREENS`
 6. `webapp/test/screens.mjs` — `SCREENS` entry `{path:"/ragtag", chunk:"RagTag", marker:".ragtag"}` (~:41), the route loops at ~:622 and ~:2056, a new block, **listed in `laneB`** at the foot of the file (an unlisted block passes without running)
 7. `.github/workflows/deploy-render.yml` — `games/rag_tag/**/*.py`
 8. `.github/workflows/deploy-pages.yml` — `games/rag_tag/**`
@@ -344,7 +344,7 @@ literal.
 | **1** | `tools/import_bga.py` → `fighters.py`; `effects.py` registries; `test_fighters` — the dump tells us the real op vocabulary, so this comes before the engine |
 | **2** | `engine.py` + `test_engine`; `tools/replay_bga.py` + `test_parity` against the captured replays |
 | **3** | `main.py` + `persist.py` + `bot.py` + server/auth/redaction/persist tests; `app.py` + `pytest.ini` |
-| **4** | `RagTag.jsx` + `.css` + `rules.jsx`; router / HomeScreen / Spender.jsx / screens.mjs |
+| **4** | `RagTag.jsx` + `.css` + `rules.jsx`; router / catalog / Shell.jsx / screens.mjs |
 | **5** | Both `CLAUDE.md`s, workflow path filters, full gates |
 
 Commit per stage on `claude/rag-tag-team-foundation-zmfmrr`.
