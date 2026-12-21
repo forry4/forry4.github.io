@@ -79,7 +79,7 @@ const PUBLIC_TOKENS = [
 const ALWAYS_PYTEST = ["core/tests", "shared/tests"];
 const FULL_PYTEST = [/^core\/.*\.py$/, /^app\.py$/, /^conftest\.py$/, /^pytest\.ini$/,
 	/requirements.*\.txt$/];
-const PY_DEPENDENTS = { "games/spender": ["spenderMoments", "wwsd/tests"] };   // wwsd imports the Spender engine
+const PY_DEPENDENTS = { "games/spender": ["wwsd/tests"] };   // wwsd imports the Spender engine
 
 const featureOf = (file) => {
 	const m = file.match(/^games\/([^/]+)\//);
@@ -164,6 +164,8 @@ export function assertAffectedMap(declared = declaredBlocks()) {
 			&& readdirSync(path.join(repoRoot, "games", d.name)).some((f) => f.endsWith(".jsx")))
 		.map((d) => `games/${d.name}`);
 	const unmapped = games.filter((g) => !FEATURE_BLOCKS[g]);
+	const noTests = Object.values(PY_DEPENDENTS).flat().filter((d) => !existsSync(path.join(repoRoot, d)));
+	if (noTests.length) throw new Error(`webapp/test/affected.mjs: PY_DEPENDENTS names no such test folder: ${noTests.join(", ")}`);
 	if (missing.length || unmapped.length) {
 		throw new Error("webapp/test/affected.mjs is stale — "
 			+ (missing.length ? `it names blocks test/screens/ no longer declares: ${missing.join(", ")}. ` : "")
