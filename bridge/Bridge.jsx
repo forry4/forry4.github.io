@@ -229,11 +229,11 @@ function Entry({ selected, choose }) {
 	}
 	const field = (label, value, set) => <label>{label}
 		<input value={value} onChange={e => set(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck="false" placeholder="Void" /></label>;
-	return <form className="br-entry" onSubmit={e => { e.preventDefault(); submit(north, south); }}>
+	return <form className="br-entry" onSubmit={e => { e.preventDefault(); submit(north, south, dirty ? 0 : goal); }}>
 		{field("North, dummy", north, setNorth)}
 		<button type="button" className="br-swap" aria-label="Swap hands" title="Swap hands" onClick={() => submit(south, north, dirty ? 0 : goal)}>⇄</button>
 		{field("South, you", south, setSouth)}
-		<button className="btn btn-gold" disabled={!dirty}>Solve</button>
+		<button className="btn btn-gold">Solve</button>
 		{error && <p role="alert">{error}</p>}
 	</form>;
 }

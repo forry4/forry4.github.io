@@ -1,14 +1,18 @@
 /* Mounted only on the Bridge route, after the shared type and button kit.
    One flat ground, one accent, hairlines instead of boxes. */
 .br{
-	--ground:#101413;--raise:#181d1b;--line:#2a312e;--ink:#eeece5;--soft:#a5aea9;--accent:#8ed6b7;
+	/* --line only divides; --edge outlines anything you can press or type in, so it
+	   holds 3:1 on both grounds. Text holds 7:1. */
+	--ground:#0c100f;--raise:#1a211f;--line:#3b4743;--edge:#788a83;--ink:#faf8f2;--soft:#c6cfcb;
+	--accent:#97ebc6;--picked:#1f5140;
+	--text-soft:var(--ink);--border:var(--edge);
 	--g-accent:var(--accent);--g-ink:#0c1a14;
 	min-height:100vh;padding:env(safe-area-inset-top,0px) 24px 96px;background:var(--ground);color:var(--ink);
 	font-size:1.12rem;line-height:1.5;
 }
 .br>*{max-width:1080px;margin-inline:auto}
 .br :where(button:not(.btn)){font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
-.br :where(button:disabled){cursor:default;opacity:.4}
+.br :where(button:disabled){cursor:default;color:#8b9892}
 .br :where(button,summary,a,select,input):focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
 .br :where(a,.br-link){color:var(--accent);text-decoration:none}
 .br :where(a,.br-link:not(:disabled)):hover{text-decoration:underline;text-underline-offset:4px}
@@ -18,7 +22,7 @@
 .br :where(b,strong){font-weight:400}
 .br :where(i,em){font-style:normal}
 .br .br-note{color:var(--soft);font-size:1.02rem}
-.br [role=alert]{color:#ffab95}
+.br [role=alert]{color:#ffb8a5}
 
 /* Header and title */
 .br header{display:flex;align-items:center;gap:28px;padding:18px 0}
@@ -33,7 +37,7 @@
 
 /* Shared pieces */
 .br-tabs{display:flex;flex-wrap:wrap;gap:4px 22px}
-.br-tabs button{color:var(--soft);padding:7px 0;border-bottom:2px solid transparent}
+.br-tabs button{color:var(--soft);padding:7px 0;border-bottom:2px solid var(--edge)}
 .br-tabs button:hover{color:var(--ink)}
 .br-tabs [aria-pressed=true]{color:var(--ink);border-color:var(--accent)}
 .br-line{display:flex;align-items:baseline;gap:18px}
@@ -48,13 +52,14 @@
 .br-fold>p{color:var(--soft);padding:0 0 16px 28px}
 .br-panel{background:var(--raise);border-radius:14px;padding:26px 28px}
 .br-hand{display:flex;gap:5px;min-width:0}
-.br-card{flex:0 1 40px;min-width:0;height:52px;display:grid;place-content:center;justify-items:center;border-radius:6px;background:#f3f1ea;color:#1b2320;font-size:1.5rem;line-height:1}
+.br-card{flex:0 1 40px;min-width:0;height:52px;display:grid;place-content:center;justify-items:center;border-radius:6px;background:#fffdf7;color:#101614;font-size:1.5rem;line-height:1}
 .br-card i{font-size:1.05rem}
-.br-card.red{color:#b3342c}
+.br-card.red{color:#a81a14}
 .br-card.lit{background:var(--accent);transform:translateY(-6px)}
-.br-card.gone{opacity:.2}
+.br-card.gone{background:none;box-shadow:inset 0 0 0 1px var(--edge);color:var(--soft)}
+.br-card.red.gone{color:#ff9f93}
 .br-options{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0}
-.br-options button,.br-choices button{border:1px solid #46514c;border-radius:8px;padding:9px 18px}
+.br-options button,.br-choices button{border:1px solid var(--edge);border-radius:8px;padding:9px 18px}
 .br-options button:hover,.br-choices button:hover{border-color:var(--accent)}
 .br-options [aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--g-ink)}
 .br-answer strong{color:var(--accent)}
@@ -64,21 +69,20 @@
 .br-work{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);grid-template-rows:auto 1fr;gap:64px;align-items:start}
 .br-lookup{scroll-margin:16px;min-width:0}
 .br label{color:var(--soft);font-size:1rem;min-width:0}
-.br :is(input,select){display:block;width:100%;min-width:0;margin-top:4px;font:inherit;font-size:1.1rem;color:var(--ink);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color-scheme:dark}
+.br :is(input,select){display:block;width:100%;min-width:0;margin-top:4px;font:inherit;font-size:1.1rem;color:var(--ink);background:var(--raise);border:1px solid var(--edge);border-radius:8px;padding:8px 10px;color-scheme:dark}
 .br-entry{display:grid;grid-template-columns:1fr auto 1fr auto;gap:12px;align-items:end}
 .br-entry input{height:52px;font-size:1.5rem;letter-spacing:.06em;padding-inline:14px}
 .br-entry .btn{height:52px;padding-inline:22px}
-.br-entry .btn:disabled{--g-accent:#5c6863}
 .br-entry .br-swap{height:52px;padding:0 4px;color:var(--soft);font-size:1.3rem}
 .br-entry .br-swap:hover{color:var(--accent)}
 .br-entry p{grid-column:1/-1}
 .br-computing{height:36rem} /* Holds the space while the worker starts. */
 .br-goals{display:flex;flex-wrap:wrap;gap:6px;margin:24px 0 26px}
-.br-goals button{flex:1 0 76px;padding:9px 6px;border-radius:8px;text-align:center;color:var(--soft);line-height:1.2;border:1px solid var(--line)}
+.br-goals button{flex:1 0 76px;padding:9px 6px;border-radius:8px;text-align:center;color:var(--soft);line-height:1.2;border:1px solid var(--edge)}
 .br-goals b{display:block;font-size:1.4rem;color:var(--ink)}
 .br-goals span{font-size:1rem;white-space:nowrap}
 .br-goals button:hover{border-color:var(--accent)}
-.br-goals [aria-pressed=true]{background:#1d3b30;border-color:var(--accent);color:var(--ink)}
+.br-goals [aria-pressed=true]{background:var(--picked);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:var(--ink)}
 .br-result h2{font-size:2.1rem}
 .br-result p{color:var(--soft);margin-top:6px}
 .br-result .br-lesson{color:var(--ink);margin-top:12px}
@@ -96,17 +100,18 @@
 .br-history{list-style:none;padding:0;margin:20px 0 0;color:var(--soft);font-size:1.02rem}
 .br-log{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line)}
 .br-browse{min-width:0;grid-column:2;grid-row:1/3}
-.br-numbers{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:14px 0 10px}
-.br-numbers button{height:40px;text-align:center;border-radius:8px;color:var(--soft)}
-.br-numbers button:hover{background:var(--raise);color:var(--ink)}
-.br-numbers [aria-pressed=true],.br-numbers [aria-pressed=true]:hover{background:var(--accent);color:var(--g-ink)}
+.br-numbers{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:14px 0 10px}
+.br-numbers button{height:42px;text-align:center;border-radius:8px;background:var(--raise);border:1px solid var(--edge)}
+.br-numbers button:hover{border-color:var(--accent)}
+.br-numbers [aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--g-ink)}
 .br-breaks{display:flex;flex-wrap:wrap;gap:2px 14px;color:var(--soft);font-size:1rem;margin-bottom:16px}
 .br-breaks b{color:var(--ink)}
 .br-browse>.br-note{margin-top:12px}
 .br-list{margin-top:12px}
 .br-list button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;align-items:center;width:100%;padding:10px 12px;border-top:1px solid var(--line)}
 .br-list button:hover{background:var(--raise)}
-.br-list [aria-pressed=true]{background:#1d3b30}
+.br-list [aria-pressed=true]{background:var(--picked);box-shadow:inset 4px 0 var(--accent)}
+.br-list [aria-pressed=true] :is(i,.br-cue,.br-need){color:var(--ink)}
 .br-pair{font-size:1.18rem;letter-spacing:.04em;overflow-wrap:anywhere}
 .br-pair i{color:var(--soft);margin:0 .4em}
 .br-cue{grid-row:2;color:var(--soft);font-size:1rem}
@@ -137,8 +142,8 @@
 .br-topics .br-tabs{margin:0}
 .br-situations>.br-note{margin-bottom:16px}
 .br-spots{display:flex;gap:12px;margin:20px 0}
-.br-spots .br-card{width:52px;flex:none;height:68px;opacity:.45}
-.br-spots .br-card[aria-pressed=true]{opacity:1;box-shadow:0 0 0 3px var(--raise),0 0 0 5px var(--accent)}
+.br-spots .br-card{width:52px;flex:none;height:68px}
+.br-spots .br-card[aria-pressed=true]{box-shadow:0 0 0 3px var(--raise),0 0 0 5px var(--accent)}
 .br-discards dt{color:var(--soft);font-size:1.02rem;padding-top:12px;border-top:1px solid var(--line)}
 .br-discards dd{margin:0 0 12px}
 .br-discards dd strong{color:var(--accent)}
