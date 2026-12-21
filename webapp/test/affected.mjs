@@ -57,7 +57,7 @@ export const FEATURE_BLOCKS = {
 	"lolstats": ["lolStats", "formControlZoom", "offlineRead"],
 	"animefilter": ["routeMounts", "formControlZoom", "offlineRead", "animeSaved"],
 	"shared": SHELL,
-	"shell": [...SHELL, "authScreen", "homeScreen", "offlineSpender", "offlineRead", "profilePage"],
+	"shell": [...SHELL, "guestSignsUp", "authScreen", "homeScreen", "offlineSpender", "offlineRead", "profilePage"],
 	"webapp": SHELL,
 };
 

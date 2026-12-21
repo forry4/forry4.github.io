@@ -59,6 +59,60 @@ export function loadIdentity() {
 	return writeIdentity(guest);
 }
 
+/* ── A guest's games follow them into the account they sign in to ──
+ *
+ * Every seat is held under the player's id, so signing up used to lose a guest their
+ * games. This device still has each seat's room token, under one of two key shapes:
+ *   <game>_token_<ROOM>_<id>      (most games)
+ *   <game>_token_<ROOM>           (Black Castle, SecretNames, Pinch, Pip Market)
+ * so the tokens go to the server with the new session, and it moves the seats they prove
+ * (core/seat_claims.py). `spender_claim_from` remembers the guest until that has worked:
+ * a sign-in during an outage tries again on the next visit. */
+const CLAIM_KEY = "spender_claim_from";
+const TOKEN = /^([a-z]+)_token_([A-Za-z0-9-]+)(?:_(.+))?$/;
+const MAX_SEATS = 40;      // the server's own limit
+
+export function guestSeats(guestId, storage = localStorage) {
+	const seats = [];
+	for (let i = 0; i < storage.length; i++) {
+		const key = storage.key(i), m = TOKEN.exec(key);
+		const token = m && (!m[3] || m[3] === guestId) && storage.getItem(key);
+		if (token) seats.push({ key, game: m[1], room: m[2], token });
+	}
+	return seats.slice(0, MAX_SEATS);
+}
+
+export function rememberClaim(guest) {
+	try { if (guest?.guest) localStorage.setItem(CLAIM_KEY, guest.id); } catch {}
+}
+
+// Resolves when the seats are the account's (or there was nothing to move). Never rejects.
+export async function claimGuestSeats(httpBase, user) {
+	try {
+		const guestId = localStorage.getItem(CLAIM_KEY);
+		if (!guestId || !isMember(user)) return 0;
+		const seats = guestId === user.id ? [] : guestSeats(guestId);
+		let moved = [];
+		if (seats.length) {
+			const res = await fetch(`${httpBase}/me/claim-seats`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", Authorization: `Bearer ${user.session_token}` },
+				body: JSON.stringify({ guest_id: guestId, seats: seats.map(({ game, room, token }) => ({ game, room, token })) }),
+			});
+			if (res.status >= 500 || res.status === 429) return 0;      // try again next visit
+			moved = res.ok ? (await res.json()).moved : [];
+			// The room token itself does not change, only whose key it is under.
+			for (const s of seats) {
+				if (!s.key.endsWith(`_${guestId}`) || !moved.some((x) => x.game === s.game && x.room === s.room.toUpperCase())) continue;
+				localStorage.setItem(`${s.game}_token_${s.room}_${user.id}`, s.token);
+				localStorage.removeItem(s.key);
+			}
+		}
+		localStorage.removeItem(CLAIM_KEY);
+		return moved.length;
+	} catch { return 0; }
+}
+
 // The guest to become when a login ends. Another tab may have got there first, in
 // which case this tab takes the guest it stored rather than making a second one.
 export function guestAfterLogin() {

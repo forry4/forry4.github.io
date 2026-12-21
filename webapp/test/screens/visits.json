@@ -25,6 +25,7 @@
 	"dmRenaissance": ["games/dontminion"],
 	"formControlZoom": ["animefilter","astralguide","bggfilter","bridge","games/black_castle","games/castles_of_crimson","games/dissonance","games/dontminion","games/orbit","games/pinch","games/pipmarket","games/rag_tag","games/secretnames","games/spender","games/spender_duel","games/wherewolf","lolstats","steamfilter"],
 	"gameKit": ["games/black_castle","games/castles_of_crimson","games/dissonance","games/dontminion","games/orbit","games/pinch","games/pipmarket","games/rag_tag","games/secretnames","games/spender","games/spender_duel","games/wherewolf"],
+	"guestSignsUp": ["games/pinch","games/spender_duel"],
 	"halcyonPlay": ["halcyon"],
 	"historyRecovery": ["games/castles_of_crimson","games/dissonance","games/dontminion","games/orbit","games/rag_tag","games/spender","games/spender_duel"],
 	"homeScreen": ["games/castles_of_crimson","games/dissonance","games/dontminion","games/orbit","games/pinch","games/pipmarket","games/secretnames","games/spender","games/spender_duel","games/wherewolf"],

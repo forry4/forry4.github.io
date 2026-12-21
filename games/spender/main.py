@@ -2688,7 +2688,8 @@ async def _handle_ping(websocket: WebSocket, room_id: str, pid: str, msg: dict) 
 
 # The connection and the ways into a seat are shared with every other game (core.seats).
 SEATS = SeatServer(
-    ROOMS, locked_room=lambda rid: _locked_room(rid), save=lambda rid: save_game(rid),
+    ROOMS, key="spender", store=STORE,
+    locked_room=lambda rid: _locked_room(rid), save=lambda rid: save_game(rid),
     view=lambda rid, pid: mk_room_state(rid, viewer_pid=pid),
     user_of=lambda token: get_user_by_session(token),
     new_room=_new_room, can_join=_can_join, seated=_seated,

@@ -101,6 +101,54 @@ export async function shellNav(log) {
 	await ctx.close();
 }
 
+/* A guest's games come with them when they make an account — for real: two tables on the
+ * live backend, a real registration, and the board opened again as the account. One game
+ * keeps its seat token under the player's id and the other does not. */
+export async function guestSignsUp(log) {
+	const ctx = await browser.newContext();
+	const page = await ctx.newPage();
+	const errors = [];
+	page.on("pageerror", (e) => errors.push(String(e)));
+	const check = (name, cond, detail = "") => {
+		if (cond) log(`  OK   ${name}`);
+		else { shell.push(name); log(`  FAIL ${name}  ${detail}`); }
+	};
+	const has = (sel, ms = 25_000) => page.waitForSelector(sel, { timeout: ms }).then(() => true, () => false);
+	const rooms = {};
+	for (const [game, root] of [["duel", ".duel"], ["pinch", ".pinch"]]) {
+		await page.goto(`http://localhost:${PORT}/${game}`);
+		await has(`${root} .lby-create-row`);
+		await page.locator(".lby-cta").click({ timeout: 15_000 }).catch(() => {});
+		await page.locator(".cm-create").click({ timeout: 15_000 }).catch(() => {});
+		await page.waitForFunction((g) => new RegExp(`^/${g}/[A-Z0-9]+`).test(location.pathname), game, { timeout: 30_000 }).catch(() => {});
+		rooms[game] = new URL(page.url()).pathname.split("/")[2];
+		check(`a guest starts a ${game} game against the computer`, !!rooms[game] && await has(`${root}.fg-table, ${root} .fg-table`), page.url());
+	}
+	const guest = await page.evaluate(() => JSON.parse(localStorage.getItem("spender_user")));
+	const name = `Up${Date.now().toString(36)}`.slice(0, 16);
+	await page.goto(`http://localhost:${PORT}/duel`);
+	await page.locator(".duel .lby-login").click({ timeout: 25_000 }).catch(() => {});
+	await page.locator(".auth-tab").nth(1).click({ timeout: 25_000 }).catch(() => {});
+	await page.locator("#auth-name").fill(name).catch(() => {});
+	await page.locator("#auth-pass").fill("screens1").catch(() => {});
+	await page.locator("#auth-pass").press("Enter").catch(() => {});
+	check("the guest makes an account and is back in the lobby", await has(".duel .lby-ident-link"), page.url());
+	const me = await page.evaluate(() => JSON.parse(localStorage.getItem("spender_user")));
+	check("...as somebody new", !me.guest && !!me.session_token && me.id !== guest.id, JSON.stringify({ guest: me.guest, id: me.id }));
+	for (const [game, root] of [["duel", ".duel"], ["pinch", ".pinch"]]) {
+		await page.goto(`http://localhost:${PORT}/${game}`);
+		const row = page.locator(".lby-col-active .lby-card", { hasText: name });
+		check(`the ${game} game is in the account's Active list, under its new name`,
+			await row.first().waitFor({ timeout: 25_000 }).then(() => true, () => false),
+			await page.locator(".lby-col-active").innerText().catch(() => "no column"));
+		await row.first().locator("button").last().click({ timeout: 10_000 }).catch(() => {});
+		check(`...and opens on the board`, await has(`${root}.fg-table, ${root} .fg-table`)
+			&& page.url().includes(rooms[game]), page.url());
+	}
+	check("no page errors while changing hands", errors.length === 0, errors.join(" | ").slice(0, 300));
+	await ctx.close();
+}
+
 // ── A fresh visitor, and the sign-in screen ───────────────────────────────
 // Every context above SEEDS an identity, so nothing else here is ever a visitor
 // the site has not seen. That visitor is a GUEST from the first paint

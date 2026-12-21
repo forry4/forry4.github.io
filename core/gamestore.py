@@ -30,6 +30,7 @@ The traps it keeps, all paid for once already:
 from __future__ import annotations
 
 import concurrent.futures
+import json
 import logging
 from typing import Any, Callable
 
@@ -88,6 +89,33 @@ class GameStore:
             except Exception:
                 pass
             self._conn = None
+
+    def rename_seat(self, room_id: str, old: str, new: str, name: str, updated_at=None) -> None:
+        """Move one row's seat (and host) columns from `old` to `new`, ON THE WRITE
+        THREAD. `updated_at` puts the row's own time back: changing hands is not a move,
+        and a finished game must keep its date."""
+        conn = self._connect()
+        try:
+            cur = conn.cursor()
+            cur.execute(f"SELECT * FROM {self.table} WHERE id=?", (room_id,))
+            row = cur.fetchone()
+            if row is None:
+                return
+            cols = [d[0] for d in cur.description]
+            sets = {"updated_at": updated_at} if updated_at is not None else {}
+            for col in cols:
+                if col.endswith("_id") and row[col] == old:
+                    sets[col] = new
+                    if col[:-3] + "_name" in cols:
+                        sets[col[:-3] + "_name"] = name
+            if "player_ids" in cols:             # Where Wolf? keeps its seats in one JSON list
+                ids = json.loads(row["player_ids"] or "[]")
+                sets["player_ids"] = json.dumps([new if p == old else p for p in ids])
+            cur.execute(f"UPDATE {self.table} SET {', '.join(f'{c}=?' for c in sets)} WHERE id=?",
+                        (*sets.values(), room_id))
+            conn.commit()
+        finally:
+            conn.close()
 
     def remove(self, room_id: str) -> None:
         """DELETE one row ON THE WRITE THREAD, so it lands after every save that

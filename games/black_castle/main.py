@@ -281,7 +281,8 @@ def _can_join(room: dict) -> str | None:
 # The connection, the ways into a seat and the per-seat broadcast are shared with
 # every other game (core.seats); what follows is this game's own.
 SEATS = SeatServer(
-    ROOMS, locked_room=lambda rid: _locked_room(rid), save=lambda rid: save_game(rid),
+    ROOMS, key="blackcastle", store=STORE,
+    locked_room=lambda rid: _locked_room(rid), save=lambda rid: save_game(rid),
     view=lambda rid, pid: mk_room_state(rid, pid),
     user_of=lambda token: get_user_by_session(token),
     new_room=_new_room, can_join=_can_join,

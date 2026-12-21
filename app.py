@@ -29,6 +29,7 @@ from core.auth import get_user_by_session
 from core.config import cors_allowed_origins
 from core.monitor import ErrorAlertMiddleware, register_gauge, setup_site_health
 from core.results import setup_profile
+from core.seat_claims import setup_seat_claims
 from games.spender.main import router as spender_router, bearer_token
 from books.api import setup_books
 
@@ -158,6 +159,7 @@ setup_site_health(app, get_user_by_session, bearer_token)
 # The data is core.results' game_results table, which each game feeds by
 # registering a reader when its main.py is imported (below).
 setup_profile(app, get_user_by_session, bearer_token)
+setup_seat_claims(app, bearer_token)
 
 # Puzzle mode — static, scripted Spender endgame puzzles. Public read-only content
 # (the bank is committed JSON with embedded snapshots); no DB/auth/engine at serve

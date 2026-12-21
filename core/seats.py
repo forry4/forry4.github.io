@@ -36,6 +36,29 @@ from core import rooms as _rooms
 Room = dict[str, Any]
 
 
+# Every game's SeatServer by the key its page stores room tokens under
+# (`<key>_token_<ROOM>...` in localStorage). core/seat_claims.py reaches the games here.
+SERVERS: dict[str, "SeatServer"] = {}
+
+
+def renamed(value, old: str, new: str, old_name: str | None, new_name: str):
+    """A copy of plain saved data with one player's id (and exact display name) replaced,
+    as dict keys and as values. Dict order is kept: in several games it is seat order.
+    Anything that is not plain data (a socket, a task) is passed through."""
+    def text(s):
+        return new if s == old else new_name if old_name and s == old_name else s
+
+    def walk(v):
+        if isinstance(v, str):
+            return text(v)
+        if isinstance(v, dict):
+            return {(new if k == old else k): walk(x) for k, x in v.items()}
+        if type(v) in (list, tuple, set):
+            return type(v)(walk(x) for x in v)
+        return v
+    return walk(value)
+
+
 def player_name(msg: dict) -> str:
     """The display name in a create/join message, bounded. A client can send any
     JSON value here, so it is stringified rather than assumed to be text."""
@@ -61,6 +84,7 @@ class SeatServer:
                               token (core.auth.consume_reconnect_token) instead of a session
     no_room                   the wording of "no such room", where a game's page matches on it
     quiet_rejoin              a reconnect tells only the socket that came back
+    key, store                the page's token prefix and the game's GameStore (SERVERS above)
     broadcast(room_id)        optional: replaces the per-seat broadcast below
     release(room_id, pid, ws) optional: replaces core.rooms.release_socket
     """
@@ -76,8 +100,11 @@ class SeatServer:
                  consume_token: Callable | None = None,
                  broadcast: Callable[[str], Awaitable] | None = None,
                  release: Callable | None = None,
-                 no_room: str = "no such room", quiet_rejoin: bool = False):
-        self.rooms = rooms
+                 no_room: str = "no such room", quiet_rejoin: bool = False,
+                 key: str | None = None, store=None):
+        self.rooms, self.store = rooms, store
+        if key:
+            SERVERS[key] = self
         self._locked_room, self._save, self._view = locked_room, save, view
         self._user_of, self._new_room, self._can_join = user_of, new_room, can_join
         self._actions, self._seated = actions, seated
@@ -215,6 +242,48 @@ class SeatServer:
                 room.setdefault("meta", {}).setdefault(pid, {})["token"] = _rooms.gen_room_token()
                 self._save(room_id)
         return await self._welcome_back(ws, room_id, pid)
+
+    async def claim(self, room_id: str, old: str, new: str, name: str, token: str) -> bool:
+        """Hand a guest's seat to the account the guest just became.
+
+        `token` is the seat's own room token, the same proof `reconnect` takes; the caller
+        (core/seat_claims.py) has proved `new` from an account session. The id is on every
+        layer of a game (hands, turn, logs), so the whole room is rewritten, then the
+        row's seat columns, which an ordinary save leaves alone for the host's seat."""
+        loaded = room_id in self.rooms
+        async with self._locked_room(room_id) as room:
+            moved = await self._move_seat(room, room_id, old, new, name, token)
+            if room and not loaded and not room.get("sockets"):
+                self.rooms.pop(room_id, None)    # nobody is in it: leave memory as we found it
+        if moved and room_id in self.rooms:
+            await self._tell_table(room_id)
+            self._wake(room_id)
+        return moved
+
+    async def _move_seat(self, room, room_id, old, new, name, token) -> bool:
+        players = (room or {}).get("players") or {}
+        game = (room or {}).get("game")
+        if (not isinstance(token, str) or old not in players or new in players
+                or not _rooms.seat_proof_matches(room, old, room_token=token)
+                # A guest id is made by the browser. One that is also a field name
+                # would rewrite the game's structure, not the player.
+                or old in room or (isinstance(game, dict) and old in game)):
+            return False
+        before = await asyncio.to_thread(self.store.row, room_id, "updated_at")
+        sockets = room.get("sockets") or {}
+        sockets.pop(old, None)
+        old_name = players[old]
+        if list(players.values()).count(old_name) > 1:
+            old_name = None
+        for k in list(room):
+            if k != "sockets":
+                room[k] = renamed(room[k], old, new, old_name, name)
+        room["players"][new] = name
+        self._save(room_id)
+        await asyncio.wrap_future(self.store.executor.submit(
+            self.store.rename_seat, room_id, old, new, name,
+            before["updated_at"] if before else None))
+        return True
 
     # ── helpers ──────────────────────────────────────────────────────────────
     async def _session_user(self, msg: dict) -> dict | None:

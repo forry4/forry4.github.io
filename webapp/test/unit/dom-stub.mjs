@@ -2,6 +2,8 @@
 // Each test calls `installDom()` to start from a clean window, history and storage.
 
 class MemoryStorage {
+	get length() { return this.#m.size; }
+	key(i) { return [...this.#m.keys()][i] ?? null; }
 	#m = new Map();
 	getItem(k) { return this.#m.has(k) ? this.#m.get(k) : null; }
 	setItem(k, v) { this.#m.set(k, String(v)); }

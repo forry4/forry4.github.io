@@ -79,7 +79,7 @@ export default function AuthScreen({ siteName, httpBase, css, guestName, onAuthe
 			const data = await res.json();
 			markBackendAwake();
 			if (data.ok) {
-				onAuthenticated({
+				await onAuthenticated({
 					id: data.user.id,
 					name: data.user.name,
 					is_admin: !!data.user.is_admin,
@@ -179,7 +179,7 @@ export default function AuthScreen({ siteName, httpBase, css, guestName, onAuthe
 								<p className="auth-note">
 									{tab === "login"
 										? "Signed-in games are saved and can be resumed from any device."
-										: "No email verification required."}
+										: "No email needed. Games you started as a guest come with you."}
 									{tab === "login" && (
 										<span className="auth-note-sub">Names are not case-sensitive.</span>
 									)}

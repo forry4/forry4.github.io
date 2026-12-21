@@ -19,7 +19,7 @@ import { isBackendAwake, whenBackendAwake, markBackendAwake } from "../shared/ba
 import { baseCss } from "../shared/theme.js";
 import { lobbyCss, createModalCss, rulesModalCss, useOnBackendAwake } from "../shared/lobby.jsx";
 import { parsePath, buildPath, pushPath, replacePath, subscribe, navigateTo, cameFromInsideApp, IN_APP } from "../shared/router.js";
-import { loadIdentity, readIdentity, writeIdentity, guestAfterLogin, isMember } from "../shared/identity.js";
+import { loadIdentity, readIdentity, writeIdentity, guestAfterLogin, isMember, rememberClaim, claimGuestSeats } from "../shared/identity.js";
 import { ScreenBoundary } from "../shared/CrashScreen.jsx";
 import SiteHealth, { useUnackedAlerts } from "../shared/SiteHealth.jsx";
 import { clearNotesOffline } from "../notes/offlineStore.js";
@@ -335,7 +335,14 @@ export default function Shell() {
 	// (shared/identity.js). Signing in only changes WHO: the effect below is what
 	// leaves the screen, so every way of becoming an account while on it — the form,
 	// Forward into /login when already signed in, a typed /login — exits the same way.
-	const handleAuthenticated = (user) => setAuthUser(writeIdentity(user));
+	// A guest's games come along (shared/identity.js). Waited for, briefly, because the
+	// lobby this returns to lists games by the new id the moment it opens.
+	const handleAuthenticated = async (user) => {
+		rememberClaim(authUser);
+		await Promise.race([claimGuestSeats(HTTP_BASE, user), new Promise((r) => setTimeout(r, 8000))]);
+		setAuthUser(writeIdentity(user));
+	};
+	useEffect(() => { if (isMember(authUser)) whenBackendAwake().then(() => claimGuestSeats(HTTP_BASE, authUser)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// Back to wherever "Log in" was pressed; opened cold (a typed URL), to Home.
 	const leaveLogin = () => {

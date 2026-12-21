@@ -2,7 +2,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { installDom } from "./dom-stub.mjs";
 import { loadIdentity, readIdentity, writeIdentity, guestAfterLogin, isMember,
-	isGuestName } from "../../../shared/identity.js";
+	isGuestName, rememberClaim, claimGuestSeats } from "../../../shared/identity.js";
 import { latestSession } from "../../../shared/lobbyHistory.js";
 
 const stored = () => JSON.parse(localStorage.getItem("spender_user"));
@@ -68,4 +68,48 @@ test("...while an account keeps the name it signed up with", () => {
 test("a stored guest is not a login: the token in hand is still the one to use", () => {
 	writeIdentity({ id: "g1", name: "Guest1234", guest: true });
 	assert.equal(latestSession(account), account);
+});
+
+test("signing in sends the guest's seats, and only the ones that moved change hands", async () => {
+	const guest = { id: "g1abc", name: "Guest1234", guest: true };
+	localStorage.setItem("duel_token_ROOM1_g1abc", "t1");
+	localStorage.setItem("dm_token_ROOM2_g1abc", "t2");
+	localStorage.setItem("pinch_token_ROOM3", "t3");               // this game's keys carry no id
+	localStorage.setItem("duel_token_ROOM4_someoneelse", "t4");
+	localStorage.setItem("spender_user", JSON.stringify(guest));
+	const calls = [];
+	globalThis.fetch = async (url, opts) => {
+		calls.push([url, opts.headers.Authorization, JSON.parse(opts.body)]);
+		return { ok: true, status: 200, json: async () => ({ moved: [{ game: "duel", room: "ROOM1" }, { game: "pinch", room: "ROOM3" }] }) };
+	};
+	rememberClaim(guest);
+	assert.equal(await claimGuestSeats("http://api", account), 2);
+	assert.equal(calls[0][0], "http://api/me/claim-seats");
+	assert.equal(calls[0][1], "Bearer tok");
+	assert.equal(calls[0][2].guest_id, "g1abc");
+	assert.deepEqual(calls[0][2].seats.map((s) => `${s.game}/${s.room}/${s.token}`).sort(),
+		["dm/ROOM2/t2", "duel/ROOM1/t1", "pinch/ROOM3/t3"]);
+	assert.equal(localStorage.getItem("duel_token_ROOM1_u1"), "t1");
+	assert.equal(localStorage.getItem("duel_token_ROOM1_g1abc"), null);
+	assert.equal(localStorage.getItem("dm_token_ROOM2_g1abc"), "t2");
+	assert.equal(await claimGuestSeats("http://api", account), 0);
+	assert.equal(calls.length, 1, "a finished claim is not sent again");
+});
+
+test("a claim the server could not take is tried again on the next visit", async () => {
+	localStorage.setItem("duel_token_ROOM1_g1abc", "t1");
+	rememberClaim({ id: "g1abc", guest: true });
+	let answer = { ok: false, status: 503 };
+	globalThis.fetch = async () => { if (!answer) throw new Error("offline"); return answer; };
+	assert.equal(await claimGuestSeats("http://api", account), 0);
+	answer = null;
+	assert.equal(await claimGuestSeats("http://api", account), 0);
+	answer = { ok: true, status: 200, json: async () => ({ moved: [{ game: "duel", room: "ROOM1" }] }) };
+	assert.equal(await claimGuestSeats("http://api", account), 1);
+});
+
+test("an account signing in again claims nothing", async () => {
+	globalThis.fetch = async () => { throw new Error("must not be called"); };
+	rememberClaim(account);
+	assert.equal(await claimGuestSeats("http://api", account), 0);
 });
