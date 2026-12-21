@@ -8,8 +8,8 @@
  * Leaving any of them is `onExit`, which unmounts this: no mode cleans up for another.
  */
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-// Every game socket goes through openSocket: it rides out a waking server (shared/backend.js).
-import { openSocket } from "../../shared/backend.js";
+import { useGameSocket } from "../../shared/useGameSocket.js";
+import { useAutoReconnect } from "../../shared/useAutoReconnect.js";
 import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { baseCss } from "../../shared/theme.js";
 import { lobbyCss, LobbyHeader, LobbyLoading, useBackendAwake, useOnBackendAwake, GameMenu, gameMenuCss, readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame,
@@ -275,6 +275,9 @@ const css = baseCss + lobbyCss + _cssText
 .game-nav{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;padding-top:calc(env(safe-area-inset-top,0px) + 8px);border-bottom:1px solid rgba(201,168,76,.16);background:linear-gradient(180deg,#1d1914,#15120e);position:fixed;top:0;left:0;right:0;z-index:50}
 .game-nav-spacer{height:calc(env(safe-area-inset-top,0px) + 48px);flex-shrink:0}
 .game-nav-title{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.8rem;letter-spacing:.32em;color:#d8b95e;text-transform:uppercase}
+.replay-nav{display:flex;align-items:center;gap:6px}
+.replay-where{min-width:58px;text-align:center;font-size:.86rem;color:var(--text-dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.game-nav:has(.replay-nav) .game-nav-title{display:none}}
 
 /* ── Desktop (wide) game layout ──────────────────────────────────────────────
    game-main becomes a 2-column grid: a big-card board on the left and the gem
@@ -623,71 +626,6 @@ function NobleView({ noble, claimedBy, dimmed }) {
 	);
 }
 
-// ─── useWebSocket ─────────────────────────────────────────────────────────
-
-function useWebSocket(onMessage, { onOpen, onClose } = {}) {
-	const wsRef = useRef(null);
-	const onMsgRef = useRef(onMessage);
-	const onOpenRef = useRef(onOpen);
-	const onCloseRef = useRef(onClose);
-	const urlRef = useRef(null);
-	const intentionalRef = useRef(false);
-	const retryTimerRef = useRef(null);
-	onMsgRef.current = onMessage;
-	onOpenRef.current = onOpen;
-	onCloseRef.current = onClose;
-
-	const connect = useCallback((url) => {
-		intentionalRef.current = false;
-		urlRef.current = url;
-		if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
-		if (wsRef.current) wsRef.current.close();
-		const ws = openSocket(url);
-		wsRef.current = ws;
-		const send = (data) => {
-			if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
-		};
-		ws.onopen = (ev) => {
-			try { onOpenRef.current?.({ event: ev, send }); } catch {}
-		};
-		ws.onclose = () => {
-			// Stale-socket guard (the frontend analog of the backend's): if a newer connect() has
-			// already replaced this socket, do nothing. Without it, a socket closed BY connect()
-			// (e.g. the visibility handler firing while a reconnect is mid-handshake) fires this
-			// onclose AFTER wsRef points at the new socket, schedules a reconnect, and that reconnect
-			// then closes the healthy new socket — a self-sustaining ~2s disconnect/reconnect loop.
-			if (wsRef.current !== ws) return;
-			try { onCloseRef.current?.(); } catch {}
-			// auto-reconnect unless the user intentionally disconnected
-			if (!intentionalRef.current && urlRef.current) {
-				retryTimerRef.current = setTimeout(() => connect(urlRef.current), 2000);
-			}
-		};
-		ws.onerror = () => {};
-		ws.onmessage = (e) => {
-			try { onMsgRef.current(JSON.parse(e.data)); } catch {}
-		};
-	}, []);
-
-	const send = useCallback((data) => {
-		if (wsRef.current?.readyState === WebSocket.OPEN)
-			wsRef.current.send(JSON.stringify(data));
-	}, []);
-
-	const disconnect = useCallback(() => {
-		intentionalRef.current = true;
-		urlRef.current = null;
-		if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
-		wsRef.current?.close();
-		wsRef.current = null;
-	}, []);
-
-	// reconnect when the tab becomes visible (iOS kills sockets in the background)
-	const getReadyState = useCallback(() => wsRef.current?.readyState ?? WebSocket.CLOSED, []);
-
-	return { connect, send, disconnect, getReadyState };
-}
-
 // ─── Main App ──────────────────────────────────────────────────────────────
 
 export default function Spender({ myId, authUser, onExit, puzzles = false, offline: offlineStart = null }) {
@@ -951,34 +889,25 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 	// ── WebSocket ──────────────────────────────────────────────────────────
 	const pendingActionRef = useRef(null);
 
-	const { connect, send, disconnect, getReadyState } = useWebSocket(handleMessage, {
-		onOpen: ({ send: wsSend }) => {
-			if (pendingActionRef.current) {
-				wsSend(pendingActionRef.current);
-				pendingActionRef.current = null;
-				return;
-			}
-			// auto-reconnect on page load
-			try {
-				const savedRoomId = localStorage.getItem("spender_roomId");
-				const tok = savedRoomId ? localStorage.getItem(`spender_token_${savedRoomId}_${myId}`) : null;
-				if (tok) wsSend({ action: "reconnect", token: tok });
-			} catch {}
-		},
-		onClose: () => {},
+	const { connected, connect: openRoomSocket, send, disconnect, socketReady } = useGameSocket(handleMessage);
+	// Opens with whatever the player just asked for, or, on a retry, with the seat's token.
+	const connect = useCallback((rid) => openRoomSocket(`${WS_BASE}/${rid}/${myId}`, () => {
+		const asked = pendingActionRef.current;
+		pendingActionRef.current = null;
+		if (asked) return asked;
+		const token = readRoomToken(`spender_token_${rid}_${myId}`);
+		return token ? { action: "reconnect", token } : null;
+	}), [openRoomSocket, myId]);
+	// Never while reviewing, nor for a puzzle or a local save: none of them has a socket,
+	// and the server's reply to a room of that name would replace the board.
+	useAutoReconnect({
+		enabled: online && !!roomId && !reviewing && (connecting || spenderScreen === "waiting" || spenderScreen === "game"),
+		connected, socketReady, connect: useCallback(() => connect(roomId), [connect, roomId]),
 	});
 
-	// ── Mount: do NOT auto-resume a saved game ─────────────────────────────
-	// Auto-reconnecting on load snapped you from the home/lobby straight into the game
-	// (the async "reconnected"/"room_update" forced setSpenderScreen("game")) — jarring. Resume
-	// is now EXPLICIT via the lobby's Resume/Continue buttons (handleContinue connects +
-	// enters). Keep only the disconnect cleanup so an explicit connection tears down on
-	// unmount.
-	useEffect(() => {
-		return () => disconnect();
-	}, []); // eslint-disable-line react-hooks/exhaustive-deps
+	// A saved game is never resumed on mount: it snapped you from the lobby into the game.
+	// Resume is the lobby's own button (handleContinue), or a room in the address.
 
-	// ── Reconnect when tab becomes visible (iOS kills WS in background) ────
 	const roomIdRef = useRef(roomId);
 	roomIdRef.current = roomId;
 	const spenderScreenRef = useRef(spenderScreen);
@@ -1000,25 +929,6 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 	const urlAttemptRef = useRef(null);
 	const applyPopRef = useRef(() => {});     // fresh-closure mirror for the mount-once popstate effect
 	useEffect(() => (online ? subscribe((route) => applyPopRef.current(route)) : undefined), []); // eslint-disable-line react-hooks/exhaustive-deps
-
-	useEffect(() => {
-		const handleVisibility = () => {
-			// Only auto-reconnect when actively on the game screen — otherwise tabbing
-			// back would dump a lobby/waiting user into a stale waiting room. Never while
-			// reviewing a finished game, and never for a puzzle or a local save: neither has
-			// a socket, `roomId` there is a puzzle's or a save's id, and the server's reply
-			// to a room of that name would replace the board.
-			if (document.visibilityState === "visible" && online
-				&& spenderScreenRef.current === "game"
-				&& !reviewingRef.current
-				&& roomIdRef.current
-				&& getReadyState() !== WebSocket.OPEN) {
-				connect(`${WS_BASE}/${roomIdRef.current}/${myId}`);
-			}
-		};
-		document.addEventListener("visibilitychange", handleVisibility);
-		return () => document.removeEventListener("visibilitychange", handleVisibility);
-	}, [myId, connect, getReadyState]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// ── Client-side AI: ROOT-PARALLEL variant-S search across the player's CPU cores ─────────
 	// For a vs-S game we offload the AI's move to a POOL of WASM workers. Each runs an independent
@@ -1516,7 +1426,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 			? { action: "create", name: playerName, vs_ai: true, ai_variant: aiVariant, win_points: wp }
 			: { action: "create", name: playerName, win_points: wp, max_players: maxPlayers };
 		setConnecting(true);
-		connect(`${WS_BASE}/${newRoomId}/${myId}`);
+		connect(newRoomId);
 	};
 
 	const handleJoinGame = (gameId) => {
@@ -1524,7 +1434,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 		try { localStorage.setItem("spender_roomId", gameId); } catch {}
 		pendingActionRef.current = { action: "join", name: playerName, session_token: authUser?.session_token };
 		setConnecting(true);
-		connect(`${WS_BASE}/${gameId}/${myId}`);
+		connect(gameId);
 	};
 
 	const handleCancel = async (gameId) => {
@@ -1570,7 +1480,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 			? { action: "reconnect", token: savedToken }
 			: { action: "join", name: playerName, session_token: authUser?.session_token };
 		setConnecting(true);
-		connect(`${WS_BASE}/${gameId}/${myId}`);
+		connect(gameId);
 	};
 
 	// ── Read-only review of a finished game (rewind any turn; no moves possible) ──
@@ -2231,50 +2141,19 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 		);
 	}
 
-	// Replay controls shown in the action bar while reviewing a finished game: a turn
-	// indicator + Prev/Next/Latest. Turn-by-turn nav needs the snapshot list (older games
-	// predating the setup snapshot have none — then we just show the final board).
-	// Snapshot[idx] is the board AFTER move (idx-1): idx 0 = the start (before any move),
-	// idx N = the final position (after the last move).
-	function renderReplayBar() {
-		const total = replaySnapshots ? replaySnapshots.length : 0;   // N+1 snapshots
-		const turns = Math.max(0, total - 1);                         // N moves/turns
-		const idx = replayIdx;
-		const atStart = idx <= 0;
-		const atFinal = replayTurn == null || idx >= turns;
-		// The move that PRODUCED the board on screen (snapshot[idx] = state after that move).
-		const producedBy = (!atStart && replaySnapshots) ? replaySnapshots[idx - 1] : null;
-		const moverName = producedBy ? displayName(roomData?.players?.[producedBy.mover] || producedBy.mover) : null;
+	// Review's turn controls, in the header: the one place that is on screen at every size
+	// (they used to be in `.action-bar`, which every layout hides). Snapshots cover N turns
+	// plus the final position, so snapshot idx N is the end; the log marks the turn shown.
+	function renderReplayNav() {
+		if (!replayNav) return <span style={{ width: 64 }} />;     // a game from before replays
+		const turns = replaySnapshots.length - 1, idx = replayIdx;
 		return (
-			<>
-				<span className="turn-badge theirs">
-					{atStart ? "Game start" : atFinal ? "Final position" : `Turn ${idx} / ${turns}`}
-				</span>
-				{roomData?.ai_variant && (
-					<span className="ai-variant-badge">{aiPersona(roomData.ai_variant)}</span>
-				)}
-				{replayNav ? (
-					<div className="replay-nav">
-						<button className="btn btn-ghost btn-sm" disabled={idx <= 0}
-							onClick={() => goToTurn(idx - 1)}>◀ Prev</button>
-						<span className="replay-where">
-							{atStart
-								? "Before any moves"
-								: <>{moverName}{producedBy?.move ? <span className="replay-move"> · {producedBy.move}</span> : null}</>}
-						</span>
-						<button className="btn btn-ghost btn-sm" disabled={idx >= turns}
-							onClick={() => goToTurn(idx + 1)}>Next ▶</button>
-						<button className="btn btn-outline btn-sm" disabled={atFinal} onClick={goToFinal}>Latest</button>
-					</div>
-				) : (
-					<span className="action-hint">
-						Final board &amp; game log{replaySnapshots === null ? " · turn-by-turn replay isn’t available for this game" : " · click a move in the log to rewind"}
-					</span>
-				)}
-				<div className="action-bar-btns">
-					<button className="btn btn-ghost action-bar-spacer" aria-hidden="true" tabIndex={-1}>{"✕"}</button>
-				</div>
-			</>
+			<div className="replay-nav" role="group" aria-label="Turns">
+				<button className="btn btn-ghost btn-sm" aria-label="Previous turn" disabled={idx <= 0} onClick={() => goToTurn(idx - 1)}>◀</button>
+				<span className="replay-where" aria-live="polite">{idx <= 0 ? "Start" : idx >= turns ? "Final" : `${idx} / ${turns}`}</span>
+				<button className="btn btn-ghost btn-sm" aria-label="Next turn" disabled={idx >= turns} onClick={() => goToTurn(idx + 1)}>▶</button>
+				<button className="btn btn-ghost btn-sm" disabled={idx >= turns} onClick={goToFinal}>Latest</button>
+			</div>
 		);
 	}
 
@@ -2668,7 +2547,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 					{puzzles
 						? <button className="btn btn-ghost btn-sm" onClick={onExit}>← Puzzles</button>
 						: reviewChrome
-						? <button className="btn btn-ghost btn-sm" onClick={() => { setReplayTurn(null); setReviewing(false); setResultReady(true); }}>← Back to Results</button>
+						? <button className="btn btn-ghost btn-sm" onClick={() => { setReplayTurn(null); setReviewing(false); setResultReady(true); }}>← Results</button>
 						/* Offline: "menu" is the Local Games hub, and leaving just closes the
 						   game (the save persists) — no socket to tear down, no server forfeit.
 						   `local` re-words both rows; see GameMenu in shared/lobby.jsx. A JSX
@@ -2688,7 +2567,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 									<button className="btn btn-ghost btn-sm" onClick={nextPuzzle} title="Skip to next puzzle">Next ▸</button>
 							</div>
 						: reviewChrome
-						? <span style={{ width: 64 }} />
+						? renderReplayNav()
 						: <span style={{ width: 40 }} />}
 				</div>
 				<div className="game-nav-spacer" />
@@ -2697,7 +2576,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 						data-nobles={(game.nobles || []).length + (game.order || []).reduce((n, pid) => n + (game.players?.[pid]?.nobles?.length || 0), 0)}>
 
 						<div className="action-bar">
-								{reviewing ? renderReplayBar() : puzzles ? renderPuzzleBar() : (<>
+								{puzzles ? renderPuzzleBar() : (<>
 							<span className={`turn-badge ${game.phase === "over" ? "theirs" : myTurn ? "mine" : "theirs"}`}>
 								{game.phase === "over" ? "Game Over" : myTurn ? "Your Turn" : `${displayName(roomData?.players?.[game.turn])}'s Turn`}
 							</span>

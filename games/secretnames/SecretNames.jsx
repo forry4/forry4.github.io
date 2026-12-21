@@ -10,8 +10,7 @@
  * viewer's OWN side — which is what the board's spines and corner marks are
  * drawn from. It arrives per-socket from `engine.player_view`.
  */
-// Every game socket goes through openSocket: it rides out a waking server (shared/backend.js).
-import { openSocket } from "../../shared/backend.js";
+import { useSeatSocket } from "../../shared/useGameSocket.js";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { baseCss } from "../../shared/theme.js";
@@ -25,7 +24,6 @@ import {
 } from "../../shared/lobby.jsx";
 import { GAME_ACCENTS } from "../../shared/accents.js";
 import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
-import { useAutoReconnect } from "../../shared/useAutoReconnect.js";
 import { buildPath, pushPath } from "../../shared/router.js";
 import SecretNamesRules from "./rules.jsx";
 import cssText from "./SecretNames.css?inline";
@@ -442,20 +440,13 @@ export default function SecretNames({ myId, authUser, onExit }) {
   const [activeGames, setActiveGames] = useState(() => readLobbyCache("secretnames", myId, "mine", []));
   const [history, setHistory] = useState(() => readLobbyCache("secretnames", myId, "history", []));
   const [refreshing, setRefreshing] = useState(false);
-  const [connected, setConnected] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [turns, setTurns] = useState(9);
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
   const [connectFailed, setConnectFailed] = useState(false);
-  const wsRef = useRef(null);
-  const roomRef = useRef(roomId);
-  const tokenRef = useRef("");
-  const intentRef = useRef("join");
-  const createPayloadRef = useRef(null);
   const roomDataRef = useRef(null);
-  roomRef.current = roomId;
   roomDataRef.current = roomData;
 
   const refresh = useCallback(async () => {
@@ -497,29 +488,22 @@ export default function SecretNames({ myId, authUser, onExit }) {
   const onMessage = useCallback((message) => {
     if (message.room) {
       setConnectFailed(false);
-      intentRef.current = "reconnect";
       roomDataRef.current = message.room;
       setRoomData(message.room);
       setScreen("game");
-      const token = message.room.reconnect_tokens?.[myId];
-      if (token && roomRef.current) {
-        tokenRef.current = token;
-        try { localStorage.setItem(`${TOKEN_PREFIX}${roomRef.current}`, token); } catch {}
-      }
     }
     if (message.type === "error") {
       // A rejected MOVE belongs beside the control that made it; a rejected
       // handshake is the whole screen's problem. Two channels, because a clue
       // bounced for being a board word must not look like a lost connection.
-      if (roomRef.current && roomDataRef.current) setError(message.message || "Not allowed.");
+      if (currentRoom() && roomDataRef.current) setError(message.message || "Not allowed.");
       else {
         // A handshake error is terminal for this attempt. Leaving the socket
         // open with `connected=true` used to clear the toast and strand the
         // player on an infinite "Opening…" panel; retrying the same `join`
         // would only repeat the seat-takeover rejection.
         setConnectFailed(true);
-        setConnected(false);
-        try { wsRef.current?.close(); } catch {}
+        disconnect();
         setToast(message.message || "Headquarters refused that.");
       }
     } else {
@@ -527,44 +511,10 @@ export default function SecretNames({ myId, authUser, onExit }) {
     }
   }, [myId]);
 
-  const connect = useCallback(() => {
-    const rid = roomRef.current;
-    if (!rid) return;
-    try { wsRef.current?.close(); } catch {}
-    const ws = openSocket(`${WS_BASE}/secretnames/ws/${encodeURIComponent(rid)}/${encodeURIComponent(myId)}`);
-    wsRef.current = ws;
-    ws.onopen = () => {
-      if (wsRef.current !== ws) return;
-      setConnected(true);
-      const token = tokenRef.current || (() => {
-        try { return localStorage.getItem(`${TOKEN_PREFIX}${rid}`) || ""; } catch { return ""; }
-      })();
-      const first = intentRef.current === "create"
-        ? { action: "create", ...(createPayloadRef.current || {}), name: authUser?.name || "Player" }
-        : token && intentRef.current === "reconnect"
-          ? { action: "reconnect", token }
-          : { action: "join", name: authUser?.name || "Player", session_token: authUser?.session_token || null };
-      ws.send(JSON.stringify(first));
-    };
-    ws.onmessage = (event) => { if (wsRef.current !== ws) return; try { onMessage(JSON.parse(event.data)); } catch {} };
-    ws.onclose = () => { if (wsRef.current === ws) setConnected(false); };
-  }, [authUser, myId, onMessage]);
-  const socketReady = useCallback(() => wsRef.current?.readyState ?? 3, []);
-  const send = useCallback((payload) => {
-    try { if (wsRef.current?.readyState === 1) wsRef.current.send(JSON.stringify(payload)); } catch {}
-  }, []);
-  useAutoReconnect({ enabled: !!roomId && screen === "game" && !connectFailed, connected, connect, socketReady });
-
-  useEffect(() => {
-    const rid = deepRoom();
-    if (!rid) return () => { try { wsRef.current?.close(); } catch {} };
-    intentRef.current = "reconnect";
-    tokenRef.current = (() => { try { return localStorage.getItem(`${TOKEN_PREFIX}${rid}`) || ""; } catch { return ""; } })();
-    connect();
-    return () => { try { wsRef.current?.close(); } catch {} };
-  // Deep links are handled once; later room transitions go through openRoom.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const { connected, send, disconnect, takeSeat, leaveTable, currentRoom } = useSeatSocket({
+    url: `${WS_BASE}/secretnames/ws`, tokenPrefix: TOKEN_PREFIX, authUser, myId, initialRoom: deepRoom(),
+    live: !!roomId && screen === "game" && !connectFailed, onMessage,
+  });
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -572,29 +522,21 @@ export default function SecretNames({ myId, authUser, onExit }) {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const openRoom = useCallback((rid, intent, createPayload) => {
+  const openRoom = useCallback((rid, create = null) => {
     const id = rid.toUpperCase();
-    const storedToken = intent === "join" ? (() => {
-      try { return localStorage.getItem(`${TOKEN_PREFIX}${id}`) || ""; } catch { return ""; }
-    })() : "";
     roomDataRef.current = null;
-    setRoomData(null); setToast(""); setError(""); setConnectFailed(false); setConnected(false);
-    setRoomId(id); roomRef.current = id;
-    // The Open row can point at a seat we already own. Treat that as Resume even
-    // when it arrived through the generic Join callback; sending `join` again is
-    // precisely what the server must refuse as a seat takeover.
-    intentRef.current = storedToken ? "reconnect" : intent;
-    tokenRef.current = storedToken;
-    createPayloadRef.current = createPayload || null; setScreen("game");
+    setRoomData(null); setToast(""); setError(""); setConnectFailed(false);
+    setRoomId(id);
+    setScreen("game");
     try { pushPath(buildPath("secretnames", id)); } catch {}
-    connect();
-  }, [connect]);
+    takeSeat(id, create);
+  }, [takeSeat]);
 
   const createGame = useCallback(() => {
     setShowCreate(false);
-    openRoom(roomCode(), "create", { name: authUser?.name || "Player", turns });
+    openRoom(roomCode(), { turns });
   }, [authUser, openRoom, turns]);
-  const joinRoom = useCallback((rid) => { openRoom(rid, "join"); }, [openRoom]);
+  const joinRoom = useCallback((rid) => { openRoom(rid); }, [openRoom]);
   const cancelGame = useCallback(async (gameId) => {
     try {
       const headers = authUser?.session_token ? { Authorization: `Bearer ${authUser.session_token}` } : {};
@@ -618,12 +560,11 @@ export default function SecretNames({ myId, authUser, onExit }) {
   }, [authUser, myId, refresh]);
 
   const exit = useCallback(() => {
-    try { wsRef.current?.close(); } catch {}
-    wsRef.current = null;
-    setConnected(false); setConnectFailed(false); setRoomData(null); setRoomId(""); setScreen("lobby"); setError("");
+    leaveTable();
+    setConnectFailed(false); setRoomData(null); setRoomId(""); setScreen("lobby"); setError("");
     try { pushPath(buildPath("secretnames")); } catch {}
     refresh();
-  }, [refresh]);
+  }, [leaveTable, refresh]);
 
   const move = useCallback((m) => { setError(""); send({ action: "move", move: m }); }, [send]);
   const abandon = useCallback(() => send({ action: "abandon" }), [send]);

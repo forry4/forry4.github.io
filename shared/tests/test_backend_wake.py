@@ -56,10 +56,10 @@ def _lobby_games() -> list[pathlib.Path]:
     return out
 
 
-def test_every_socket_game_uses_open_socket():
-    """The other half of the test above: the roster is not vacuous."""
-    users = [p.name for p in _lobby_games() if "openSocket(" in p.read_text(encoding="utf-8")]
-    assert len(users) >= 12, users
+def test_the_shared_connection_uses_open_socket():
+    """The other half of the test above: every game connects through this one hook
+    (test_auto_reconnect.py), so this is where the waking server is ridden out."""
+    assert "openSocket(url)" in (ROOT / "shared" / "useGameSocket.js").read_text(encoding="utf-8")
 
 
 def test_every_lobby_refetches_when_the_server_answers():

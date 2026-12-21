@@ -50,6 +50,7 @@
 	"rulesModal": ["games/black_castle","games/castles_of_crimson","games/dissonance","games/dontminion","games/orbit","games/pinch","games/pipmarket","games/rag_tag","games/secretnames","games/spender","games/spender_duel","games/wherewolf"],
 	"secretNamesPlay": ["games/secretnames"],
 	"shellNav": ["games/spender","games/spender_duel"],
+	"spenderMoments": ["games/spender"],
 	"spenderPlayTurn": ["games/spender"],
 	"spenderWaitingRoom": ["games/spender"],
 	"steamSaved": ["steamfilter"],

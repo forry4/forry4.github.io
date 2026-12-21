@@ -1,5 +1,4 @@
-// Every game socket goes through openSocket: it rides out a waking server (shared/backend.js).
-import { openSocket } from "../../shared/backend.js";
+import { useSeatSocket } from "../../shared/useGameSocket.js";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { baseCss } from "../../shared/theme.js";
@@ -14,7 +13,6 @@ import {
   LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive,
 } from "../../shared/lobby.jsx";
 import { GAME_ACCENTS } from "../../shared/accents.js";
-import { useAutoReconnect } from "../../shared/useAutoReconnect.js";
 import { buildPath, pushPath, subscribe } from "../../shared/router.js";
 import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
 // The tiers this picker offers live in shared/botTiers.js, beside every other
@@ -681,7 +679,6 @@ export default function PipMarket({ myId, authUser, onExit }) {
   const [screen, setScreen] = useState(initialRoom ? "game" : "lobby");
   const [roomId, setRoomId] = useState(initialRoom || "");
   const [roomData, setRoomData] = useState(null);
-  const [connected, setConnected] = useState(false);
   const [toast, setToast] = useState("");
   const [errorNonce, setErrorNonce] = useState(0);
   const [showCreate, setShowCreate] = useState(false);
@@ -694,13 +691,6 @@ export default function PipMarket({ myId, authUser, onExit }) {
   const [myGames, setMyGames] = useState(() => readLobbyCache("pipmarket", myId, "mine", []));
   const [history, setHistory] = useState(() => readLobbyCache("pipmarket", myId, "history", []));
   const [refreshing, setRefreshing] = useState(false);
-  const wsRef = useRef(null);
-  const roomRef = useRef(roomId);
-  const tokenRef = useRef("");
-  const intentRef = useRef(initialRoom ? "reconnect" : "join");
-  const createRef = useRef(null);
-  const urlAttempt = useRef(Boolean(initialRoom));
-  roomRef.current = roomId;
   useListFade();
 
   useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(""), 4200); return () => clearTimeout(t); }, [toast]);
@@ -730,76 +720,43 @@ export default function PipMarket({ myId, authUser, onExit }) {
     if (message.type === "error") { setToast(message.message || "Pip Market refused that."); setErrorNonce((n) => n + 1); return; }
     if (message.room) {
       setRoomData(message.room); setScreen("game");
-      intentRef.current = "reconnect"; urlAttempt.current = false;
-      const rid = message.room.room_id || roomRef.current;
-      const token = message.room.reconnect_tokens?.[myId];
-      if (token && rid) { tokenRef.current = token; try { localStorage.setItem(`${TOKEN_PREFIX}${rid}`, token); } catch {} }
+      const rid = message.room.room_id;
       if (rid) { try { pushPath(buildPath("pipmarket", rid)); } catch {} }
     }
   }, [myId]);
 
-  const connect = useCallback(() => {
-    const rid = roomRef.current;
-    if (!rid) return;
-    try { wsRef.current?.close(); } catch {}
-    const ws = openSocket(`${WS_BASE}/pipmarket/ws/${encodeURIComponent(rid)}/${encodeURIComponent(myId)}`);
-    wsRef.current = ws;
-    ws.onopen = () => {
-      if (wsRef.current !== ws) return;
-      setConnected(true);
-      const stored = tokenRef.current || (() => { try { return localStorage.getItem(`${TOKEN_PREFIX}${rid}`) || ""; } catch { return ""; } })();
-      const first = intentRef.current === "create"
-        ? { action: "create", name: authUser?.name || "Player", ...(createRef.current || {}) }
-        : stored ? { action: "reconnect", token: stored }
-          : { action: "join", name: authUser?.name || "Player", session_token: authUser?.session_token || null };
-      ws.send(JSON.stringify(first));
-    };
-    ws.onmessage = (event) => { if (wsRef.current === ws) { try { handleMessage(JSON.parse(event.data)); } catch {} } };
-    ws.onclose = () => { if (wsRef.current === ws) setConnected(false); };
-  }, [authUser, handleMessage, myId]);
-  const socketReady = useCallback(() => wsRef.current?.readyState ?? 3, []);
-  useAutoReconnect({ enabled: !!roomId && screen === "game", connected, connect, socketReady });
+  const { connected, send, takeSeat, leaveTable, currentRoom } = useSeatSocket({
+    url: `${WS_BASE}/pipmarket/ws`, tokenPrefix: TOKEN_PREFIX, authUser, myId, initialRoom,
+    live: !!roomId && screen === "game", onMessage: handleMessage,
+  });
 
-  const openRoom = useCallback((raw, intent, payload = null) => {
+  const openRoom = useCallback((raw, create = null) => {
     const rid = String(raw || "").trim().toUpperCase();
     if (!rid) return;
-    const stored = intent === "join" ? (() => { try { return localStorage.getItem(`${TOKEN_PREFIX}${rid}`) || ""; } catch { return ""; } })() : "";
-    setRoomId(rid); roomRef.current = rid; setRoomData(null); setConnected(false); setToast(""); setScreen("game");
-    intentRef.current = stored ? "reconnect" : intent; tokenRef.current = stored; createRef.current = payload; urlAttempt.current = true;
-    connect();
-  }, [connect]);
-
-  useEffect(() => {
-    if (!initialRoom) return undefined;
-    tokenRef.current = (() => { try { return localStorage.getItem(`${TOKEN_PREFIX}${initialRoom}`) || ""; } catch { return ""; } })();
-    connect();
-    return () => { try { wsRef.current?.close(); } catch {} };
-  // The deep link is consumed once; later transitions call openRoom.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    setRoomId(rid); setRoomData(null); setToast(""); setScreen("game");
+    takeSeat(rid, create);
+  }, [takeSeat]);
 
   const leaveToLobby = useCallback(() => {
-    try { wsRef.current?.close(); } catch {}
-    wsRef.current = null; roomRef.current = ""; setRoomId(""); setRoomData(null); setConnected(false); setScreen("lobby");
+    leaveTable(); setRoomId(""); setRoomData(null); setScreen("lobby");
     try { pushPath(buildPath("pipmarket")); } catch {}
-  }, []);
+  }, [leaveTable]);
   useEffect(() => subscribe((route) => {
     if (route.game !== "pipmarket") return;
     if (!route.room) { if (screen !== "lobby") leaveToLobby(); return; }
-    if (route.room !== roomRef.current) openRoom(route.room, "join");
-  }), [leaveToLobby, openRoom, screen]);
+    if (route.room !== currentRoom()) openRoom(route.room);
+  }), [currentRoom, leaveToLobby, openRoom, screen]);
 
   useFinishedGameSync(roomData?.status === "over", roomData?.room_id, (rid) => {
     dropLobbyGame("pipmarket", myId, "mine", rid, setMyGames);
     fetchGames();
   });
 
-  const send = useCallback((payload) => { try { if (wsRef.current?.readyState === 1) wsRef.current.send(JSON.stringify(payload)); } catch {} }, []);
   const createGame = useCallback(() => {
     setShowCreate(false);
     const bots = Math.min(createBots, createSeats - 1);
     if (bots > 0) rememberDifficulty(createDifficulty);
-    openRoom(roomCode(), "create", { max_players: createSeats, num_bots: bots, ai_difficulty: createDifficulty });
+    openRoom(roomCode(), { max_players: createSeats, num_bots: bots, ai_difficulty: createDifficulty });
   }, [createBots, createDifficulty, createSeats, openRoom, rememberDifficulty]);
   const cancelGame = useCallback(async (id) => {
     try {
@@ -825,7 +782,7 @@ export default function PipMarket({ myId, authUser, onExit }) {
   const toastNode = toast && <div className="pipmarket pm-toast" role="status">{toast}</div>;
 
   if (screen === "lobby") return <><Lobby {...{ myId, authUser, openGames, myGames, history, refreshing,
-    onRefresh: fetchGames, onCreate: () => setShowCreate(true), onJoin: (id) => openRoom(id, "join"),
+    onRefresh: fetchGames, onCreate: () => setShowCreate(true), onJoin: (id) => openRoom(id),
     onLeave: leaveSeat, onCancel: cancelGame, onExit, onRules: () => setShowRules(true) }} />
     {showCreate && <div className="pipmarket pm-overlay" style={ACCENT}><CreateModal title="New Pip Market game" onClose={() => setShowCreate(false)}>
       <CmRow label="Players"><CmSeg value={createSeats} onChange={(v) => { setCreateSeats(v); setCreateBots((b) => Math.min(b, v - 1)); }}

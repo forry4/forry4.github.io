@@ -142,11 +142,54 @@ export async function guestSignsUp(log) {
 			await row.first().waitFor({ timeout: 25_000 }).then(() => true, () => false),
 			await page.locator(".lby-col-active").innerText().catch(() => "no column"));
 		await row.first().locator("button").last().click({ timeout: 10_000 }).catch(() => {});
-		check(`...and opens on the board`, await has(`${root}.fg-table, ${root} .fg-table`)
-			&& page.url().includes(rooms[game]), page.url());
+		const there = await page.waitForFunction((rid) => location.pathname.endsWith(rid), rooms[game], { timeout: 25_000 }).then(() => true, () => false);
+		check("...and opens on the board", there && await has(`${root}.fg-table, ${root} .fg-table`), page.url());
 	}
 	check("no page errors while changing hands", errors.length === 0, errors.join(" | ").slice(0, 300));
 	await ctx.close();
+}
+
+/* EVERY game comes back from a dropped connection by itself: its socket is cut under it at
+ * a real table, and the page must open one new socket, prove its seat with `reconnect`,
+ * and be told the state again. Phones do this to a page every time it is put away. */
+export async function socketDrops(log) {
+	const check = (name, cond, detail = "") => {
+		if (cond) log(`  OK   ${name}`);
+		else { shell.push(name); log(`  FAIL ${name}  ${detail}`); }
+	};
+	const drop = async ({ id, path: lobby }) => {
+		const ctx = await browser.newContext();
+		await ctx.addInitScript(() => {
+			window.__socks = [];
+			const Real = window.WebSocket;
+			window.WebSocket = class extends Real {
+				constructor(url) {
+					super(url);
+					const rec = { ws: this, sent: [], heard: 0 };
+					window.__socks.push(rec);
+					this.addEventListener("message", () => { rec.heard++; });
+					this.rec = rec;
+				}
+				send(data) { this.rec.sent.push(data); super.send(data); }
+			};
+		});
+		const page = await ctx.newPage();
+		const errors = [];
+		page.on("pageerror", (e) => errors.push(String(e)));
+		const when = (fn, arg, ms = 30_000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
+		await page.goto(`http://localhost:${PORT}${lobby}`);
+		await page.locator(".lby-cta").click({ timeout: 25_000 }).catch(() => {});
+		await page.locator(".cm-create").click({ timeout: 15_000 }).catch(() => {});
+		const seated = await when((base) => location.pathname.startsWith(`${base}/`) && window.__socks.at(-1)?.heard > 0, lobby);
+		const before = await page.evaluate(() => { const n = window.__socks.length; window.__socks.at(-1)?.ws.close(); return n; });
+		const back = seated && await when((n) => window.__socks.length > n && window.__socks.at(-1).heard > 0, before);
+		const after = await page.evaluate((n) => ({ opened: window.__socks.length - n,
+			hello: JSON.parse(window.__socks.at(-1)?.sent[0] || "{}").action, live: window.__socks.at(-1)?.ws.readyState }), before);
+		check(`${id} reconnects to its table`, back && after.opened === 1 && after.hello === "reconnect" && after.live === 1 && !errors.length,
+			JSON.stringify({ seated, before, ...after, errors, url: page.url() }).slice(0, 300));
+		await ctx.close();
+	};
+	for (let i = 0; i < LOBBY_PAGES.length; i += 3) await Promise.all(LOBBY_PAGES.slice(i, i + 3).map(drop));
 }
 
 // ── A fresh visitor, and the sign-in screen ───────────────────────────────

@@ -20,9 +20,9 @@ import path from "node:path";
 import { assertAffectedMap, assertVisitsMapped, declaredBlocks } from "./affected.mjs";
 import { browser, failures, resultsDir, running, shell, shutdown, start, visited } from "./screens/harness.mjs";
 // One file per area; each block is an exported `async function name(log)`.
-import { routeMounts, shellNav, guestSignsUp, authScreen, homeScreen, profilePage, crashScreen, updateNudgeLayout, bootWithoutServer } from "./screens/shell.mjs";
+import { routeMounts, shellNav, guestSignsUp, socketDrops, authScreen, homeScreen, profilePage, crashScreen, updateNudgeLayout, bootWithoutServer } from "./screens/shell.mjs";
 import { rulesModal, historyRecovery, lobbyHistory, phoneLobbyColumns, formControlZoom, lobbyChrome, gameKit, lastDifficulty, lobbyFinishSync, waitingRoomKit } from "./screens/lobby.mjs";
-import { spenderPlayTurn, spenderWaitingRoom, offlineSpender } from "./screens/spender.mjs";
+import { spenderMoments, spenderPlayTurn, spenderWaitingRoom, offlineSpender } from "./screens/spender.mjs";
 import { offlineCoc } from "./screens/coc.mjs";
 import { offlineDuel } from "./screens/duel.mjs";
 import { dmExpansionPicker, dmCardFace, dmAdventures, dmEmpires, dmRenaissance, dmMenagerie, dmInfoModal } from "./screens/dontminion.mjs";
@@ -151,7 +151,7 @@ try {
 	// `dissonanceQuartet` is lane B: it plays a whole game but arms NO worker
 	// (`client_searchable` is false for four hands), and it asserts settled
 	// geometry rather than elapsed time -- both of which are what lane B is for.
-	const laneB = [routeMounts, shellNav, guestSignsUp, authScreen, homeScreen, spenderPlayTurn, spenderWaitingRoom,
+	const laneB = [routeMounts, shellNav, guestSignsUp, socketDrops, authScreen, homeScreen, spenderPlayTurn, spenderMoments, spenderWaitingRoom,
 		waitingRoomKit,
 		rulesModal, dissonanceScorecard, dmExpansionPicker, dmCardFace, lobbyHistory, historyRecovery, dmAdventures,
 		dmEmpires, dmRenaissance, dmMenagerie, dmInfoModal, phoneLobbyColumns, formControlZoom, lastDifficulty,

@@ -1,5 +1,4 @@
-// Every game socket goes through openSocket: it rides out a waking server (shared/backend.js).
-import { openSocket } from "../../shared/backend.js";
+import { useGameSocket } from "../../shared/useGameSocket.js";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
@@ -296,25 +295,6 @@ function Scroll({ n, armed, onClick, title }) {
   );
 }
 
-function useSocket(onMessage) {
-  const wsRef = useRef(null);
-  const [connected, setConnected] = useState(false);
-  const onMsg = useRef(onMessage);
-  onMsg.current = onMessage;
-  const connect = useCallback((url, firstMsg) => {
-    try { wsRef.current?.close(); } catch {}
-    const ws = openSocket(url);
-    wsRef.current = ws;
-    ws.onopen = () => { setConnected(true); if (firstMsg) ws.send(JSON.stringify(firstMsg)); };
-    ws.onclose = () => { if (wsRef.current === ws) setConnected(false); };
-    ws.onmessage = (e) => { try { onMsg.current(JSON.parse(e.data)); } catch {} };
-  }, []);
-  const send = useCallback((obj) => { try { wsRef.current?.send(JSON.stringify(obj)); } catch {} }, []);
-  const disconnect = useCallback(() => { try { wsRef.current?.close(); } catch {} wsRef.current = null; setConnected(false); }, []);
-  const socketReady = useCallback(() => wsRef.current?.readyState, []);
-  return { connected, connect, send, disconnect, socketReady };
-}
-
 // ─── Styles ─────────────────────────────────────────────────────────────────
 // NOTE: no backticks anywhere inside this string (documented smoke-test footgun).
 const css = _cssText;
@@ -598,7 +578,7 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
     }
   }, [myId, roomId, screen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { connected, connect, send, disconnect, socketReady } = useSocket(handleMessage);
+  const { connected, connect, send, disconnect, socketReady } = useGameSocket(handleMessage);
 
   // static catalog (card data) once — cached in localStorage so offline games can
   // render cards with the backend unreachable (the data is static per deploy; a
@@ -685,8 +665,7 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
   const inLiveGame = !offline && !!roomId && !reviewOnly
     && (screen === "game" || screen === "waiting") && roomData?.status !== "over";
   const reconnectNow = useCallback(() => {
-    let tok = null;
-    try { tok = localStorage.getItem(`duel_token_${roomId}_${myId}`); } catch {}
+    const tok = readRoomToken(`duel_token_${roomId}_${myId}`);
     if (tok) connect(`${DUEL_WS}/${roomId}/${myId}`, { action: "reconnect", token: tok });
   }, [roomId, myId, connect]);
   useAutoReconnect({
@@ -998,8 +977,7 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
     connect(`${DUEL_WS}/${rid}/${myId}`, { action: "join", name: playerName, session_token: authUser?.session_token });
   };
   const resumeGame = (rid) => {
-    let tok = null;
-    try { tok = localStorage.getItem(`duel_token_${rid}_${myId}`); } catch {}
+    const tok = readRoomToken(`duel_token_${rid}_${myId}`);
     setRoomId(rid);
     setConnecting(true);
     connect(`${DUEL_WS}/${rid}/${myId}`, tok ? { action: "reconnect", token: tok } : { action: "join", name: playerName, session_token: authUser?.session_token });

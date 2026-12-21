@@ -1,5 +1,4 @@
-// Every game socket goes through openSocket: it rides out a waking server (shared/backend.js).
-import { openSocket } from "../../shared/backend.js";
+import { useGameSocket } from "../../shared/useGameSocket.js";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
@@ -1492,30 +1491,6 @@ function BidWorth({ level, jump, price, label }) {
   );
 }
 
-// ─── socket ─────────────────────────────────────────────────────────────────
-
-function useSocket(onMessage) {
-  const wsRef = useRef(null);
-  const [connected, setConnected] = useState(false);
-  const onMsg = useRef(onMessage);
-  onMsg.current = onMessage;
-  const connect = useCallback((url, firstMsg) => {
-    try { wsRef.current?.close(); } catch {}
-    const ws = openSocket(url);
-    wsRef.current = ws;
-    ws.onopen = () => { setConnected(true); if (firstMsg) ws.send(JSON.stringify(firstMsg)); };
-    ws.onclose = () => { if (wsRef.current === ws) setConnected(false); };
-    ws.onmessage = (e) => { try { onMsg.current(JSON.parse(e.data)); } catch {} };
-  }, []);
-  const send = useCallback((o) => { try { wsRef.current?.send(JSON.stringify(o)); } catch {} }, []);
-  const disconnect = useCallback(() => {
-    try { wsRef.current?.close(); } catch {}
-    wsRef.current = null; setConnected(false);
-  }, []);
-  const socketReady = useCallback(() => wsRef.current?.readyState, []);
-  return { connected, connect, send, disconnect, socketReady };
-}
-
 // ─── main ───────────────────────────────────────────────────────────────────
 
 export default function Dissonance({ myId, authUser, onExit, offline = null }) {
@@ -1650,7 +1625,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
     }
   }, [myId]);
 
-  const { connected, connect, send: wsSend, disconnect, socketReady } = useSocket(onMessage);
+  const { connected, connect, send: wsSend, disconnect, socketReady } = useGameSocket(onMessage);
 
   // ─── OFFLINE VS-AI ────────────────────────────────────────────────────────
   // Mounted by the shell with `offline` = a saved-game record (or its id): no
@@ -2110,8 +2085,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
   };
   const resumeGame = (rid) => {
     setConnecting(true);
-    let tok = null;
-    try { tok = localStorage.getItem(`dissonance_token_${rid}_${myId}`); } catch {}
+    const tok = readRoomToken(`dissonance_token_${rid}_${myId}`);
     if (tok) connect(`${OT_WS}/${rid}/${myId}`, { action: "reconnect", token: tok });
     else if (authUser?.session_token) {
       connect(`${OT_WS}/${rid}/${myId}`, { action: "auth_reconnect", session_token: authUser.session_token });
@@ -2164,8 +2138,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
   const inLiveGame = !!roomId && (screen === "game" || screen === "waiting")
     && roomData?.status !== "over";
   const reconnectNow = useCallback(() => {
-    let tok = null;
-    try { tok = localStorage.getItem(`dissonance_token_${roomId}_${myId}`); } catch {}
+    const tok = readRoomToken(`dissonance_token_${roomId}_${myId}`);
     if (tok) connect(`${OT_WS}/${roomId}/${myId}`, { action: "reconnect", token: tok });
   }, [roomId, myId, connect]);
   useAutoReconnect({

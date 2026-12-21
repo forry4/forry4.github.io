@@ -1,5 +1,4 @@
-// Every game socket goes through openSocket: it rides out a waking server (shared/backend.js).
-import { openSocket } from "../../shared/backend.js";
+import { useGameSocket } from "../../shared/useGameSocket.js";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -73,42 +72,6 @@ const BOARD_LETTER = {
    name them ("place it on the Silver side … flip it to the Gold side"). */
 const LEADER_SIDES = { 1: "Silver", 2: "Gold" };
 
-
-function useSocket(onMessage) {
-  const wsRef = useRef(null);
-  const onMsg = useRef(onMessage);
-  const [connected, setConnected] = useState(false);
-  onMsg.current = onMessage;
-  const connect = useCallback((url, firstMessage) => {
-    try { wsRef.current?.close(); } catch {}
-    setConnected(false);
-    const ws = openSocket(url);
-    wsRef.current = ws;
-    ws.onopen = () => {
-      if (firstMessage) ws.send(JSON.stringify(firstMessage));
-    };
-    ws.onclose = () => { if (wsRef.current === ws) setConnected(false); };
-    ws.onmessage = (event) => {
-      if (wsRef.current !== ws) return;
-      try {
-        onMsg.current(JSON.parse(event.data));
-        // Establish the first restored frame and the connection together, so
-        // motion starts from this snapshot rather than replaying the outage.
-        setConnected(true);
-      } catch {}
-    };
-  }, []);
-  const send = useCallback((message) => {
-    try { wsRef.current?.send(JSON.stringify(message)); } catch {}
-  }, []);
-  const socketReady = useCallback(() => wsRef.current?.readyState ?? 3, []);
-  const disconnect = useCallback(() => {
-    try { wsRef.current?.close(); } catch {}
-    wsRef.current = null;
-    setConnected(false);
-  }, []);
-  return { connected, connect, send, socketReady, disconnect };
-}
 
 
 /* ONE renderer for a planet's identity, everywhere it appears. The colour is
@@ -965,7 +928,7 @@ export default function Orbit({ myId, authUser, onExit }) {
     } else if (inGame) setScreen("game");
   }, [myId, roomId]);
 
-  const { connected, connect, send, socketReady, disconnect } = useSocket(handleMessage);
+  const { connected, connect, send, socketReady, disconnect } = useGameSocket(handleMessage, { connectedOnMessage: true });
   const sendMove = useCallback((move) => send({ action: "move", move }), [send]);
 
   // Hard Orbit is a per-decision browser tier.  Root-parallel workers leave one
@@ -1195,8 +1158,7 @@ export default function Orbit({ myId, authUser, onExit }) {
   }, [connect, myId, authUser]);
 
   const resumeGame = useCallback((rid) => {
-    let token = null;
-    try { token = localStorage.getItem(`orbit_token_${rid}_${myId}`); } catch {}
+    const token = readRoomToken(`orbit_token_${rid}_${myId}`);
     setConnecting(true); setRoomId(rid);
     connect(`${ORBIT_WS}/${rid}/${myId}`, token
       ? { action: "reconnect", token }
@@ -1223,12 +1185,11 @@ export default function Orbit({ myId, authUser, onExit }) {
   }, [authUser, myId, fetchGames]);
 
   const reconnectNow = useCallback(() => {
-    let token = null;
-    try { token = localStorage.getItem(`orbit_token_${roomId}_${myId}`); } catch {}
+    const token = readRoomToken(`orbit_token_${roomId}_${myId}`);
     if (token) connect(`${ORBIT_WS}/${roomId}/${myId}`, { action: "reconnect", token });
   }, [roomId, myId, connect]);
   useAutoReconnect({
-    enabled: !!roomId && screen === "game" && roomData?.status !== "over",
+    enabled: !!roomId && (screen === "game" || screen === "waiting") && roomData?.status !== "over",
     connected, connect: reconnectNow, socketReady,
   });
 

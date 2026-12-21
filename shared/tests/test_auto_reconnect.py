@@ -1,19 +1,10 @@
-"""Every socket game must retry a dropped socket through ONE implementation.
+"""One connection for every game: `shared/useGameSocket.js` + `shared/useAutoReconnect.js`.
 
-`shared/useAutoReconnect.js` is the retry loop. CoC, Duel, Dontminion and
-Dissonance each carried an inline copy of it until 2026-09-22, and the copies
-had drifted: three nudged on tab focus and one (Dissonance) did not, so on iOS,
-which kills a backgrounded socket without firing `onclose`, a Dissonance game
-sat frozen until a reload. And all four copies, like the hook itself, bailed out
-of that focus nudge on a stale `connected === true`, which is exactly the state
-iOS leaves behind. The fix had to land once; this keeps it landed once.
-
-Two games are exempt, each with its own model rather than a stale copy:
-Spender's socket hook reconnects from `onclose` and on focus by readyState, and
-Where Wolf? retries a bounded few times and then offers a manual button (no bot
-waits on it).
-
-Read as TEXT, like the rest of `shared/tests/`.
+Each game used to carry its own copy of the socket hook, and the copies drifted: three
+nudged on tab focus and one did not, one let a replaced socket mark the live one
+disconnected, two never retried in the waiting room, one gave up after six tries. This
+keeps it one copy. The behaviour itself is driven in a browser by `socketDrops` in
+webapp/test/screens (every game's socket is cut and must come back); this file reads text.
 """
 
 from __future__ import annotations
@@ -22,64 +13,58 @@ import pathlib
 import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-HOOK = ROOT / "shared" / "useAutoReconnect.js"
-
-# Game screens with their own reconnect model (see the module docstring).
-EXEMPT = {"Spender.jsx", "WhereWolf.jsx"}
+SOCKET = ROOT / "shared" / "useGameSocket.js"
+RETRY = ROOT / "shared" / "useAutoReconnect.js"
 
 
-def _socket_games() -> list[pathlib.Path]:
-    """Every game screen that opens a WebSocket — derived from the tree, so the
-    next game joins the roster on its own (the `range(13)` lesson)."""
-    out = [p for p in sorted((ROOT / "games").glob("*/[A-Z]*.jsx"))
-           if "openSocket(" in p.read_text(encoding="utf-8")]
-    assert len(out) >= 11, f"expected the socket games, found {[p.name for p in out]}"
+def _screens() -> dict[str, str]:
+    """Each game's screen: the .jsx that takes `{ myId, authUser, onExit }`."""
+    out = {}
+    for main in sorted((ROOT / "games").glob("*/main.py")):
+        pages = [p for p in main.parent.glob("[A-Z]*.jsx")
+                 if re.search(r"export default function \w+\(\{ myId, authUser, onExit",
+                              p.read_text(encoding="utf-8"))]
+        assert len(pages) == 1, f"{main.parent.name}: {pages}"
+        out[pages[0].name] = pages[0].read_text(encoding="utf-8")
+    assert len(out) >= 12, sorted(out)
     return out
 
 
-def test_every_socket_game_uses_the_shared_hook():
-    missing, inline = [], []
-    for p in _socket_games():
-        if p.name in EXEMPT:
+def test_every_game_connects_through_the_shared_hook():
+    for name, src in _screens().items():
+        assert "useGameSocket(" in src or "useSeatSocket(" in src, (
+            f"{name}: connect through shared/useGameSocket.js")
+        for own in ("openSocket(", "new WebSocket", ".onclose", "attemptReconnect", "reconnTries"):
+            assert own not in src, f"{name} manages its own socket again ({own})"
+
+
+def test_every_game_retries_a_dropped_socket_in_the_waiting_room_too():
+    assert "useAutoReconnect({ enabled: live" in SOCKET.read_text(encoding="utf-8")
+    for name, src in _screens().items():
+        if "useSeatSocket(" in src:             # its "game" screen includes the waiting room
+            assert re.search(r"\blive: ", src), f"{name}: pass `live`"
             continue
-        src = p.read_text(encoding="utf-8")
-        if "useAutoReconnect(" not in src:
-            missing.append(p.name)
-        if "attemptReconnect" in src or "reconnTries" in src:
-            inline.append(p.name)
-    assert not missing, (
-        f"these games open a socket but never retry it: {missing}. "
-        "Wire useAutoReconnect from shared/useAutoReconnect.js.")
-    assert not inline, (
-        f"these games carry an inline copy of the retry loop: {inline}. "
-        "Use the shared hook so a fix lands in every game at once.")
+        assert "useAutoReconnect({" in src, f"{name} never retries a dropped socket"
+        call = src[src.index("useAutoReconnect({"):][:400]
+        policy = call + "".join(re.findall(r"const inLiveGame = .*?;", src, re.S))
+        assert '"waiting"' in policy, f"{name}: a host waiting for a friend must reconnect too"
 
 
-def test_the_exemptions_are_still_socket_games():
-    names = {p.name for p in _socket_games()}
-    assert EXEMPT <= names, f"stale EXEMPT entries: {EXEMPT - names}"
-
-
-def test_a_replaced_socket_cannot_flip_connected():
-    """`connect()` closes the old socket before opening the new one, and the
-    old one's `onclose` can land AFTER the new one opened. Unguarded, it sets
-    `connected` false over a live socket: the banner says Reconnecting… and the
-    retry loop polls a healthy socket forever."""
-    bad = []
-    for p in _socket_games():
-        if p.name in EXEMPT:
-            continue
-        for m in re.finditer(r"ws\.onclose\s*=\s*\(\)\s*=>\s*([^\n]*)", p.read_text(encoding="utf-8")):
-            if "wsRef.current === ws" not in m.group(1) and "wsRef.current !== ws" not in m.group(1):
-                bad.append(f"{p.name}: {m.group(0).strip()}")
-    assert not bad, "unguarded onclose handlers:\n" + "\n".join(bad)
+def test_a_replaced_socket_is_dead():
+    """`connect()` closes the old socket first, and that socket's `onclose` can land after
+    the new one opened. Unguarded it marks a live connection dropped."""
+    src = SOCKET.read_text(encoding="utf-8")
+    handlers = re.findall(r"ws\.(on\w+) = \([^)]*\) => \{\n\s*([^\n]*)", src)
+    assert {h for h, _ in handlers} == {"onopen", "onclose", "onmessage"}
+    for name, first in handlers:
+        assert first == "if (wsRef.current !== ws) return;", f"{name}: {first}"
 
 
 def test_the_focus_nudge_does_not_trust_a_stale_connected_flag():
     """The visibility handler exists for the socket iOS killed silently, which
     leaves `connected` true. Returning early on `connected` makes it a no-op in
     precisely that case; it must consult the socket's readyState instead."""
-    src = HOOK.read_text(encoding="utf-8")
+    src = RETRY.read_text(encoding="utf-8")
     m = re.search(r"const onVis = \(\) => \{(.*?)\n    \};", src, re.S)
     assert m, "could not find the hook's visibility handler; this test is stale"
     body = m.group(1)

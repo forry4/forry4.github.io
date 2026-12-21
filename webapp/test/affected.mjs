@@ -42,7 +42,7 @@ export const FEATURE_BLOCKS = {
 	"games/pipmarket": ["pipMarketPlay"],
 	"games/rag_tag": ["ragtagFight"],
 	"games/secretnames": ["secretNamesPlay"],
-	"games/spender": ["routeMounts", "spenderPlayTurn", "spenderWaitingRoom", "offlineSpender"],
+	"games/spender": ["spenderMoments", "routeMounts", "spenderPlayTurn", "spenderWaitingRoom", "offlineSpender"],
 	"games/spender_duel": ["offlineDuel"],
 	"games/wherewolf": ["routeMounts"],   // no block of its own; this one mounts it
 	"books": ["offlineRead"],
@@ -57,13 +57,13 @@ export const FEATURE_BLOCKS = {
 	"lolstats": ["lolStats", "formControlZoom", "offlineRead"],
 	"animefilter": ["routeMounts", "formControlZoom", "offlineRead", "animeSaved"],
 	"shared": SHELL,
-	"shell": [...SHELL, "guestSignsUp", "authScreen", "homeScreen", "offlineSpender", "offlineRead", "profilePage"],
+	"shell": [...SHELL, "guestSignsUp", "socketDrops", "authScreen", "homeScreen", "offlineSpender", "offlineRead", "profilePage"],
 	"webapp": SHELL,
 };
 
 // A game's sheet restyling the kit's chrome is the drift that has broken every new
 // game so far (CLAUDE.md, "A GAME THEMES ITS ROWS"), so any game change also walks it.
-const GAME_EXTRA = ["lobbyChrome", "gameKit"];
+const GAME_EXTRA = ["lobbyChrome", "gameKit", "socketDrops"];
 
 // Static assets named for the game they serve.
 const PUBLIC_TOKENS = [
@@ -79,7 +79,7 @@ const PUBLIC_TOKENS = [
 const ALWAYS_PYTEST = ["core/tests", "shared/tests"];
 const FULL_PYTEST = [/^core\/.*\.py$/, /^app\.py$/, /^conftest\.py$/, /^pytest\.ini$/,
 	/requirements.*\.txt$/];
-const PY_DEPENDENTS = { "games/spender": ["wwsd/tests"] };   // wwsd imports the Spender engine
+const PY_DEPENDENTS = { "games/spender": ["spenderMoments", "wwsd/tests"] };   // wwsd imports the Spender engine
 
 const featureOf = (file) => {
 	const m = file.match(/^games\/([^/]+)\//);

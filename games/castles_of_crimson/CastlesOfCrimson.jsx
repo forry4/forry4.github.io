@@ -1,5 +1,4 @@
-// Every game socket goes through openSocket: it rides out a waking server (shared/backend.js).
-import { openSocket } from "../../shared/backend.js";
+import { useGameSocket } from "../../shared/useGameSocket.js";
 import { useBackendAwake, useOnBackendAwake } from "../../shared/lobby.jsx";
 import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { gameKitCss } from "../../shared/theme.js";
@@ -676,29 +675,6 @@ const DEPOT_POS = [
   { left: 17, top: 49 },    // 6 top-left — BOTTOM edge pinned just above board-center; grows UP
 ];
 
-// ─── Minimal WebSocket hook ──────────────────────────────────────────────────
-function useSocket(onMessage) {
-  const wsRef = useRef(null);
-  const [connected, setConnected] = useState(false);
-  const onMsg = useRef(onMessage);
-  onMsg.current = onMessage;
-  const connect = useCallback((url, firstMsg) => {
-    try { wsRef.current?.close(); } catch {}
-    const ws = openSocket(url);
-    wsRef.current = ws;
-    ws.onopen = () => { setConnected(true); if (firstMsg) ws.send(JSON.stringify(firstMsg)); };
-    ws.onclose = () => { if (wsRef.current === ws) setConnected(false); };
-    ws.onmessage = (e) => { try { onMsg.current(JSON.parse(e.data)); } catch {} };
-  }, []);
-  const send = useCallback((obj) => { try { wsRef.current?.send(JSON.stringify(obj)); } catch {} }, []);
-  const disconnect = useCallback(() => { try { wsRef.current?.close(); } catch {} wsRef.current = null; setConnected(false); }, []);
-  // readyState of the live socket (0 CONNECTING / 1 OPEN / 2 CLOSING / 3 CLOSED / undefined
-  // if none) — lets auto-reconnect avoid aborting a still-pending connection (a cold-starting
-  // Render can hold the WS in CONNECTING until the service is up).
-  const socketReady = useCallback(() => wsRef.current?.readyState, []);
-  return { connected, connect, send, disconnect, socketReady };
-}
-
 // Relative timestamp for the lobby game lists (mirrors Spender's timeAgo).
 function timeAgo(ts) {
   if (!ts) return "";
@@ -1164,7 +1140,7 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
     }
   }, [myId, roomId, screen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { connected, connect, send, disconnect, socketReady } = useSocket(handleMessage);
+  const { connected, connect, send, disconnect, socketReady } = useGameSocket(handleMessage);
 
   // fetch every selectable board layout once (shared meta + per-board spaces). The state
   // is pre-hydrated from cache above, so this is a background refresh — it won't block
@@ -1294,8 +1270,7 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
   const inLiveGame = !offline && !!roomId && !reviewOnly
     && (screen === "game" || screen === "waiting") && roomData?.status !== "over";
   const reconnectNow = useCallback(() => {
-    let tok = null;
-    try { tok = localStorage.getItem(`coc_token_${roomId}_${myId}`); } catch {}
+    const tok = readRoomToken(`coc_token_${roomId}_${myId}`);
     if (tok) connect(`${COC_WS}/${roomId}/${myId}`, { action: "reconnect", token: tok });
   }, [roomId, myId, connect]);
   useAutoReconnect({

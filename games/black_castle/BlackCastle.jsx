@@ -1,7 +1,6 @@
-// Every game socket goes through openSocket: it rides out a waking server (shared/backend.js).
-import { openSocket } from "../../shared/backend.js";
+import { useSeatSocket } from "../../shared/useGameSocket.js";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { baseCss } from "../../shared/theme.js";
 import {
   lobbyCss, LobbyHeader, LobbyHero, LobbyCreateRow, LobbyUser, LobbySectionHd,
@@ -11,7 +10,6 @@ import {
   WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive
 } from "../../shared/lobby.jsx";
 import { GAME_ACCENTS } from "../../shared/accents.js";
-import { useAutoReconnect } from "../../shared/useAutoReconnect.js";
 import { buildPath, pushPath } from "../../shared/router.js";
 import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
 import BlackCastleRules from "./rules.jsx";
@@ -85,7 +83,6 @@ export default function BlackCastle({ myId, authUser, onExit }) {
   const [activeGames, setActiveGames] = useState([]);
   const [history, setHistory] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
-  const [connected, setConnected] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [maxPlayers, setMaxPlayers] = useState(3);
@@ -93,12 +90,6 @@ export default function BlackCastle({ myId, authUser, onExit }) {
   const [createDifficulty, setCreateDifficulty, rememberDifficulty] =
     useLastDifficulty("blackcastle", myId, BLACK_CASTLE_AI_TIERS, "easy");
   const [toast, setToast] = useState("");
-  const wsRef = useRef(null);
-  const roomRef = useRef(roomId);
-  const tokenRef = useRef("");
-  const intentRef = useRef("join");
-  const createPayloadRef = useRef(null);
-  roomRef.current = roomId;
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -123,73 +114,35 @@ export default function BlackCastle({ myId, authUser, onExit }) {
   const onMessage = useCallback((message) => {
     if (message.room) {
       setToast("");
-      intentRef.current = "reconnect";
       setRoomData(message.room);
       // Every room update belongs to the room view. A friend-only table has no
       // game object until the host starts it, but it still needs the waiting
       // screen so players can see the seats and share the code.
       setScreen("game");
-      const token = message.room.reconnect_tokens?.[myId];
-      if (token && roomRef.current) { tokenRef.current = token; try { localStorage.setItem(`${TOKEN_PREFIX}${roomRef.current}`, token); } catch {} }
     }
     if (message.type === "error") setToast(message.message || "The castle rejected that move.");
     else if (message.type === "created" || message.type === "joined") setToast("");
   }, [myId]);
 
-  const connect = useCallback(() => {
-    const rid = roomRef.current;
-    if (!rid) return;
-    try { wsRef.current?.close(); } catch {}
-    const ws = openSocket(`${WS_BASE}/blackcastle/ws/${encodeURIComponent(rid)}/${encodeURIComponent(myId)}`);
-    wsRef.current = ws;
-    ws.onopen = () => {
-      if (wsRef.current !== ws) return;
-      setConnected(true);
-      const token = tokenRef.current || (() => { try { return localStorage.getItem(`${TOKEN_PREFIX}${rid}`) || ""; } catch { return ""; } })();
-      const first = intentRef.current === "create"
-        ? { action: "create", ...(createPayloadRef.current || {}), name: authUser?.name || "Player" }
-        : token && intentRef.current === "reconnect"
-          ? { action: "reconnect", token }
-          : { action: "join", name: authUser?.name || "Player", session_token: authUser?.session_token || null };
-      ws.send(JSON.stringify(first));
-    };
-    ws.onmessage = (event) => { if (wsRef.current !== ws) return; try { onMessage(JSON.parse(event.data)); } catch {} };
-    ws.onclose = () => { if (wsRef.current === ws) setConnected(false); };
-  }, [authUser, myId, onMessage]);
-  const socketReady = useCallback(() => wsRef.current?.readyState ?? 3, []);
-  const send = useCallback((payload) => { try { if (wsRef.current?.readyState === 1) wsRef.current.send(JSON.stringify(payload)); } catch {} }, []);
-  useAutoReconnect({ enabled: !!roomId && screen === "game", connected, connect, socketReady });
+  const { connected, send, takeSeat, leaveTable } = useSeatSocket({
+    url: `${WS_BASE}/blackcastle/ws`, tokenPrefix: TOKEN_PREFIX, authUser, myId, initialRoom: deepRoom(),
+    live: !!roomId && screen === "game", onMessage,
+  });
 
-  useEffect(() => {
-    const rid = deepRoom();
-    if (!rid) return () => { try { wsRef.current?.close(); } catch {} };
-    intentRef.current = "reconnect";
-    tokenRef.current = (() => { try { return localStorage.getItem(`${TOKEN_PREFIX}${rid}`) || ""; } catch { return ""; } })();
-    connect();
-    return () => { try { wsRef.current?.close(); } catch {} };
-  // Deep links are intentionally handled once. Subsequent room transitions use openRoom.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const openRoom = useCallback((rid, intent, createPayload) => {
+  const openRoom = useCallback((rid, create = null) => {
     const id = rid.toUpperCase();
-    const storedToken = intent === "join" ? (() => {
-      try { return localStorage.getItem(`${TOKEN_PREFIX}${id}`) || ""; } catch { return ""; }
-    })() : "";
-    setRoomData(null); setToast(""); setConnected(false);
-    setRoomId(id); roomRef.current = id;
-    intentRef.current = storedToken ? "reconnect" : intent;
-    tokenRef.current = storedToken;
-    createPayloadRef.current = createPayload || null; setScreen("game");
+    setRoomData(null); setToast("");
+    setRoomId(id);
+    setScreen("game");
     try { pushPath(buildPath("blackcastle", id)); } catch {}
-    connect();
-  }, [connect]);
+    takeSeat(id, create);
+  }, [takeSeat]);
   const createGame = useCallback(() => {
     setShowCreate(false);
     if (numBots > 0) rememberDifficulty(createDifficulty);
-    openRoom(roomCode(), "create", { name: authUser?.name || "Player", max_players: maxPlayers, num_bots: Math.min(numBots, maxPlayers - 1), ai_difficulty: createDifficulty });
+    openRoom(roomCode(), { max_players: maxPlayers, num_bots: Math.min(numBots, maxPlayers - 1), ai_difficulty: createDifficulty });
   }, [authUser, createDifficulty, maxPlayers, numBots, openRoom, rememberDifficulty]);
-  const joinRoom = useCallback((rid) => { openRoom(rid, "join"); }, [openRoom]);
+  const joinRoom = useCallback((rid) => { openRoom(rid); }, [openRoom]);
   const cancelGame = useCallback(async (id) => {
     try {
       const headers = authUser?.session_token ? { Authorization: `Bearer ${authUser.session_token}` } : {};
@@ -213,7 +166,7 @@ export default function BlackCastle({ myId, authUser, onExit }) {
   }, [authUser, myId, refresh]);
   const sendMove = useCallback((move) => send({ action: "move", move }), [send]);
   const abandon = useCallback(() => send({ action: "abandon" }), [send]);
-  const exit = useCallback(() => { try { wsRef.current?.close(); } catch {} wsRef.current = null; setConnected(false); setRoomData(null); setRoomId(""); setScreen("lobby"); try { pushPath(buildPath("blackcastle")); } catch {} refresh(); }, [refresh]);
+  const exit = useCallback(() => { leaveTable(); setRoomData(null); setRoomId(""); setScreen("lobby"); try { pushPath(buildPath("blackcastle")); } catch {} refresh(); }, [leaveTable, refresh]);
   const start = useCallback(() => send({ action: "start" }), [send]);
   const showWaiting = screen === "game" && roomData && !roomData.game;
   return <>

@@ -1,5 +1,4 @@
-// Every game socket goes through openSocket: it rides out a waking server (shared/backend.js).
-import { openSocket } from "../../shared/backend.js";
+import { useGameSocket } from "../../shared/useGameSocket.js";
 import { useBackendAwake, useOnBackendAwake } from "../../shared/lobby.jsx";
 import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
@@ -1002,26 +1001,6 @@ function buildLogLines(log, names) {
   return out;
 }
 
-// ─── Socket hook ─────────────────────────────────────────────────────────────
-function useSocket(onMessage) {
-  const wsRef = useRef(null);
-  const [connected, setConnected] = useState(false);
-  const onMsg = useRef(onMessage);
-  onMsg.current = onMessage;
-  const connect = useCallback((url, firstMsg) => {
-    try { wsRef.current?.close(); } catch {}
-    const ws = openSocket(url);
-    wsRef.current = ws;
-    ws.onopen = () => { setConnected(true); if (firstMsg) ws.send(JSON.stringify(firstMsg)); };
-    ws.onclose = () => { if (wsRef.current === ws) setConnected(false); };
-    ws.onmessage = (e) => { try { onMsg.current(JSON.parse(e.data)); } catch {} };
-  }, []);
-  const send = useCallback((obj) => { try { wsRef.current?.send(JSON.stringify(obj)); } catch {} }, []);
-  const disconnect = useCallback(() => { try { wsRef.current?.close(); } catch {} wsRef.current = null; setConnected(false); }, []);
-  const socketReady = useCallback(() => wsRef.current?.readyState, []);
-  return { connected, connect, send, disconnect, socketReady };
-}
-
 // ─── Styles (no backticks anywhere in the css string) ───────────────────────
 const dmStyles = baseCss + lobbyCss + splendorCardCss + _cssText
   + gameMenuCss + createModalCss + lobbyCreateRowCss + rulesModalCss + waitingRoomCss;
@@ -1348,7 +1327,7 @@ export default function Dontminion({ myId, authUser, onExit }) {
     }
   }, [myId, roomId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { connected, connect, send, disconnect, socketReady } = useSocket(handleMessage);
+  const { connected, connect, send, disconnect, socketReady } = useGameSocket(handleMessage);
 
   useEffect(() => {
     fetch(`${DM_HTTP}/catalog`).then((r) => r.json()).then((d) => { if (d.ok) setCatalog(d); }).catch(() => {});
@@ -1402,8 +1381,7 @@ export default function Dontminion({ myId, authUser, onExit }) {
   // ── auto-reconnect while in a live game (re-kicks the bot scheduler server-side) ──
   const inLiveGame = !!roomId && !reviewOnly && (screen === "game" || screen === "waiting") && roomData?.status !== "over";
   const reconnectNow = useCallback(() => {
-    let tok = null;
-    try { tok = localStorage.getItem(`dm_token_${roomId}_${myId}`); } catch {}
+    const tok = readRoomToken(`dm_token_${roomId}_${myId}`);
     if (tok) connect(`${DM_WS}/${roomId}/${myId}`, { action: "reconnect", token: tok });
   }, [roomId, myId, connect]);
   useAutoReconnect({
@@ -1527,8 +1505,7 @@ export default function Dontminion({ myId, authUser, onExit }) {
     connect(`${DM_WS}/${rid}/${myId}`, { action: "join", name: playerName, session_token: authUser?.session_token });
   };
   const resumeGame = (rid) => {
-    let tok = null;
-    try { tok = localStorage.getItem(`dm_token_${rid}_${myId}`); } catch {}
+    const tok = readRoomToken(`dm_token_${rid}_${myId}`);
     setRoomId(rid);
     setConnecting(true);
     connect(`${DM_WS}/${rid}/${myId}`, tok ? { action: "reconnect", token: tok } : { action: "join", name: playerName, session_token: authUser?.session_token });

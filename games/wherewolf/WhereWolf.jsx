@@ -1,5 +1,5 @@
-// Every game socket goes through openSocket: it rides out a waking server (shared/backend.js).
-import { openSocket } from "../../shared/backend.js";
+import { useGameSocket } from "../../shared/useGameSocket.js";
+import { useAutoReconnect } from "../../shared/useAutoReconnect.js";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { baseCss } from "../../shared/theme.js";
@@ -201,25 +201,6 @@ function playNarration(key, text) {
   a.play().catch(fallback);
 }
 
-// ─── Minimal WebSocket hook (same shape as the other games) ──────────────────
-function useSocket(onMessage) {
-  const wsRef = useRef(null);
-  const [connected, setConnected] = useState(false);
-  const onMsg = useRef(onMessage);
-  onMsg.current = onMessage;
-  const connect = useCallback((url, firstMsg) => {
-    try { wsRef.current?.close(); } catch {}
-    const ws = openSocket(url);
-    wsRef.current = ws;
-    ws.onopen = () => { setConnected(true); if (firstMsg) ws.send(JSON.stringify(firstMsg)); };
-    ws.onclose = () => setConnected(false);
-    ws.onmessage = (e) => { try { onMsg.current(JSON.parse(e.data)); } catch {} };
-  }, []);
-  const send = useCallback((obj) => { try { wsRef.current?.send(JSON.stringify(obj)); } catch {} }, []);
-  const disconnect = useCallback(() => { try { wsRef.current?.close(); } catch {} wsRef.current = null; setConnected(false); }, []);
-  return { connected, connect, send, disconnect };
-}
-
 // ─── Countdown hook (ticks while a deadline is set; server is the clock) ──────
 function useNow(active) {
   const [now, setNow] = useState(() => Date.now() / 1000);
@@ -297,15 +278,9 @@ export default function WhereWolf({ myId, authUser, onExit }) {
   const narrateRef = useRef(effNarrate);
   narrateRef.current = effNarrate;
 
-  // bounded auto-reconnect attempts (reset to 0 once a socket opens)
-  const reconnectTries = useRef(0);
   // what the most recent connect() was for, so an error can be handled in context:
   // "auto"/"reconnect" fail SILENTLY (no scary toast); "join" retries once.
   const attemptRef = useRef({ kind: null, rid: null, retried: false });
-  // true once this game is finished — stops auto-reconnect from re-entering a
-  // game that's already over (you stay on the results screen until you leave).
-  const overRef = useRef(false);
-  overRef.current = phase === "over";
 
   // ── URL routing (segment 2 = room id; the shell owns segment 1 = "/werewolf") ──
   const screenRef = useRef(screen);
@@ -332,7 +307,6 @@ export default function WhereWolf({ myId, authUser, onExit }) {
       if (stale) {
         // Recoverable: a dead/stale room pointer. Clean up and return to the lobby —
         // SILENTLY for an automatic (re)connect so it never flashes an alarming toast.
-        reconnectTries.current = 99;
         try {
           const sid = localStorage.getItem("werewolf_roomId");
           if (sid) localStorage.removeItem(`werewolf_token_${sid}_${myId}`);
@@ -376,7 +350,7 @@ export default function WhereWolf({ myId, authUser, onExit }) {
     }
   }, [myId, roomId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { connected, connect, send, disconnect } = useSocket(handleMessage);
+  const { connected, connect, send, disconnect, socketReady } = useGameSocket(handleMessage);
 
   const fetchGames = useCallback(() => {
     fetch(`${WW_HTTP}/games`).then((r) => r.json()).then((d) => { const g = d.games || []; setOpenGames(g); writeLobbyCache("ww", myId, "open", g); }).catch(() => {});
@@ -457,25 +431,21 @@ export default function WhereWolf({ myId, authUser, onExit }) {
     }
   }, [screen, isHost, roomData, pickDeck]);
 
-  // Auto-reconnect if the socket drops while we expect to be in a room (network
-  // blip, laptop sleep, or a connection getting replaced). Bounded retries spaced
-  // out; resets once a socket re-opens. A manual Reconnect button is also shown.
-  useEffect(() => {
-    if (connected) { reconnectTries.current = 0; return; }
-    if (screen !== "waiting" && screen !== "game") return;
-    if (overRef.current) return;   // game's done; don't re-enter it on a drop
-    let rid = roomId;
-    try { rid = rid || localStorage.getItem("werewolf_roomId"); } catch {}
-    if (!rid || reconnectTries.current >= 6) return;
-    const t = setTimeout(() => {
-      reconnectTries.current += 1;
-      let tok = null;
-      try { tok = localStorage.getItem(`werewolf_token_${rid}_${myId}`); } catch {}
+  // A dropped socket retries until it is back, in the waiting room and at the table, but
+  // not once the game is over (you stay on the results until you leave). A room that no
+  // longer exists answers with an error, which goes to the lobby and ends the retries.
+  useAutoReconnect({
+    enabled: (screen === "waiting" || screen === "game") && phase !== "over",
+    connected, socketReady,
+    connect: useCallback(() => {
+      let rid = roomId;
+      try { rid = rid || localStorage.getItem("werewolf_roomId"); } catch {}
+      if (!rid) return;
+      const tok = readRoomToken(`werewolf_token_${rid}_${myId}`);
       attemptRef.current = { kind: "reconnect", rid, retried: true };   // silent on failure
       connect(`${WW_WS}/${rid}/${myId}`, tok ? { action: "reconnect", token: tok } : { action: "join", name: playerName, session_token: authUser?.session_token });
-    }, 1500);
-    return () => clearTimeout(t);
-  }, [connected, screen, roomId, myId]); // eslint-disable-line
+    }, [roomId, myId, connect, playerName, authUser]),
+  });
 
   // Wall-clock tick for the night/day countdowns (hook must run unconditionally,
   // BEFORE the lobby/waiting early returns — server deadlines are authoritative).
@@ -521,9 +491,7 @@ export default function WhereWolf({ myId, authUser, onExit }) {
     let rid = ridArg || roomId;
     try { rid = rid || localStorage.getItem("werewolf_roomId"); } catch {}
     if (!rid) return;
-    let tok = null;
-    try { tok = localStorage.getItem(`werewolf_token_${rid}_${myId}`); } catch {}
-    reconnectTries.current = 0;
+    const tok = readRoomToken(`werewolf_token_${rid}_${myId}`);
     setRoomId(rid);
     attemptRef.current = { kind: tok ? "reconnect" : "join", rid, retried: !tok ? false : true };
     connect(`${WW_WS}/${rid}/${myId}`, tok ? { action: "reconnect", token: tok } : { action: "join", name: playerName, session_token: authUser?.session_token });

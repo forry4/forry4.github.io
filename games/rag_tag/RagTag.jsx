@@ -1,5 +1,4 @@
-// Every game socket goes through openSocket: it rides out a waking server (shared/backend.js).
-import { openSocket } from "../../shared/backend.js";
+import { useGameSocket } from "../../shared/useGameSocket.js";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
@@ -83,29 +82,6 @@ function timeAgo(ts) {
   if (s < 3600) return `${Math.floor(s / 60)}m ago`;
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return `${Math.floor(s / 86400)}d ago`;
-}
-
-function useSocket(onMessage) {
-  const wsRef = useRef(null);
-  const [connected, setConnected] = useState(false);
-  const onMsg = useRef(onMessage);
-  onMsg.current = onMessage;
-  const connect = useCallback((url, firstMsg) => {
-    try { wsRef.current?.close(); } catch {}
-    const ws = openSocket(url);
-    wsRef.current = ws;
-    ws.onopen = () => { setConnected(true); if (firstMsg) ws.send(JSON.stringify(firstMsg)); };
-    ws.onclose = () => { if (wsRef.current === ws) setConnected(false); };
-    ws.onmessage = (e) => { try { onMsg.current(JSON.parse(e.data)); } catch {} };
-  }, []);
-  const send = useCallback((obj) => { try { wsRef.current?.send(JSON.stringify(obj)); } catch {} }, []);
-  // The retry loop must not abort a socket that is already CONNECTING.
-  const socketReady = useCallback(() => wsRef.current?.readyState ?? 3, []);
-  const disconnect = useCallback(() => {
-    try { wsRef.current?.close(); } catch {}
-    wsRef.current = null; setConnected(false);
-  }, []);
-  return { connected, connect, send, disconnect, socketReady };
 }
 
 /* ── Rendering the mechanics ──────────────────────────────────────────────
@@ -1362,7 +1338,7 @@ export default function RagTag({ myId, authUser, onExit }) {
     }
   }, [myId, roomId, screen]);
 
-  const { connected, connect, send, disconnect, socketReady } = useSocket(handleMessage);
+  const { connected, connect, send, disconnect, socketReady } = useGameSocket(handleMessage);
 
   /* Static card + board tables, once. Cached so a reconnect renders instantly. */
   useEffect(() => {
@@ -1435,8 +1411,7 @@ export default function RagTag({ myId, authUser, onExit }) {
   }, [connect, myId, authUser]);
 
   const resumeGame = useCallback((rid) => {
-    let tok = null;
-    try { tok = localStorage.getItem(`ragtag_token_${rid}_${myId}`); } catch {}
+    const tok = readRoomToken(`ragtag_token_${rid}_${myId}`);
     setConnecting(true); setRoomId(rid);
     connect(`${RT_WS}/${rid}/${myId}`, tok
       ? { action: "reconnect", token: tok }
@@ -1468,14 +1443,13 @@ export default function RagTag({ myId, authUser, onExit }) {
      bot's turn is only re-driven when a client reconnects, so the fight froze
      until the page was reloaded. */
   const reconnectNow = useCallback(() => {
-    let tok = null;
-    try { tok = localStorage.getItem(`ragtag_token_${roomId}_${myId}`); } catch {}
+    const tok = readRoomToken(`ragtag_token_${roomId}_${myId}`);
     if (!tok) return;
     connect(`${RT_WS}/${roomId}/${myId}`, { action: "reconnect", token: tok });
   }, [roomId, myId, connect]);
 
   useAutoReconnect({
-    enabled: !!roomId && screen === "game" && roomData?.status !== "over",
+    enabled: !!roomId && (screen === "game" || screen === "waiting") && roomData?.status !== "over",
     connected, connect: reconnectNow, socketReady,
   });
 

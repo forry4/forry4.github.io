@@ -1,4 +1,6 @@
-import { PORT, sleep, browser, shell } from "./harness.mjs";
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { PORT, sleep, browser, shell, PYTHON, repoRoot, freshDb } from "./harness.mjs";
 
 // ── Play a turn ───────────────────────────────────────────────────────────
 // The only end-to-end exercise of the stack that actually matters: create a
@@ -367,5 +369,108 @@ export async function offlineSpender(log) {
 		check("Back lands on the hub with the save listed", listed);
 	}
 	check("no page errors in offline play", errors.length === 0, errors[0]?.slice(0, 160) || "");
+	await ctx.close();
+}
+
+/* The three moments a normal game reaches rarely: too many gems, two nobles at once, and
+ * reviewing the finished game. spender_position.py plays a real game up to them. */
+export async function spenderMoments(log) {
+	const errors = [];
+	const check = (name, cond, detail = "") => {
+		if (cond) log(`  OK   ${name}`);
+		else { shell.push(name); log(`  FAIL ${name}  ${detail}`); }
+	};
+	const made = spawnSync(PYTHON, ["webapp/test/spender_position.py"], { cwd: repoRoot, encoding: "utf8",
+		env: { ...process.env, SITE_DB_PATH: process.env.SITE_DB_PATH || path.join(freshDb, "site.db") } });
+	let set = null;
+	try { set = JSON.parse(made.stdout.trim().split("\n").pop()); } catch {}
+	check("a real game was played to the position", !!set, (made.stderr || "").slice(-400));
+	if (!set) return;
+
+	const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+	await ctx.addInitScript(({ user, token, room }) => {
+		localStorage.setItem("spender_user", JSON.stringify(user));
+		localStorage.setItem(`spender_token_${room}_${user.id}`, token);
+	}, set);
+	const page = await ctx.newPage();
+	page.setDefaultTimeout(8_000);         // a missed step fails here, not after 30s each
+	page.on("pageerror", (e) => errors.push(String(e)));
+	const sees = (loc, ms = 20_000) => loc.first().waitFor({ state: "visible", timeout: ms }).then(() => true, () => false);
+	const gone = (loc) => loc.first().waitFor({ state: "hidden", timeout: 15_000 }).then(() => true, () => false);
+	const modal = (title) => page.locator(".modal", { has: page.locator("h3", { hasText: title }) });
+	const action = (label) => page.locator("button:visible", { hasText: label }).first();
+
+	await page.goto(`http://localhost:${PORT}/spender/${set.room}`);
+	check("the game opens on its board", await sees(page.locator(".gem-stack")));
+
+	// ── Too many gems ──
+	const take = async () => {
+		const colors = await page.evaluate(() => [...document.querySelectorAll(".gem-stack:not(.disabled)")]
+			.map((e) => e.dataset.color).filter((c) => c && c !== "gold").slice(0, 3));
+		for (const c of colors) await page.locator(`.gem-stack[data-color="${c}"]`).click({ timeout: 10_000 }).catch(() => {});
+		await action(/^Take/).click({ timeout: 10_000 }).catch(() => {});
+		return colors.length;
+	};
+	const tooMany = modal("Too Many Gems");
+	const total = async () => Number((await tooMany.locator(".discard-count").textContent().catch(() => "")).match(/\d+/)?.[0]);
+	const took = await take();
+	check("taking gems past ten asks for some back", await sees(tooMany), `took ${took}`);
+	const over = await total();
+	check("...and says how many you hold", over > 10, `${over}`);
+	await action(/Undo turn/).click().catch(() => {});
+	check("Undo turn gives the gems back and lets you choose again", await gone(tooMany) && await sees(page.locator(".gem-stack:not(.disabled)")));
+	await take();
+	await sees(tooMany);
+	let clicks = 0;
+	for (let left = await total(); left > 10 && clicks < 5; clicks++) {
+		await tooMany.locator(".discard-btn").first().click().catch(() => {});
+		await page.waitForFunction((n) => {
+			const t = document.querySelector(".discard-count")?.textContent.match(/\d+/)?.[0];
+			return !t || Number(t) < n;
+		}, left, { timeout: 10_000 }).catch(() => {});
+		left = (await tooMany.count()) ? await total() : 10;
+	}
+	check("discarding down to ten ends the turn", clicks === over - 10 && await gone(tooMany), `${clicks} discards from ${over}`);
+
+	// ── Two nobles at once ──
+	check("the computer moves and it is your turn again", await sees(page.locator(".gem-stack:not(.disabled)"), 30_000));
+	await page.locator(".player-panel.me .player-reserved .card").first().click({ timeout: 10_000 }).catch(() => {});
+	check("a reserved card can be bought", await sees(action(/^Buy$/)));
+	await action(/^Buy$/).click().catch(() => {});
+	const nobles = modal("Choose a Noble");
+	check("qualifying for two nobles asks which", await sees(nobles) && await nobles.locator("button").count() === 2,
+		`${await nobles.locator("button").count()} offered`);
+	check("...and says nothing is over yet", await page.locator(".score-row").count() === 0);
+	await nobles.locator("button").nth(1).click().catch(() => {});
+
+	// ── The win, and reviewing it ──
+	const review = action(/^Review game$/);
+	check("the chosen noble wins the game", await sees(review) && await page.locator(".score-row.winner").count() === 1);
+	check("...with you as the winner", (await page.locator(".score-row.winner").innerText().catch(() => "")).includes(set.user.name));
+	await review.click().catch(() => {});
+	const nav = page.locator(".replay-nav:visible");
+	const button = (name) => nav.getByRole("button", { name });
+	const says = async () => (await nav.locator(".replay-where").textContent().catch(() => "")).trim();
+	const cards = () => page.evaluate(() => [...document.querySelectorAll(".level-row [data-pos]")].map((e) => e.textContent).join("|"));
+	check("Review opens on the final position, with its turn buttons on screen", await sees(nav) && await says() === "Final", await says());
+	const end = await cards();
+	await button("Previous turn").click().catch(() => {});
+	const [, at, turns] = (await says()).match(/^(\d+) \/ (\d+)$/) || [];
+	check("Previous steps back one turn of the whole game", Number(at) === Number(turns) - 1 && Number(turns) > 40, await says());
+	for (let i = 0; i < 12; i++) await button("Previous turn").click().catch(() => {});
+	check("the board rewinds with it", (await cards()) !== end && await says() === `${at - 12} / ${turns}`, await says());
+	await page.setViewportSize({ width: 375, height: 740 });
+	const fit = await page.evaluate(() => {
+		const bar = document.querySelector(".game-nav"), parts = [...bar.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
+		return { n: parts.length, right: Math.max(...parts.map((r) => r.right)), spill: bar.scrollWidth - bar.clientWidth,
+			overlap: parts.some((r, k) => k && r.left < parts[k - 1].right) };
+	});
+	check("the turn buttons fit a phone", fit.n === 4 && fit.right <= 375 && fit.spill <= 0 && !fit.overlap, JSON.stringify(fit));
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await button("Latest").click().catch(() => {});
+	check("Latest returns to the final board", await says() === "Final" && (await cards()) === end, await says());
+	await action(/Results$/).click().catch(() => {});
+	check("Results returns to the score", await sees(page.locator(".score-row.winner")));
+	check("no page errors through the end of a game", errors.length === 0, errors.join(" | ").slice(0, 300));
 	await ctx.close();
 }
