@@ -36,6 +36,8 @@ on:
       # Steam Filter — only api.py serves (saved games); a single `*` keeps tools/
       # (the harvesters) and the page's own files out.
       - 'steamfilter/*.py'
+      # Anime Filter — only api.py serves (saved shows); tools/ stays out the same way.
+      - 'animefilter/*.py'
       - 'games/spender/requirements.txt'
       - 'games/spender/Dockerfile'
       - 'games/spender/ai/serving/**/*.py'   # serving stack: heuristic, valuation, engine, actions, mcts, infer_np, v_state, vsearch, replay

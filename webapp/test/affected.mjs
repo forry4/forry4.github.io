@@ -56,7 +56,7 @@ export const FEATURE_BLOCKS = {
 	"steamfilter": ["formControlZoom", "offlineRead", "steamSaved"],
 	"astralguide": ["astralGuide", "formControlZoom", "offlineRead"],
 	"lolstats": ["lolStats", "formControlZoom", "offlineRead"],
-	"animefilter": ["routeMounts", "formControlZoom", "offlineRead"],
+	"animefilter": ["routeMounts", "formControlZoom", "offlineRead", "animeSaved"],
 	"shared": SHELL,
 	"webapp": SHELL,
 };

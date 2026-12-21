@@ -3139,7 +3139,7 @@ export default function SpenderApp() {
 	// static data filtered client-side. No backend.
 	if (screen === "animefilter") return (
 		<ScreenBoundary key={screen} onHome={crashHome}><Suspense fallback={<GameChunkLoading />}>
-			<AnimeFilter onExit={exitRead} />
+			<AnimeFilter authUser={authUser} onExit={exitRead} />
 		</Suspense></ScreenBoundary>
 	);
 

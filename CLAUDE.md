@@ -168,7 +168,7 @@ steamfilter/           # Steam Filter — the same shape over Steam; harvested b
                        #   api.py keeps each account's saved / not-interested games (its only server code)
 astralguide/           # Astral Ascent Guide — frontend-only; tools/ harvests the game wiki's API, the payload
                        #   ships as webapp/public/data/astral-guide.json (GENERATED); editorial.js is the only hand-written part
-animefilter/           # Anime Filter — frontend-only; anime-harvest.yml harvests AniList/MAL/Kitsu on a runner,
+animefilter/           # Anime Filter — static payload + api.py (each account's saved shows); anime-harvest.yml harvests AniList/MAL/Kitsu on a runner,
                        #   make_data.py groups seasons -> webapp/public/data/anime-filter.json (GENERATED)
 lolstats/              # LoL Stats — frontend-only; tools/ builds webapp/public/data/lol-*.json (GENERATED) from
                        #   Oracle's Elixir (champions) and Leaguepedia (Worlds seeds); derive.js holds all the logic

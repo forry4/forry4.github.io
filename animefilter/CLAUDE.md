@@ -1,18 +1,20 @@
 # Anime Filter — Claude Context
 
-A **frontend-only** sibling of BGG Filter and Steam Filter: the top 1000 anime by
+A sibling of BGG Filter and Steam Filter: the top 1000 anime by
 MyAnimeList, AniList and Kitsu combined, with a show's seasons averaged into one row,
-filtered client-side by genre, tag, year, format, demographic and **English dub**. No
-backend, no auth — one static JSON.
+filtered client-side by genre, tag, year, format, demographic and **English dub**. One
+static JSON; the ONE server feature is each account's **saved shows** (`api.py`, below).
 
 | File | What it is |
 |---|---|
-| `AnimeFilter.jsx` | the whole page; props `{ onExit }` |
+| `AnimeFilter.jsx` | the whole page; props `{ authUser, onExit }` (`authUser` for saved shows) |
+| `api.py` | saved shows: `GET`/`POST /animefilter/saved`, table `anime_saved` |
+| `saved.js` | the page's saved-shows sync (device copy + queue), unit-tested by `webapp/test/unit/animeSaved.test.mjs` |
 | `derive.js` | the page's logic (combined score, filters, season rows), unit-tested by `webapp/test/unit/animefilter.test.mjs` |
 | `AnimeFilter.css` | `?inline`-imported, `.anf`-prefixed (started as a copy of Steam Filter's) |
 | `tools/harvest.py` | **the harvester** — AniList, MAL (its own pages), Kitsu, the cross-site id map, the dub list → `results_all.json` |
 | `tools/make_data.py` | `results_all.json` → `webapp/public/data/anime-filter.json` — grouping, averaging, the combined score, the top 500 |
-| `tests/` | `make_data` on a hand-built harvest; `harvest`'s parsers and response guards |
+| `tests/` | `make_data` on a hand-built harvest; `harvest`'s parsers and response guards; `test_saved_api.py` the saved list + its routes |
 
 ## The data is GENERATED — harvested on a runner, not here
 
@@ -114,6 +116,26 @@ most common first), `compare`, `shows`. A show: `{id (AniList id of the first se
 (English title), r (romaji), y, f (TV/ONA/Movie), c (country), dm, st, g, t, dub, m, a, k
 (per-site show scores on 0–10), mv (MAL members), rk, p: [season…]}`; a season: `{id, mal,
 n, y, f, e, m, a, k, mr (MAL rank), d (dub)}`.
+
+## Saved shows (`api.py` + `saved.js`)
+
+Steam Filter's saved games (`steamfilter/CLAUDE.md`), less "not interested" — read that
+section for the why; the shape is the same. Each row carries a ☆; **Saved** above the table
+lists every saved show whatever the dials say. A show is keyed by its payload `id` (the
+AniList id of its first season), so in **Each season** view a season's star saves its
+whole show, and Saved lists all of that show's seasons.
+- **Signed in, the list is the ACCOUNT's** — `anime_saved`, one row per user per show,
+  capped at 1,000 (the payload's size). One write route, `POST {save, unsave}`, answers
+  with the whole list; within a batch a removal beats an addition, a cap refusal writes
+  nothing.
+- **The device keeps a copy per identity** (`anime_filter_saved_v1.<id>`): `saved` and
+  `pending` (`{showId: true|false}`), synced one request at a time; offline the copy
+  stands and the queue waits. **A guest's list stays in the browser** and is handed to the
+  account the first time that browser signs in.
+- Wired in `app.py` behind the usual try/except; `deploy-render.yml` carries
+  `animefilter/*.py` (a single `*`, so `tools/` never restarts prod). `screens.mjs`
+  `animeSaved` drives a guest's star across a reload, the guest→account hand-over, a
+  second browser seeing both, and an unsave.
 
 ## Wiring
 

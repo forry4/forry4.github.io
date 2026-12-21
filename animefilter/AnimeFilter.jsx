@@ -1,8 +1,9 @@
-import { useState, useEffect, useMemo, useCallback, Fragment } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, Fragment } from "react";
 import { baseCss } from "../shared/theme.js";
 import { rangePointer } from "../shared/rangePointer.js";
 import { fetchData } from "../shared/dataUrl.js";
 import { SITES, ALL_SITES, DUB, FORMAT, rescore, seasonRows, showRows, passes, matches, sorter } from "./derive.js";
+import { readSaved, writeSaved, clearSaved, setSaved, adopt, settle, batch } from "./saved.js";
 
 // CSS lives in the sibling .css file, imported with `?inline` so it is still a string
 // injected by this component's own <style> while mounted. Never move it back into a JS
@@ -15,6 +16,9 @@ const css = _cssText;
 // Read through shared/dataUrl.js: the data store's copy (refreshed with no commit and
 // no deploy), else the copy bundled with the site.
 const DATA_FILE = "anime-filter.json";
+// Saved shows are the page's one piece of server state (animefilter/api.py).
+const WS_BASE = import.meta.env.VITE_WS_URL || "ws://localhost:8000/ws";
+const HTTP_BASE = WS_BASE.replace(/^ws/, "http").replace(/\/ws$/, "");
 
 const MEMBERS = [0, 50000, 100000, 250000, 500000, 1000000, 2000000];
 const PAGE = 50;
@@ -76,8 +80,75 @@ function Seg({ label, options, value, onPick }) {
 	);
 }
 
-// Props: { onExit }.
-export default function AnimeFilter({ onExit }) {
+async function api(path, token, body) {
+	const headers = { Authorization: `Bearer ${token}` };
+	if (body) headers["Content-Type"] = "application/json";
+	const res = await fetch(HTTP_BASE + path, { method: body ? "POST" : "GET", headers,
+		body: body ? JSON.stringify(body) : undefined });
+	if (!res.ok) throw new Error(`HTTP ${res.status}`);
+	return res.json();
+}
+
+// The saved list: this device's copy, and for a signed-in reader the account's, synced
+// (Steam Filter's useSaved, one list). A tap shows at once; the request follows, one at
+// a time, and whatever was pressed while one was out goes in the next. Offline (or
+// signed out by the server) the device copy stands and the queue waits for the next visit.
+function useSaved(authUser) {
+	const token = authUser && !authUser.guest && authUser.session_token ? authUser.session_token : null;
+	const who = token ? authUser.id : "guest";
+	const [store, setStore] = useState(() => readSaved(who));
+	const ref = useRef(store);
+	const busy = useRef(false);
+
+	const update = useCallback((next) => {
+		ref.current = next;
+		setStore(next);
+		writeSaved(who, next);
+	}, [who]);
+
+	const sync = useCallback(async () => {
+		if (!token || busy.current) return;
+		busy.current = true;
+		try {
+			for (let round = 0; round < 5; round++) {
+				const sent = { ...ref.current.pending };
+				const r = Object.keys(sent).length
+					? await api("/animefilter/saved", token, batch(sent))
+					: await api("/animefilter/saved", token);
+				const before = Object.keys(ref.current.pending).length;
+				const next = settle(ref.current, sent, r);
+				update(next);
+				const left = Object.keys(next.pending).length;
+				if (!left || left >= before) break;
+			}
+		} catch { /* offline or signed out: the device copy stands, the queue waits */ }
+		finally { busy.current = false; }
+	}, [token, update]);
+
+	useEffect(() => {
+		let s = readSaved(who);
+		// A list made as a guest on this device joins the account the first time.
+		if (token) {
+			const guest = readSaved("guest");
+			if (Object.keys(guest.saved).length) {
+				s = adopt(s, guest, Date.now() / 1000);
+				clearSaved("guest");
+			}
+		}
+		update(s);
+		sync();
+	}, [who, token, update, sync]);
+
+	const toggle = useCallback((id) => {
+		update(setSaved(ref.current, id, !(id in ref.current.saved), Date.now() / 1000, !!token));
+		sync();
+	}, [token, update, sync]);
+
+	return { saved: store.saved, toggleSaved: toggle };
+}
+
+// Props: { authUser, onExit } (`authUser` for saved shows).
+export default function AnimeFilter({ authUser, onExit }) {
 	const [data, setData] = useState(null);
 	// PHONES OPEN ON THE RESULTS. The dials are several screens tall at 390px, so the
 	// list they filter started far below the fold; there they begin folded behind one
@@ -94,6 +165,10 @@ export default function AnimeFilter({ onExit }) {
 	const [dir, setDir] = useState(-1);
 	const [limit, setLimit] = useState(PAGE);
 	const [open, setOpen] = useState(() => new Set());
+	const { saved, toggleSaved } = useSaved(authUser);
+	// "all": the dials' list. "saved": every saved show whatever the dials say — a show
+	// kept for later must not vanish because a dial moved since.
+	const [show, setShow] = useState("all");
 
 	useEffect(() => {
 		let live = true;
@@ -146,10 +221,12 @@ export default function AnimeFilter({ onExit }) {
 		}
 		return { g, t };
 	}, [pool]);
+	const nSaved = useMemo(() => shows.filter((s) => s.id in saved).length, [shows, saved]);
 	const list = useMemo(() => {
 		const needle = q.trim().toLowerCase();
-		return pool.filter((r) => matches(r, needle)).sort(sorter(sortKey, dir));
-	}, [pool, q, sortKey, dir]);
+		const from = show === "saved" ? rows.filter((r) => r.show.id in saved) : pool;
+		return from.filter((r) => matches(r, needle)).sort(sorter(sortKey, dir));
+	}, [pool, rows, saved, show, q, sortKey, dir]);
 
 	const sortBy = (k) => {
 		if (k === sortKey) setDir((v) => -v);
@@ -275,6 +352,14 @@ export default function AnimeFilter({ onExit }) {
 							</section>
 
 							<div className="anf-controls">
+								<div className="anf-seg" role="group" aria-label="Show">
+									<button type="button" aria-pressed={show === "all"}
+										onClick={() => { setShow("all"); setLimit(PAGE); }}>All shows</button>
+									<button type="button" aria-pressed={show === "saved"}
+										onClick={() => { setShow("saved"); setLimit(PAGE); }}>
+										Saved<span className="anf-num">{fmt(nSaved)}</span>
+									</button>
+								</div>
 								<Seg label="Rows" options={[["shows", "Shows · seasons averaged"], ["seasons", "Each season"]]}
 									value={view} onPick={(k) => { setView(k); setLimit(PAGE); }} />
 								<label className="anf-search">
@@ -285,13 +370,20 @@ export default function AnimeFilter({ onExit }) {
 									<input type="search" placeholder="Filter by title…" aria-label="Filter by title"
 										value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} />
 								</label>
-								<p className="anf-count"><b>{fmt(list.length)}</b> of {fmt(pool.length)} shown</p>
+								<p className="anf-count">
+									{show === "saved"
+										? (view === "seasons"
+											? <><b>{fmt(list.length)}</b> seasons of {fmt(nSaved)} saved {nSaved === 1 ? "show" : "shows"}</>
+											: <><b>{fmt(list.length)}</b> of {fmt(nSaved)} saved shown</>)
+										: <><b>{fmt(list.length)}</b> of {fmt(pool.length)} shown</>}
+								</p>
 							</div>
 
 							<div className="anf-tablewrap">
 								<table>
 									<thead>
 										<tr>
+											<th className="anf-mark" aria-label="Saved" />
 											<th className="anf-pos">#</th>
 											{th("n", "Title")}
 											{th("s", "Score", "The three sites combined, on MyAnimeList's scale")}
@@ -303,15 +395,26 @@ export default function AnimeFilter({ onExit }) {
 									</thead>
 									<tbody>
 										{!list.length && (
-											<tr><td className="anf-empty" colSpan={view === "shows" ? 9 : 8}>
-												<b>Nothing clears every dial.</b>Drop a genre or tag, or widen the years.
+											<tr><td className="anf-empty" colSpan={view === "shows" ? 10 : 9}>
+												{show === "saved"
+													? (nSaved
+														? <><b>No saved show matches that title.</b>Clear the title filter to see them all.</>
+														: <><b>No saved shows yet.</b>Tap the ☆ beside a show to keep it here for later.</>)
+													: <><b>Nothing clears every dial.</b>Drop a genre or tag, or widen the years.</>}
 											</td></tr>
 										)}
 										{list.slice(0, limit).map((r, i) => {
 											const isOpen = view === "shows" && open.has(r.id);
+											const on = r.show.id in saved;
 											return (
 												<Fragment key={r.key}>
 													<tr className={isOpen ? "anf-open" : undefined}>
+														<td className="anf-mark">
+															<button type="button" className="anf-save" aria-pressed={on}
+																aria-label={on ? `Remove ${r.show.n} from saved` : `Save ${r.show.n} for later`}
+																title={on ? "Saved — tap to remove" : "Save for later"}
+																onClick={() => toggleSaved(r.show.id)}>{on ? "★" : "☆"}</button>
+														</td>
 														<td className="anf-pos anf-num">{i + 1}</td>
 														<td className="anf-title">
 															<a href={`https://anilist.co/anime/${r.id}`} target="_blank" rel="noopener noreferrer">{r.n}</a>
@@ -340,7 +443,7 @@ export default function AnimeFilter({ onExit }) {
 													</tr>
 													{isOpen && r.p.map((p) => (
 														<tr key={`p${p.id}`} className="anf-part">
-															<td />
+															<td /><td />
 															<td className="anf-title">
 																<a href={p.mal ? `https://myanimelist.net/anime/${p.mal}` : `https://anilist.co/anime/${p.id}`}
 																	target="_blank" rel="noopener noreferrer">{p.n}</a>
@@ -404,7 +507,9 @@ export default function AnimeFilter({ onExit }) {
 										MyAnimeList (counting their most-watched season), rated on at least two of the three
 										sites. TV, web series and films; specials and OVAs are left out. English titles
 										where one exists.</p>
-									<p>Your dial settings are remembered in this browser.</p>
+									<p>Your dial settings are remembered in this browser. Tap <b>☆</b> beside a show
+										to keep it, and <b>Saved</b> above the list to see them all — the dials don’t hide a
+										saved show. Signed in, your saved shows follow your account to any device.</p>
 								</div>
 							</section>
 						</>

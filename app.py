@@ -142,6 +142,15 @@ try:
 except Exception as _steam_err:  # pragma: no cover - defensive
     LOG.warning("Steam Filter not wired: %s", _steam_err)
 
+# Anime Filter — likewise static files plus each account's saved shows
+# (/animefilter/saved). Same injected deps.
+try:
+    from animefilter.api import setup_anime_saved
+    setup_anime_saved(app, get_db_conn, get_user_by_session, bearer_token)
+    LOG.info("wired Anime Filter routes (/animefilter)")
+except Exception as _anime_err:  # pragma: no cover - defensive
+    LOG.warning("Anime Filter not wired: %s", _anime_err)
+
 # Site health — the owner's alerts panel (/admin/alerts, /admin/health). Owner-only.
 setup_site_health(app, get_user_by_session, bearer_token)
 
