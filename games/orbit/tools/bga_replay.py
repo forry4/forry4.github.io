@@ -1,6 +1,6 @@
 """Replay real BGA Zenith games through Orbit's engine.
 
-`AGENTS.md`: "BGA replays are the parity oracle." This is the harness that makes that
+`CLAUDE.md`: "BGA replays are the parity oracle." This is the harness that makes that
 true. It is deliberately built in the order the Rag Tag harness was, because that order
 is what got that game from 13/30 to full 40/40 parity:
 

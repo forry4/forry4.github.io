@@ -135,7 +135,7 @@ mode id `orbit`, and CSS namespace `.orbit`.
 | `games/orbit/tools/soak.py` | Runs reproducible random full-game legality/invariant soaks |
 | `games/orbit/tools/bga_*.py` | Later replay normalization and parity runners |
 | `games/orbit/tests/` | Engine, data, bot, persistence, redaction, server, WebSocket, and parity tests |
-| `games/orbit/AGENTS.md` | Per-game invariants and settled rulings once implementation starts |
+| `games/orbit/CLAUDE.md` | Per-game invariants and settled rulings once implementation starts |
 
 Wire the package through every roster that intentionally fails when a new game is only
 half-added:
@@ -405,7 +405,7 @@ Run increasingly diagnostic gates:
 Report already-reproducing games separately from failures and stop comparison at the first
 divergence. A winner-only match is a weak signal; the first per-effect mismatch is the
 useful one. Once a replay settles a rules ambiguity, add the smallest permanent engine
-test and document the ruling in `games/orbit/AGENTS.md`.
+test and document the ruling in `games/orbit/CLAUDE.md`.
 
 ### Later — superhuman opponent
 

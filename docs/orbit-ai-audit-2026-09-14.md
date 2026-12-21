@@ -15,7 +15,7 @@
 > prerequisite, and the replay built on top. The forced setup reproduces both opening
 > hands on 40 of 40 tables, and the co-walk now consumes the complete watched event
 > stream and reproduces the logged winner on all 40 rich tables, including the 27
-> tables with undo batches. See `games/orbit/AGENTS.md` and
+> tables with undo batches. See `games/orbit/CLAUDE.md` and
 > `games/orbit/tools/bga_replay.py` for the current implementation; the analysis below
 > remains the dated strategy audit.
 

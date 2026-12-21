@@ -1,12 +1,16 @@
 # Forrest Games — Claude Context
 
-A twelve-game multiplayer board-game website (+ a Books feature) sharing one backend, auth
-layer, and frontend shell. Real-time play over WebSockets, server-authoritative game state,
+A board-game website: twelve multiplayer table games, two catalog games outside `games/` (Halcyon
+Rift, Boss Rush) and a set of reading and tool pages, sharing one backend, auth layer and frontend shell. Real-time play over WebSockets, server-authoritative game state,
 and per-game AI opponents that range from simple heuristics to client-side neural nets
 compiled to WASM.
 
 **This file is the cross-cutting operating manual** — what applies no matter which part you touch.
-Per-area detail lives in a `CLAUDE.md` next to the code, loaded when you read files there:
+Per-area detail lives in a `CLAUDE.md` next to the code, loaded when you read files there.
+**`CLAUDE.md` is the only name that holds content.** `AGENTS.md` at the root just points here: it was
+a second full copy until 2026-12-21, and by then it described seven games and a database driver
+that had been replaced. `core/tests/test_one_manual.py` holds both halves.
+
 
 | File | Covers |
 |---|---|
@@ -17,10 +21,10 @@ Per-area detail lives in a `CLAUDE.md` next to the code, loaded when you read fi
 | [`games/dontminion/CLAUDE.md`](games/dontminion/CLAUDE.md) | Dontminion (Dominion) frame-stack engine, the frozen effects API, multi-bot server, decision-prompt frontend |
 | [`games/dissonance/CLAUDE.md`](games/dissonance/CLAUDE.md) | Dissonance — parity trick-taking rules, the Rust reference + parity gate, auction/scoring calibration, the five modes (classic / skat / minor / dummy / quartet), and the browser-served Hard tier |
 | [`games/rag_tag/CLAUDE.md`](games/rag_tag/CLAUDE.md) | Rag Tag (Tag Team) — the simultaneous turn resolution, the generated fighter data and where it came from, the two-pass declaration |
-| [`games/orbit/AGENTS.md`](games/orbit/AGENTS.md) | Orbit — engine, the value-only league and its search |
-| [`games/black_castle/AGENTS.md`](games/black_castle/AGENTS.md) | Black Castle — engine, the BGA-derived card catalogue, `BoardView.jsx` |
+| [`games/orbit/CLAUDE.md`](games/orbit/CLAUDE.md) | Orbit — engine, the value-only league and its search |
+| [`games/black_castle/CLAUDE.md`](games/black_castle/CLAUDE.md) | Black Castle — engine, the BGA-derived card catalogue, `BoardView.jsx` |
 | [`games/secretnames/CLAUDE.md`](games/secretnames/CLAUDE.md) | SecretNames (Codenames: Duet) — **the key-card inversion**, the two-sided key composition, the public/private split, and why it has no bot |
-| [`games/pinch/AGENTS.md`](games/pinch/AGENTS.md) | Pinch (YINSH) — node ids, durable row/ring-removal sub-decisions, the persist boundary |
+| [`games/pinch/CLAUDE.md`](games/pinch/CLAUDE.md) | Pinch (YINSH) — node ids, durable row/ring-removal sub-decisions, the persist boundary |
 | [`games/pipmarket/CLAUDE.md`](games/pipmarket/CLAUDE.md) | Pip Market — the original 2–4 player dice auction: stable die ids, the floating 6×6 board, the seed-derived rerolls, the dice-flight animation |
 | [`shared/CLAUDE.md`](shared/CLAUDE.md) | Shared frontend kits + URL routing |
 | [`books/CLAUDE.md`](books/CLAUDE.md) | The Books feature |
@@ -28,6 +32,7 @@ Per-area detail lives in a `CLAUDE.md` next to the code, loaded when you read fi
 | [`boxpuzzles/CLAUDE.md`](boxpuzzles/CLAUDE.md) | Box Puzzles — Mora Jai-style solo boxes; the rules held to the reference simulator's WASM, the per-box leaderboard whose minimum is server-only |
 | [`bossrush/CLAUDE.md`](bossrush/CLAUDE.md) | Boss Rush — the three-boss speedrun on a deterministic browser sim; **co-op** (two browsers in LOCKSTEP, so `sim.js` must be bit-identical in every engine: no `Math.sin`/`atan2`/`hypot`), its room socket, the solo and co-op boards and films |
 | [`halcyon/CLAUDE.md`](halcyon/CLAUDE.md) | Halcyon Rift (in design) — a real-time ARPG built in the browser; a catalog game whose code lives OUTSIDE `games/` on purpose (public tile since 2026-11-18, `/halcyon`); the item store (one transaction per operation, drops minted once by a UNIQUE index, idempotent run events), the dungeon generator, the HTTP routes and a playable colored-shapes greybox (deterministic browser sim + a device-kept event queue; a walkable town; one screen that never scrolls). Design: `docs/halcyon-rift-*.md` |
+| [`bridge/CLAUDE.md`](bridge/CLAUDE.md) | Bridge — three frontend-only study pages: suit combinations (an exact solver in a worker), signaling, squeezes |
 | [`bggfilter/CLAUDE.md`](bggfilter/CLAUDE.md) | BGG Filter — the BoardGameGeek harvest + the frontend-only filter page, and its weekly US prices (BoardGamePrices.com, by BGG id) |
 | [`steamfilter/CLAUDE.md`](steamfilter/CLAUDE.md) | Steam Filter — the Steam store harvest (English reviews, 90%+ positive) + its filter page, the daily US Steam/eShop prices + sales, and per-account saved / not-interested games |
 | [`astralguide/CLAUDE.md`](astralguide/CLAUDE.md) | Astral Ascent Guide — the wiki harvest, the derived-vs-editorial split, the heuristic synergy index, `/astral/<tab>#<entry>` routing |
@@ -45,7 +50,8 @@ path, in the same code block** — never "in the `webapp` folder" or "from the r
 leaving them to find the folder (owner, 2026-11-19: "ALWAYS give me the cd
 instructions"). Use the full Windows path of the checkout that actually has the code:
 this repo has several worktrees (`forrestm_projects`, `forrestm_projects-halcyon`, …) on
-different branches, so name the right one. For example:
+different branches, so name the right one. The owner has more than one computer: check which paths
+exist before writing one (on the laptop the checkout is `C:\Users\forry\Documents\forry4.github.io`). For example:
 
 ```powershell
 cd C:\Users\Forrest\forrestm_projects-halcyon\webapp
@@ -86,7 +92,7 @@ If the command needs anything else first (a server stopped, a port free), say th
   Pip Market (an ORIGINAL design — 2–4 players, any seat but the host's may be a bot; buy
   dice pairs from a sliding market, build a board that spans at most 6×6, score straight
   lines at least as long as their face; three rounds, points plus money).
-  Plus **Books** (a ranking/suggestions page), **Notes** (a private notebook per account) and **WWSD** (a browser autoplayer for a friend's
+  Plus **Books** (a ranking/suggestions page), **Notes** (a private notebook per account) , the study and filter pages in the table above, and **WWSD** (a browser autoplayer for a friend's
   external Splendor site).
 
 ### Run it locally
@@ -116,7 +122,7 @@ core/                  # SHARED BACKEND PLATFORM (imported by every feature; imp
   ratelimit.py         #   SlidingWindowLimiter (auth + WebSocket abuse throttle)
   config.py            #   cors_allowed_origins()
   rooms.py             #   shared room-server primitives + the state_json codec
-                       #   (encode/decode_state, pack/unpack_rng) — all seven games use it
+                       #   (encode/decode_state, pack/unpack_rng) — every game uses it
   gamestore.py         #   each game's TABLE: write thread, upsert, state read, lobby queries
   build_info.py        #   commit + started_at for /health, so a deploy can be VERIFIED not assumed
   alerts.py            #   owner alerts: dedup + a queue + one thread -> site_alerts table + ntfy/webhook push
@@ -142,7 +148,7 @@ games/
                        #   is the 399-word deck (data). player_view ships ONE key side per
                        #   socket — that redaction IS the game
   pinch/               # Pinch (YINSH) — 2p abstract, engine.py + bot.py + main.py
-                       #   (pinch_app @ /pinch); see its AGENTS.md
+                       #   (pinch_app @ /pinch); see its CLAUDE.md
   pipmarket/           # Pip Market — 2-4p dice auction, engine.py + bot.py + main.py
                        #   (pipmarket_app @ /pipmarket); see its CLAUDE.md
   dissonance/          # Dissonance — 2p parity trick-taking. engine.py is a PORT of
@@ -161,6 +167,7 @@ books/                 # Books feature (wired into the app, not a sub-app)
 notes/                 # Notes — per-account notebook (setup_notes, like Books); TipTap editor chunk
 boxpuzzles/            # Box Puzzles — 71 solo boxes played in the browser (engine.js); the server
                        #   keeps the leaderboard and replays each solve through engine.py
+bridge/                # Bridge study pages — frontend-only, no data file; suits.js is the solver
 bggfilter/             # BGG Filter — frontend-only; tools/ harvests BGG, the payload ships
                        #   as webapp/public/data/bgg-filter.json (GENERATED, ~1MB, fetched not bundled)
 steamfilter/           # Steam Filter — the same shape over Steam; harvested by the scheduled
@@ -346,7 +353,7 @@ drops to ephemeral local sqlite and the site stays up — so `/health` reports `
   menu WITHOUT a reload (red with only the root boundary) and Reload recovering.
 
 ### Auth correctness & security (hard-won — do not regress)
-- **WS SEAT IDENTITY IS BOUND IN ALL SEVEN GAMES.** The `player` path segment is client-supplied and
+- **WS SEAT IDENTITY IS BOUND IN EVERY GAME.** The `player` path segment is client-supplied and
   every pid is broadcast in the public players map, so a socket must PROVE it owns its pid before it
   can act as that seat or receive that seat's view. `authed` flips true only via create / join-as-a-new-
   seat / join-with-a-matching-`session_token` / reconnect-with-the-room-token / auth_reconnect; every
@@ -425,7 +432,7 @@ ROOMS[room_id] = {
 }
 ```
 
-**The generic half lives in `core/rooms.py`** (all seven games use it, aliased to their historical
+**The generic half lives in `core/rooms.py`** (every game uses it, aliased to their historical
 private names): `normalize_room`, `gen_room_token`, `db_conn`, `locked_room` (the off-loop room load), `send_json`,
 `delete_open_game(table, host_col, ...)`, and `release_socket` (the stale-socket guard + phantom-room
 collection; per-game policy stays explicit as the `disarm_client_ai` / `drop_empty_open_only` flags).
@@ -493,7 +500,7 @@ in every lobby's create row (right of ↻).** Chrome only: each game's WORDS liv
 grows past `max-height`, nothing scrolls, and the close button sits below the fold). On phones the
 create row scrolls SIDEWAYS rather than wrapping — with five controls it stops fitting at ~430px —
 via `justify-content:safe center`, because plain `center` pushes the overflow off the unreachable
-LEFT edge. `screens.mjs` drives all seven lobbies: the button is optional on the component, so a game
+LEFT edge. `screens.mjs` drives every lobby: the button is optional on the component, so a game
 that forgets to pass `onRules` renders a perfectly fine lobby with no way into the rules.
 
 **AND THE WORDS HAVE A SHARED SHAPE TOO — every ruleset is built on ORBIT's, which is the one
@@ -625,7 +632,7 @@ was green — and the page still shared nothing with its eight siblings but its 
   `.cm-create` at (0,1,0) — stripped the Cinzel off every shared control in that game,
   and no scan of `.lby-*` selectors can see it. Only a rendered page can.
 
-**THE LOBBY IS ONE SHARED LAYOUT — `shared/lobby.jsx` + its CSS, used by all seven games.**
+**THE LOBBY IS ONE SHARED LAYOUT — `shared/lobby.jsx` + its CSS, used by every table game.**
 The column grid (`.lby-cols`), the card list (`.lby-list`), the rows (`.lby-card*`), the section
 headers (`LobbySectionHd`), the empty states (`.lby-empty`), the turn pills (`TurnBadge`) and the
 phone tab bar (`LobbyTabs`) all live there. **Spender was the last hold-out and was converted
@@ -644,7 +651,7 @@ shipped spin keyframes.
   so column-only placement wrapped Active to row 2 and it read as "pushed down"); making it the
   shared behaviour means no game has to remember.
 - **A game's CSS must not set `display`/`grid-template-columns`/`gap` on its own lobby-grid class.**
-  Six of the seven sheets are concatenated AFTER the shared one, so a base rule there out-orders the
+  Every sheet but one is concatenated AFTER the shared one, so a base rule there out-orders the
   shared MEDIA rules and pins the lobby to three columns on a phone. CoC is the exception (its sheet
   comes first), which is exactly the kind of asymmetry that makes this worth stating rather than
   discovering. Per-game tuning goes through `--lby-list-max`, which works from either side.
@@ -666,7 +673,7 @@ because each was a per-game decision that looked reasonable in its own file):
   is wrong for a measurable reason: a wrapping flex container is sized by its UNWRAPPED max-content,
   so the rail kept reserving 207px for a 90px stack and still dropped below the title in a narrow
   column. **A game sheet must not set `display`/`flex-direction`/`grid-*` on `.lby-card-actions`** —
-  six of seven sheets are concatenated after the shared one, so it silently wins.
+  all but CoC's sheet are concatenated after the shared one, so it silently wins.
 - **An Active row names YOUR seat, via `LobbyMatchup`** — one seat per line, `(you)` on yours. Five
   lobbies printed the opponent alone (their Active list is `/games/mine`, so "naming yourself is
   noise"); Spender and CoC, whose Active columns are PUBLIC, always showed the full matchup. Two
@@ -707,7 +714,7 @@ modal that chose it.
   to print. A game that later gains tiers joins the roster automatically.
 
 **A FINISHED game leaves Active and joins History at the moment it ENDS, not when the lobby
-next loads — `useFinishedGameSync` in `shared/lobby.jsx`, wired into all eight lobbies.** The
+next loads — `useFinishedGameSync` in `shared/lobby.jsx`, wired into every lobby.** The
 columns paint from the `readLobbyCache` stale-while-revalidate copy, and that copy was last
 written the last time the LOBBY was open — i.e. *before* this game started — so the game you just
 finished sat under Active, and stayed out of History, until the lobby's own fetch landed (tens of
@@ -717,11 +724,24 @@ player is still on the result screen. Two details are load-bearing: the re-fetch
 because not every game saves before it broadcasts, so a fetch fired straight off the "over" message
 can beat the row's own `status='over'` write and read the game back as still active (the lobby's
 on-entry fetch stays the backstop); and the History row is the **server's**, never synthesized on
-the client — eight games, eight bespoke row shapes, each a fresh chance to show a wrong score.
+the client — every game has its own row shape, each a fresh chance to show a wrong score.
 `shared/tests/test_finished_game_sync.py` derives its roster from the tree and fails the lobby that
 doesn't wire it (forgetting renders a perfectly normal lobby), and `screens.mjs`'s `lobbyFinishSync`
 finishes a real Orbit room and asserts the CACHE while still on the result screen — reading it
 before going back is the only thing that tells the fix apart from the on-entry fetch that masks it.
+
+- **`LobbyOpenTitle` owns every Open-row title and seat pill.** It renders `Your game` for the
+  host, `<host>'s game` for other viewers, and the occupied/max seat count from the backend's
+  available count shape. Every lobby must use it; the shared lobby-kit test is the guard for
+  future games, so do not hand-type a game-specific Open-row title.
+- **`LobbyOpenActions` owns every Open-row seat lifecycle.** `seatStateOf` distinguishes the
+  host, an already-seated guest, a full table, and a joinable table. Return/Resume always uses
+  the per-seat reconnect token (or the matching account session); opening a room reserves the
+  seat, and backing out to the lobby only closes the socket. A non-host may explicitly Leave
+  while the room is still open; the host uses Cancel. Every game exposes the same authenticated
+  `/games/{game_id}/leave` endpoint backed by `core.rooms.remove_open_seat`, and its frontend
+  calls `shared/roomLifecycle.js`. A new game must wire these primitives before it can ship —
+  never hand-write a Join/Return branch or release a seat on navigation.
 
 **The lobby History list pages, and the cap is ONE number seen from two ends.**
 `core.rooms.HISTORY_LIMIT` (50) is the SQL row cap in every game's `list_user_history`;
@@ -739,7 +759,7 @@ the old server just runs out of pages sooner. Browser coverage is one `screens.m
 Dontminion against a STUBBED `/games/history` of 55 rows (the hook is shared, so covering it once
 covers the logic; each game's wiring is one line).
 
-**Load-bearing invariants across all seven games:**
+**Load-bearing invariants across every game:**
 - **Pending sub-decisions are real game-state keys**, not transient message fields — so they survive
   saves/reconnects and are server-enforced (Spender `pending_noble_pid`/`pending_discard_pid`; CoC and
   Duel `pending_pid`/`pending_kind`/`pending`; Dontminion the same pair mirroring the top frame of its
@@ -935,7 +955,7 @@ covers the logic; each game's wiring is one line).
 
 - **The suite is defined ONCE** in `pytest.ini` `testpaths`. Python CI runs the bare `pytest` on
   every push and pull request; an automatic Render deploy waits for that exact successful run,
-  so the main push no longer runs the ~4,800-test suite twice. The manual Render workflow remains
+  so the main push no longer runs the whole suite (5,567 tests on 2026-12-21) twice. The manual Render workflow remains
   self-contained and runs the same bare command as a fallback.
 - **Tests of OFFLINE AI tooling live in `games/<game>/research_tests/`, outside `testpaths`**
   (2026-10-09). Orbit's league / promotion / neural / value campaigns and offline sampler, Dontminion's
@@ -1047,8 +1067,8 @@ covers the logic; each game's wiring is one line).
   split is checked to cover every block exactly once before anything runs. The production bundle builds
   in its own job alongside, and deploy needs every shard green. Refresh `BLOCK_SECONDS` from a full run's
   `── block (Ns)` lines if the shards drift uneven; a stale number only unbalances them.
-- **`screens` runs its ~20 blocks in TWO LANES, and a new block MUST be listed in one** (`laneA`/`laneB`
-  at the foot of the file; 116s → ~60s for the same 202 checks). The split is not arbitrary and is not
+- **`screens` runs its blocks (58 on 2026-12-21) in TWO LANES, and a new block MUST be listed in one** (`laneA`/`laneB`
+  at the foot of the file; at ~20 blocks it cut 116s to ~60s). The split is not arbitrary and is not
   "parallelise everything": a client-WASM pool takes `max(1, min(hc-1, 4))` workers, so **lane A holds
   every block that arms a pool (Dissonance Hard + the FOUR offline blocks) plus the two that measure
   frame-level TIMING** (skat's panel recorder; the beat block's per-trick dwells, which want ≥550ms out
@@ -1169,9 +1189,9 @@ covers the logic; each game's wiring is one line).
   **verified, not trusted**: `runBuild()` rebuilds anyway unless `dist/` is newer than every source file
   under `webapp`/`games`/`shared`/`books`, so the build-first invariant survives a stale flag, a bailed
   smoke run, or an edit made between the two gates. Never replace that check with the flag alone.
-- **The six non-shell games + Books are CODE-SPLIT** (`React.lazy` in Spender.jsx) — Spender itself is
-  the shell, so it is not lazy. The entry chunk was ~310KB at the split; it is ~520KB raw / ~167KB
-  gzipped as of 2026-09-22, deliberately — the offline hub eagerly carries CoC/Duel/Dissonance's
+- **Every screen but Spender is CODE-SPLIT** (`React.lazy` in Spender.jsx) — Spender itself is
+  the shell, so it is not lazy. The first load is ~138KB gzipped as of 2026-12-21, in three chunks
+  (`vendor`, `kit`, the entry); part of that is deliberate — the offline hub eagerly carries CoC/Duel/Dissonance's
   offline drivers and the Dissonance scorecard so they are cached for play without signal. Adding a game screen means
   a `lazy()` + `<Suspense>` branch, and a `SCREENS` entry in `webapp/test/screens.mjs`.
 - **THE OFFLINE HUB (`/offline`) IS THE ONE DOOR WITH NO CONNECTION (2026-09-26)** — the one screen
@@ -1349,7 +1369,7 @@ run reporting failure after a retry that SUCCEEDED — fixed same-day by `contin
 git sync-main                 # ff the primary main worktree to origin/main (global alias)
 # edit source only — do NOT npm run build, do NOT touch docs/ or gh-pages
 git add <files> && git commit -m "..."
-git push                      # deploy-pages.yml builds + publishes (~2-3 min)
+git push                      # deploy-pages.yml builds + publishes (~4 min)
 ```
 
 - **Pre-push gate (opt-in, once per clone): `git config core.hooksPath .githooks`.**
@@ -1395,8 +1415,7 @@ git push                      # deploy-pages.yml builds + publishes (~2-3 min)
   for the pushed SHA (falling back to "a process booted after we fired the hook", with a loud warning,
   if `RENDER_GIT_COMMIT` isn't set). A timeout means the build failed — check Render's logs; nothing was
   rolled back, prod is still serving the previous build.
-- **Deploy preference (user):** land changes on `main` directly — don't hand over a PR (`gh` isn't
-  installed; branch off `origin/main`, push `<branch>:main` to fast-forward).
+- **Deploy preference (user):** land changes on `main` directly — don't hand over a PR (branch off `origin/main`, push `<branch>:main` to fast-forward).
 - **COUPLED backend+frontend changes: use expand/contract, don't guess an order.** One push fires both
   workflows in parallel, and Pages caches the bundle ~10 min on top of that, so *some* client always
   runs the old frontend against the new backend. The old "ship backend first" rule only covers one

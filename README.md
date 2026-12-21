@@ -1,6 +1,6 @@
 # Forrest Games
 
-Eight real-time multiplayer board games and four site features, on **one** FastAPI
+Twelve real-time multiplayer board games, two action games and a shelf of reading and tool pages, on **one** FastAPI
 backend, **one** React shell, and a shared auth/persistence platform.
 Live at **https://forry4.github.io/**.
 
@@ -22,7 +22,14 @@ player's browser, so search strength isn't capped by a free-tier server.
 | **Dontminion** | Dominion — 12 sets, 368 cards + 114 landscape cards | 1–4 | heuristic bots, several to a room |
 | **Dissonance** | a 2-player parity trick-taker, in five modes | 1–2 | PIMC / double-dummy search, served in the browser |
 | **Rag Tag** | Tag Team — a simultaneous auto-battler; the deck is never shuffled | 1–2 | random, deliberately: v1 exists to make the game playtestable |
-| **Orbit** | Zenith (2025) — move five planets' discs to control the solar system | 1–2 | random, same as Rag Tag — a first playable release |
+| **Orbit** | Zenith (2025) — move five planets' discs to control the solar system | 1–2 | a value net with search |
+| **Black Castle** | The White Castle — dice and worker placement | 2–4 | random legal moves |
+| **SecretNames** | Codenames: Duet — a cooperative word game | 2 | none by design |
+| **Pinch** | YINSH — an abstract on 85 intersections | 1–2 | random legal moves |
+| **Pip Market** | an original dice auction | 1–4 | heuristic bots |
+
+**Halcyon Rift** (an action RPG) and **Boss Rush** (a co-op boss speedrun) run on
+deterministic simulations in the browser.
 
 Plus **Books** (ranking + reading suggestions), **Spender Puzzles** (late-game
 positions harvested from self-play and kept only where a forced win exists, the
@@ -86,8 +93,10 @@ app.py                 # composition root: FastAPI app + middleware + feature wi
 core/                  # shared backend platform (DB, auth, rooms, rate limiting) — imports no game
 games/<game>/          # engine.py (the rules) + main.py (rooms/WS/REST) + <Game>.jsx + tests/
                        #   spender, castles_of_crimson, wherewolf, spender_duel,
-                       #   dontminion, dissonance, rag_tag, orbit
-books/  bggfilter/     # site features
+                       #   dontminion, dissonance, rag_tag, orbit, black_castle,
+                       #   secretnames, pinch, pipmarket
+halcyon/  bossrush/    # the two action games
+books/  notes/  ...    # site features, one folder each
 shared/                # cross-game frontend kits: theme, lobby, rules modal, shell screens
 webapp/                # Vite + React build; test/smoke.mjs + test/screens.mjs are the deploy gates
 rust-cores/            # per-game Rust → WASM search crates (spender, coc, duel, dissonance)

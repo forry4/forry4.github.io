@@ -683,7 +683,7 @@ def new_game(players: list[str], *, names: dict[str, str] | None = None,
     # The last two tiles go to the Well dice-side down: their rewards are face up for the
     # whole game and every visit pays the same thing. The other thirteen belong in the
     # castle rooms colour-side up, which is the rule the engine does not yet enforce --
-    # see AGENTS.md. They are kept in `die_tiles` until it does.
+    # see CLAUDE.md. They are kept in `die_tiles` until it does.
     well_tiles = [dict(t, location="well") for t in tiles[-WELL_DIE_TILES:]]
     castle_tiles = [dict(t, location="castle") for t in tiles[:-WELL_DIE_TILES]]
 

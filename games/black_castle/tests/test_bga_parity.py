@@ -21,7 +21,7 @@ WHAT THESE TESTS COVER, AND WHERE THE REST LIVES
 -------------------------------------------------
 Everything below is the BOARD -- geometry, prices, capacity, turn order, scoring. The card
 catalogue is held to the corpus by `test_catalogue.py`, and the worker system (yards,
-gardens, Domain lines, the Daimyo floor) by `test_worker_actions.py`. AGENTS.md lists what
+gardens, Domain lines, the Daimyo floor) by `test_worker_actions.py`. CLAUDE.md lists what
 is still open rather than pretending otherwise.
 """
 
@@ -491,7 +491,7 @@ def test_a_two_player_game_leaves_the_diamond_cards_in_the_box():
 
 def test_the_effect_vocabulary_left_to_port_is_small_and_enumerated():
     # The size of the remaining job, kept honest. If a later corpus turns up a twelfth
-    # template or an `or` conditional, this fails and AGENTS.md is wrong about the scope.
+    # template or an `or` conditional, this fails and CLAUDE.md is wrong about the scope.
     vocab = TRUTH["effect_vocabulary"]
     assert set(vocab["block_types"]) == {"light", "dark"}, "curtains are Matcha, not base"
     # `None` is NOT a new kind of conditional -- it is an older BGA payload with no

@@ -548,7 +548,7 @@ BGA evidence.
 
 **2026-09-05 authorization:** the user reports having verified that everything
 seems to work and explicitly requests Phase 1. Proceed on that basis. The current
-AGENTS.md also records zero contradictions in the card/effect/magnitude/technology
+CLAUDE.md also records zero contradictions in the card/effect/magnitude/technology
 audits. These are bounded observations, not exhaustive rules proof: spectator
 logs lack initial setup and hidden hands, so full BGA game replay remains limited.
 Keep those limitations visible; new actual contradictions stop data generation

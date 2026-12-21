@@ -1,6 +1,6 @@
 """The BGA replay DRIVER, held to games the engine itself produced.
 
-`AGENTS.md` makes BGA replays Orbit's parity oracle. An oracle you have not calibrated
+`CLAUDE.md` makes BGA replays Orbit's parity oracle. An oracle you have not calibrated
 will blame the thing it is measuring: on Rag Tag, a per-turn comparison once accused every
 card in the game of being wrong at 0.6-0.9, which was impossible next to 27 exact
 reproductions, and the tool was wrong rather than the engine.

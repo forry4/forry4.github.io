@@ -6414,8 +6414,8 @@ live engine; and `priorexp` was written after the fix and reads
 
 
 **Before picking anything here up, read
-[`docs/dissonance-external-ai-survey.md`](../../docs/dissonance-external-ai-survey.md)
-(2026-08-19).** It maps the world's strongest AIs for adjacent games — Skat
+`docs/dissonance-external-ai-survey.md`
+(2026-08-19; on the archive branch named at the top of this file, not on `main`).** It maps the world's strongest AIs for adjacent games — Skat
 (Kermit, and Edelkamp's paranoia search / hope cards), bridge declarer play
 (NooK), heads-up poker (Libratus / Modicum / ReBeL), DouDizhu (PerfectDou) — onto
 the two open problems this file has measured, and it names published algorithms

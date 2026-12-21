@@ -45,7 +45,7 @@
   "validation": {
     "status": "rules audited against the BGA corpus",
     "bga_parity": "board, costs and scoring verified; card effects NOT yet ported",
-    "notes": "Counts and constants here are derived by tools/bga_parity.py from 20 base-game BGA logs and recorded in data/bga_ground_truth.json, whose scoring formulas reproduce all 70 final scoreboards exactly. See AGENTS.md for what is still divergent -- above all the card effects, which remain placeholder."
+    "notes": "Counts and constants here are derived by tools/bga_parity.py from 20 base-game BGA logs and recorded in data/bga_ground_truth.json, whose scoring formulas reproduce all 70 final scoreboards exactly. See CLAUDE.md for what is still divergent -- above all the card effects, which remain placeholder."
   },
   "influence_track_spaces": 21,
   "two_player_removes": {
