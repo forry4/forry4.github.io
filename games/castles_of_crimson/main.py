@@ -815,7 +815,7 @@ SEATS = SeatServer(
     seated=_pick_board,
     broadcast=lambda rid: broadcast_room(rid, {"type": "room_update", "room": mk_room_state(rid)}),
     release=lambda rid, pid, ws: _rooms.release_socket(ROOMS, rid, pid, ws, disarm_client_ai=True),
-    consume_token=lambda token, ok: consume_reconnect_token(token, ok),
+    consume_token=lambda token, ok: consume_reconnect_token(token, ok), quiet_rejoin=True,
     actions={
         "start": lambda ws, rid, pid, msg: _handle_start(ws, rid, pid),
         "move": lambda ws, rid, pid, msg: _handle_move(ws, rid, pid, msg),

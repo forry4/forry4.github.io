@@ -59,6 +59,8 @@ class SeatServer:
                               unsticks a game whose scheduler died with a socket
     consume_token(tok, ok)    optional: this game's `auth_reconnect` redeems a server-issued
                               token (core.auth.consume_reconnect_token) instead of a session
+    no_room                   the wording of "no such room", where a game's page matches on it
+    quiet_rejoin              a reconnect tells only the socket that came back
     broadcast(room_id)        optional: replaces the per-seat broadcast below
     release(room_id, pid, ws) optional: replaces core.rooms.release_socket
     """
@@ -73,13 +75,15 @@ class SeatServer:
                  wake: Callable[[str], Any] | None = None,
                  consume_token: Callable | None = None,
                  broadcast: Callable[[str], Awaitable] | None = None,
-                 release: Callable | None = None):
+                 release: Callable | None = None,
+                 no_room: str = "no such room", quiet_rejoin: bool = False):
         self.rooms = rooms
         self._locked_room, self._save, self._view = locked_room, save, view
         self._user_of, self._new_room, self._can_join = user_of, new_room, can_join
         self._actions, self._seated = actions, seated
         self._wake = wake or (lambda room_id: None)
         self._consume_token = consume_token
+        self._no_room, self._quiet_rejoin = no_room, quiet_rejoin
         self._tell_table = broadcast or self.broadcast
         self.release = release or (
             lambda room_id, pid, ws: _rooms.release_socket(self.rooms, room_id, pid, ws))
@@ -159,7 +163,7 @@ class SeatServer:
         user = await self._session_user(msg)     # a DB read, so before the lock
         async with self._locked_room(room_id) as room:
             if not room:
-                return await self._refuse(ws, "no such room")
+                return await self._refuse(ws, self._no_room)
             if pid in room["players"]:
                 # Re-entering a seat somebody already holds. `join` carries no room token
                 # (that is `reconnect`), so an account session is the only proof here;
@@ -205,7 +209,7 @@ class SeatServer:
                 return await self._refuse(ws, "bad session")
         async with self._locked_room(room_id) as room:
             if not room or pid not in room.get("players", {}):
-                return await self._refuse(ws, "no such room" if self._consume_token else "no such seat")
+                return await self._refuse(ws, "no such seat")
             room.setdefault("sockets", {})[pid] = ws
             if self._consume_token:              # the token was single-use: issue the seat a new one
                 room.setdefault("meta", {}).setdefault(pid, {})["token"] = _rooms.gen_room_token()
@@ -226,12 +230,9 @@ class SeatServer:
                                     "room": self._view(room_id, pid)})
 
     async def _welcome_back(self, ws, room_id: str, pid: str) -> bool:
-        # The games that redeem server-issued tokens answer "reconnected" to the one
-        # socket; the rest answer "joined" and refresh the table. Their pages expect it.
-        if self._consume_token:
-            await self._welcome(ws, "reconnected", room_id, pid)
-        else:
-            await self._welcome(ws, "joined", room_id, pid)
+        # The pages of the games that redeem server-issued tokens expect "reconnected".
+        await self._welcome(ws, "reconnected" if self._consume_token else "joined", room_id, pid)
+        if not self._quiet_rejoin:
             await self._tell_table(room_id)
         self._wake(room_id)
         return True

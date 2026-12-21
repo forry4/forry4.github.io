@@ -405,7 +405,7 @@ def test_a_token_minted_by_another_account_cannot_take_the_seat(monkeypatch):
                         json.dumps({"action": "move", "move": {"type": "take_gems", "colors": ["red"]}})])
     _run(ws, "ROOMS2", "acct-victim")
     assert "reconnected" not in ws.types()
-    assert "token mismatch" in ws.errors() and AUTH_ERR in ws.errors()
+    assert "invalid token" in ws.errors() and AUTH_ERR in ws.errors()
     assert "acct-victim" not in {k for k, v in m.ROOMS["ROOMS2"]["sockets"].items() if v is ws}
 
 

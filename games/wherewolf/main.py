@@ -495,7 +495,7 @@ SEATS = SeatServer(
     new_room=_new_room, can_join=_can_join,
     wake=lambda rid: _ensure_day_timer(rid),
     broadcast=lambda rid: broadcast_room(rid),
-    consume_token=lambda token, ok: consume_reconnect_token(token, ok),
+    consume_token=lambda token, ok: consume_reconnect_token(token, ok), quiet_rejoin=True,
     actions={
         "set_roles": lambda ws, rid, pid, msg: _handle_set_roles(ws, rid, pid, msg),
         "start": lambda ws, rid, pid, msg: _handle_start(ws, rid, pid),

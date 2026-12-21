@@ -180,7 +180,8 @@ def lobby(token):
 def test_every_game_loads_rooms_through_the_shared_loader():
     """The other half of the room-load check: refusing the blocking call proves
     nothing if a game simply has no loader to call. Every game server must define
-    the thread-side `_read_room` and enter `_locked_room` from its handlers. The
+    the thread-side `_read_room`, hand `_locked_room` to the shared connection handler
+    (core.seats, which enters it for every handshake) and enter it itself. The
     roster is the tree, so a new game is held to it the day it ships."""
     mains = sorted(REPO.glob("games/*/main.py"))
     assert len(mains) >= 12, [str(m) for m in mains]
@@ -192,9 +193,12 @@ def test_every_game_loads_rooms_through_the_shared_loader():
                       for item in n.items
                       if isinstance(item.context_expr, ast.Call)
                       and _name(item.context_expr.func) == "_locked_room")
-        if "_read_room" not in defs or "_locked_room" not in defs or entered < 3:
+        shared = any(isinstance(n, ast.Call) and _name(n.func) == "SeatServer"
+                     and any(k.arg == "locked_room" and "_locked_room(rid)" in ast.unparse(k.value)
+                             for k in n.keywords) for n in ast.walk(tree))
+        if "_read_room" not in defs or "_locked_room" not in defs or not shared or entered < 1:
             missing.append(f"{path.relative_to(REPO)}: _read_room={'_read_room' in defs} "
-                           f"_locked_room={'_locked_room' in defs} entered={entered}")
+                           f"_locked_room={'_locked_room' in defs} shared={shared} entered={entered}")
     assert not missing, "\n  ".join(["games not on core.rooms.locked_room:", *missing])
 
 

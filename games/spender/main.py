@@ -8,7 +8,7 @@ import random
 from itertools import combinations
 from typing import Any
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Request, Depends, Header, Query
+from fastapi import APIRouter, WebSocket, Request, Depends, Header, Query
 from pydantic import BaseModel
 import logging
 import os
@@ -25,6 +25,7 @@ from core.ratelimit import SlidingWindowLimiter
 from core.build_info import build_info
 from core import rooms as _rooms
 from core.gamestore import GameStore
+from core.seats import SeatServer
 from core import results as _results
 from core import alerts
 from core.auth import site_owner_name
@@ -2383,530 +2384,335 @@ async def _schedule_s_searched_eval(room_id: str) -> None:
 
 # ─── WebSocket ────────────────────────────────────────────────────────────────
 
+def _empty_seat() -> dict[str, Any]:
+    return {"tokens": empty_gems(), "purchased": [], "reserved": [], "nobles": []}
+
+
+def _deal(room: dict, nobles: int) -> None:
+    """Deal the board and the nobles and shuffle the turn order; the game is under way."""
+    g = room["game"]
+    order = list(room["players"])
+    random.shuffle(order)
+    g["order"], g["turn"], g["phase"] = order, order[0], "playing"
+    g["board"] = _deal_board(g["decks"])
+    nobles_pool = list(ALL_NOBLES)
+    random.shuffle(nobles_pool)
+    g["nobles"] = nobles_pool[:nobles]
+    _capture_setup(g)   # snapshot dealt state for offline replay/eval
+    room["status"] = "playing"
+
+
+def _new_room(room: dict, pid: str, msg: dict) -> None:
+    try:  # host-chosen seat cap for friend lobbies (2-4; default = the global max)
+        mp = int(msg.get("max_players") or 0)
+    except (TypeError, ValueError):
+        mp = 0
+    room["max_players"] = mp if 2 <= mp <= MAX_PLAYERS else MAX_PLAYERS
+    # An open Spender table already carries a game, in the "waiting" phase: seats are
+    # added to it as they arrive. The bank is a placeholder, rescaled at start.
+    room["game"] = {
+        "bank": _bank_for(2), "decks": build_deck(), "board": None, "nobles": None,
+        "players": {pid: _empty_seat()}, "turn": None, "order": [], "phase": "waiting",
+        "winner": None, "moves": [],
+        "win_points": 21 if msg.get("win_points") == 21 else 15,   # Classic 15 / Long 21
+    }
+    if msg.get("vs_ai"):
+        ai_pid, ai_variant = "ai", msg.get("ai_variant", "A")
+        if not _ai_variant_valid(ai_variant):
+            ai_variant = "A"
+        room["players"][ai_pid] = f"AI ({ai_variant})"
+        room["ai_variant"] = ai_variant
+        room["game"]["players"][ai_pid] = _empty_seat()
+        room["game"]["ai_player"] = ai_pid
+        _deal(room, nobles=3)
+
+
+def _can_join(room: dict) -> str | None:
+    if not room.get("host") or room.get("game") is None:
+        return "this game is no longer available"
+    if room.get("ai_variant"):
+        return "can't join an AI game"
+    if room.get("status") != "open":
+        return "game already started"
+    if len(room["players"]) >= int(room.get("max_players") or MAX_PLAYERS):
+        return "room full"
+    return None
+
+
+def _seated(room: dict, pid: str, msg: dict) -> None:
+    if room.get("game"):
+        room["game"]["players"].setdefault(pid, _empty_seat())
+
+
+def _release_socket(room_id: str, pid: str, websocket: WebSocket) -> None:
+    """Spender drops ANY empty room, not just never-started lobbies, and tells the
+    survivors someone left. `was_ours` is read BEFORE the release: a stale socket
+    (already superseded by a reconnect) did not leave, so it must stay silent."""
+    was_ours = ROOMS.get(room_id, {}).get("sockets", {}).get(pid) is websocket
+    _rooms.release_socket(ROOMS, room_id, pid, websocket, drop_empty_open_only=False)
+    if was_ours and ROOMS.get(room_id, {}).get("sockets"):
+        asyncio.create_task(_tell_table(room_id))
+
+
+async def _tell_table(room_id: str) -> None:
+    await broadcast_room(room_id, {"type": "room_update", "room": mk_room_state(room_id)})
+
+
+async def _handle_start(websocket: WebSocket, room_id: str, pid: str, msg: dict) -> None:
+    _err: str | None = None
+    async with ROOM_LOCK:
+        r = ROOMS.get(room_id)
+        if not r or r.get("host") != pid:
+            _err = "only the host can start"
+        elif r.get("status") != "open":
+            # Every other game refuses this; Spender did not, so a host
+            # could send `start` again MID-GAME and re-deal the board, the
+            # nobles, the bank and the turn order under a game in progress
+            # (or bring a finished one back to life). The seats kept their
+            # cards and gems, so it was a free re-roll of everything else.
+            _err = "already started"
+        elif len(r["players"]) < 2:
+            _err = "need 2-4 players to start"
+        else:
+            seats = len(r["players"])
+            r["game"]["bank"] = _bank_for(seats)   # 4/5/7 of each gem for 2/3/4 players
+            _deal(r, nobles=seats + 1)
+    if _err:
+        await websocket.send_text(json.dumps({"type": "error", "message": _err}))
+    else:
+        save_game(room_id)
+        await broadcast_room(room_id, {"type": "room_update", "room": mk_room_state(room_id)})
+
+
+async def _handle_move(websocket: WebSocket, room_id: str, pid: str, msg: dict) -> None:
+    mv = _rooms.move_of(msg)
+    _err = None
+    _did_change = False
+    _discard_pid: str | None = None
+    _noble_choice_pid: str | None = None
+
+    async with ROOM_LOCK:
+        r = ROOMS.get(room_id)
+        # Room-level gates stay here (they are about the ROOM, not the rules);
+        # everything from "is this a legal move" onward is engine.apply_move,
+        # the same code the rules tests drive. See engine.py's docstring for
+        # why that split matters.
+        if not r:
+            _err = "game not started"
+        elif r.get("status") == "over":
+            _err = "game is over"
+        elif r.get("status") != "playing":
+            _err = "game not started"
+        else:
+            g = r["game"]
+            ok, _err, _fx = engine.apply_move(g, pid, mv)
+            if ok:
+                _did_change = True
+                _discard_pid = _fx["discard_pid"]
+                _noble_choice_pid = _fx["noble_choice_pid"]
+                _post_turn(g, r)
+
+    if _err:
+        await websocket.send_text(json.dumps({"type": "error", "message": _err}))
+    elif _did_change:
+        save_game(room_id)
+        room_state = mk_room_state(room_id)
+        msg_out: dict[str, Any] = {"type": "room_update", "room": room_state}
+        if _discard_pid:
+            msg_out["needs_discard"] = _discard_pid
+        if _noble_choice_pid:
+            msg_out["needs_noble_choice"] = _noble_choice_pid
+        await broadcast_room(room_id, msg_out)
+        # If no pending human action remains, check whether it's now the AI's turn
+        if not _discard_pid and not _noble_choice_pid:
+            asyncio.create_task(_schedule_ai_turn(room_id))
+
+
+async def _handle_client_ai_ready(websocket: WebSocket, room_id: str, pid: str, msg: dict) -> None:
+    """The browser can run the WASM search."""
+    async with ROOM_LOCK:
+        r = ROOMS.get(room_id)
+        if r is not None:
+            r["client_ai"] = True
+    # Push a fresh state so that if it's already the AI's turn the client gets ai_search now.
+    await broadcast_room(room_id, {"type": "room_update", "room": mk_room_state(room_id)})
+
+
+async def _handle_client_ai_hidden(websocket: WebSocket, room_id: str, pid: str, msg: dict) -> None:
+    """The client's tab was backgrounded or foregrounded. A hidden tab throttles its WASM
+    workers, so it may not answer within the anti-hang window. Recording it lets
+    _schedule_ai_turn skip the S fallback ENTIRELY while hidden and wait for the client's
+    full-strength N move: the weaker S move is never substituted for N."""
+    _hidden = bool(msg.get("hidden"))
+    async with ROOM_LOCK:
+        r = ROOMS.get(room_id)
+        if r is not None:
+            r["client_hidden"] = _hidden
+
+
+async def _handle_ai_move(websocket: WebSocket, room_id: str, pid: str, msg: dict) -> None:
+    """A client-computed AI move."""
+    mv = _rooms.move_of(msg)
+    _err = None
+    _did_change = False
+    _deferred = False       # the AI is mid-turn awaiting the client's net-chosen discard
+    _defer_ai_pid = None
+    _defer_ply = None
+    async with ROOM_LOCK:
+        r = ROOMS.get(room_id)
+        if not r or r.get("status") != "playing":
+            _err = "no active game"
+        elif r.get("ai_variant") not in ("S", "N", "PV"):
+            _err = "not a client-AI game"
+        else:
+            g = r["game"]
+            ai_pid = g.get("ai_player")
+            # A pending discard keeps phase=="playing"/turn==ai_pid, so the guard below still
+            # holds and the client's DISCARD-phase ai_move (a `discard` move) lands here too.
+            if not ai_pid or g.get("phase") != "playing" or g.get("turn") != ai_pid:
+                _err = "not the AI's turn"
+            elif pid not in g.get("order", ()) or pid == ai_pid:
+                _err = "not a player in this game"
+            else:
+                # Validate the move is LEGAL for the AI (never trust the client to mutate
+                # state directly): map to an engine action and check the legal set. During a
+                # pending discard from_game_dict yields a DISCARD phase, so only a held-color
+                # `discard` validates; on a normal turn only the PLAY moves do.
+                legal = False
+                try:
+                    from games.spender.ai.serving import actions as _aza
+                    from games.spender.ai.serving import engine as _aze
+                    s = _aze.from_game_dict(g)
+                    act = _aza.move_to_action(s, mv)
+                    legal = act in _aze.legal_actions(s)
+                except Exception:
+                    legal = False
+                if not legal:
+                    _err = "illegal AI move"
+                else:
+                    try:
+                        if mv.get("type") == "discard" and g.get("pending_discard_pid") == ai_pid:
+                            # client's net-chosen discard for the AI's over-cap turn
+                            _apply_ai_discard(g, ai_pid, mv.get("color"))
+                            if sum(g["players"][ai_pid]["tokens"].values()) > 10:
+                                _deferred = True   # more discards needed → stay pending
+                            else:
+                                g.pop("pending_discard_pid", None)
+                                _finish_turn(g, ai_pid)
+                        else:
+                            # a normal PLAY move — apply it, but DEFER any resulting discard to
+                            # the client's net (the same brain that chose the take) instead of
+                            # finishing it with the heuristic.
+                            _run_ai_turn(g, ai_pid, mv, defer_discard=True)
+                            _deferred = g.get("pending_discard_pid") == ai_pid
+                        if g.get("phase") == "over":
+                            r["status"] = "over"
+                        if _deferred:
+                            _defer_ai_pid = ai_pid
+                            _defer_ply = len(g.get("moves", []))
+                        _did_change = True
+                    except Exception:
+                        LOG.exception("Applying client AI move failed (room=%s); ending the AI turn", room_id)
+                        while sum(g["players"][ai_pid]["tokens"].values()) > 10:
+                            if not _ai_discard_one(g, ai_pid):
+                                break
+                        g.pop("pending_discard_pid", None)
+                        _finish_turn(g, ai_pid)
+                        if g.get("phase") == "over":
+                            r["status"] = "over"
+                        _did_change = True
+    if _err:
+        # A client-AI submission that arrives stale (the server already fell back and
+        # moved, or it's no longer the AI's turn) is a NORMAL part of the client/server
+        # race — never the human's fault and never actionable, so it must NOT surface as
+        # an error toast (the "not the AI's turn" the user saw on N). Just log it; the
+        # server fallback guarantees the turn still advances.
+        LOG.debug("ai_move ignored (room=%s): %s", room_id, _err)
+    elif _did_change:
+        save_game(room_id)
+        await broadcast_room(room_id, {"type": "room_update", "room": mk_room_state(room_id)})
+        if _deferred:
+            # AI is over the cap and awaiting the client's net-chosen discard (the broadcast
+            # above carried a fresh DISCARD-phase ai_search). Arm the heuristic fallback so the
+            # turn can't hang if the client never answers.
+            asyncio.create_task(_schedule_ai_discard_fallback(room_id, _defer_ai_pid, _defer_ply))
+        else:
+            # It's the human's turn now — kick a fresh searched-eval search for the admin overlay.
+            asyncio.create_task(_schedule_s_searched_eval(room_id))
+
+
+async def _handle_abandon(websocket: WebSocket, room_id: str, pid: str, msg: dict) -> None:
+    _err = None
+    _did_change = False
+    async with ROOM_LOCK:
+        r = ROOMS.get(room_id)
+        if not r or r.get("status") != "playing":
+            _err = "no active game to abandon"
+        else:
+            g = r["game"]
+            if g.get("phase") == "over":
+                _err = "game already over"
+            elif pid not in g.get("order", []):
+                # Only a seat IN the game may concede it: `other` below is
+                # "the first seat that is not me", which for a socket with
+                # no seat is simply the first player.
+                _err = "not a player in this game"
+            else:
+                other = next((p for p in g.get("order", []) if p != pid), None)
+                if not other:
+                    _err = "no opponent found"
+                else:
+                    g["phase"] = "over"
+                    g["winner"] = other
+                    r["status"] = "over"
+                    _did_change = True
+    if _err:
+        await websocket.send_text(json.dumps({"type": "error", "message": _err}))
+    elif _did_change:
+        save_game(room_id)
+        await broadcast_room(room_id, {"type": "room_update", "room": mk_room_state(room_id)})
+
+
+async def _handle_ping(websocket: WebSocket, room_id: str, pid: str, msg: dict) -> None:
+    """A player tapped another's box: a chime for the tapped one."""
+    target = msg.get("target")
+    async with ROOM_LOCK:
+        rr = ROOMS.get(room_id)
+        tws = rr.get("sockets", {}).get(target) if rr else None
+    if tws is not None and target != pid:
+        try:
+            await tws.send_text(json.dumps({"type": "ping", "from": pid}))
+        except Exception:
+            pass
+
+
+# The connection and the ways into a seat are shared with every other game (core.seats).
+SEATS = SeatServer(
+    ROOMS, locked_room=lambda rid: _locked_room(rid), save=lambda rid: save_game(rid),
+    view=lambda rid, pid: mk_room_state(rid, viewer_pid=pid),
+    user_of=lambda token: get_user_by_session(token),
+    new_room=_new_room, can_join=_can_join, seated=_seated,
+    wake=lambda rid: asyncio.create_task(_schedule_ai_turn(rid)),
+    broadcast=lambda rid: _tell_table(rid),
+    release=lambda rid, pid, ws: _release_socket(rid, pid, ws),
+    consume_token=lambda token, ok: consume_reconnect_token(token, ok),
+    no_room="room not found",
+    actions={
+        "start": lambda ws, rid, pid, msg: _handle_start(ws, rid, pid, msg),
+        "move": lambda ws, rid, pid, msg: _handle_move(ws, rid, pid, msg),
+        "client_ai_ready": lambda ws, rid, pid, msg: _handle_client_ai_ready(ws, rid, pid, msg),
+        "client_ai_hidden": lambda ws, rid, pid, msg: _handle_client_ai_hidden(ws, rid, pid, msg),
+        "ai_move": lambda ws, rid, pid, msg: _handle_ai_move(ws, rid, pid, msg),
+        "abandon": lambda ws, rid, pid, msg: _handle_abandon(ws, rid, pid, msg),
+        "ping": lambda ws, rid, pid, msg: _handle_ping(ws, rid, pid, msg),
+    })
+_handle_create, _handle_join = SEATS.create, SEATS.join
+_handle_reconnect, _handle_auth_reconnect = SEATS.reconnect, SEATS.auth_reconnect
+
+
 @router.websocket("/ws/{room}/{player}")
 async def ws_room_player(websocket: WebSocket, room: str, player: str):
-    await websocket.accept()
-    room_id = normalize_room(room)
-    pid = player
-    # Both segments are client-supplied and become dict keys / persisted state. Reject
-    # absurd lengths so a client can't bloat memory + every save/broadcast (legit room
-    # codes are ~6 chars, ids ~8-10).
-    if len(room_id) > 64 or len(pid) > 64:
-        await websocket.close(code=1008)
-        return
-    # Abuse throttles (core.rooms): cap connects per IP and messages per socket.
-    # Before the room shell is allocated below, so a flood can't grow ROOMS at all.
-    if await _rooms.reject_if_connecting_too_fast(websocket):
-        return
-    _msg_throttle = _rooms.MessageThrottle()
-    LOG.info("ws connect room=%s player=%s", room_id, pid)
-    # The `player` path segment is CLIENT-SUPPLIED and NOT trusted: every pid in a room
-    # is broadcast in the public players map, so anyone who can see a game could open a
-    # socket claiming another seat's pid, receive that seat's `viewer_pid`-redacted view
-    # (its blind reserves), and move on its turn — the move handler only checks whose
-    # turn it is. `authed` flips true only through a handshake that PROVES ownership;
-    # every mutating action is gated on it. Mirrors Where Wolf?/Duel/CoC.
-    authed = False
-
-    async with _locked_room(room_id):
-        r = ROOMS.setdefault(room_id, {"players": {}, "sockets": {}, "status": "open", "game": None, "host": None})
-        r.setdefault("meta", {})
-        # The socket is REGISTERED BY THE HANDSHAKE (create/join/reconnect/
-        # auth_reconnect), never here. Registering it at connect time — before any
-        # proof of identity — was a full seat takeover: `broadcast_room` rebuilds
-        # room state PER RECIPIENT keyed on the socket's pid, so merely opening a
-        # socket claiming a victim's pid and sending NOTHING returned that seat's
-        # own view — its blind reserves AND its `reconnect_tokens` entry. Replaying
-        # that token as `{"action":"reconnect"}` then defeats the identity binding
-        # entirely. It also displaced the victim's live socket, dropping them.
-
-    try:
-        # No broadcast here either: an unregistered socket has nothing to receive,
-        # and the other seats have nothing to learn from a stranger connecting. Each
-        # handshake replies with the room state itself (created/joined/reconnected).
-        while True:
-            text = await websocket.receive_text()
-            if not _msg_throttle.allow():
-                await websocket.close(code=1008)
-                return
-            try:
-                msg = json.loads(text)
-            except json.JSONDecodeError as e:
-                LOG.warning("invalid JSON from ws client: %s", e)
-                await websocket.send_text(json.dumps({"type": "error", "message": "invalid json"}))
-                continue
-            if not isinstance(msg, dict):
-                # Valid JSON that is not an OBJECT ([], 1, "x", null): every branch
-                # below reads it with .get(), which raised and dropped the socket.
-                await websocket.send_text(json.dumps({"type": "error", "message": "invalid json"}))
-                continue
-
-            action = msg.get("action")
-
-            # ── create ──────────────────────────────────────────────────────
-            if action == "create":
-                if await _rooms.reject_room_create(websocket):
-                    continue
-                name = str(msg.get("name") or pid).strip()[:24] or "Player"
-                vs_ai = bool(msg.get("vs_ai"))
-                ai_variant = msg.get("ai_variant", "A") if vs_ai else None
-                if vs_ai and not _ai_variant_valid(ai_variant):
-                    ai_variant = "A"
-                win_points = 21 if msg.get("win_points") == 21 else 15   # Classic 15 / Long 21
-                try:  # host-chosen seat cap for friend lobbies (2-4; default = the global max)
-                    mp = int(msg.get("max_players") or 0)
-                except (TypeError, ValueError):
-                    mp = 0
-                max_players = mp if 2 <= mp <= MAX_PLAYERS else MAX_PLAYERS
-                async with ROOM_LOCK:
-                    r = ROOMS.setdefault(room_id, {"players": {}, "sockets": {}, "status": "open", "game": None, "host": None})
-                    # Don't clobber a game that already exists here. The connect handler above has
-                    # already loaded any persisted game into ROOMS, so a non-None game means this
-                    # room code is taken (a legit create always targets a fresh client-generated
-                    # code). Without this guard a crafted `create` on someone else's room code would
-                    # wipe their in-progress game in memory AND DB. CoC/WW/Duel reject the same way.
-                    already_exists = r.get("game") is not None
-                    if not already_exists:
-                        r["players"][pid] = name
-                        # Register the socket HERE: the creator minted this seat, so
-                        # this is the first point ownership is proven. (Connect no
-                        # longer registers it — see ws_room_player.)
-                        r["sockets"][pid] = websocket
-                        r["host"] = pid
-                        r["status"] = "open"
-                        r["max_players"] = max_players
-                        bank = _bank_for(2)  # placeholder for the waiting room; rescaled at start to the seated count
-                        r["game"] = {
-                            "bank": bank, "decks": build_deck(), "board": None, "nobles": None,
-                            "players": {}, "turn": None, "order": [], "phase": "waiting", "winner": None,
-                            "moves": [], "win_points": win_points,
-                        }
-                        r["meta"][pid] = {"token": gen_token(6)}
-                        r["game"]["players"][pid] = {"tokens": empty_gems(), "purchased": [], "reserved": [], "nobles": []}
-                        if vs_ai:
-                            ai_pid = "ai"
-                            r["players"][ai_pid] = f"AI ({ai_variant})"
-                            r["ai_variant"] = ai_variant
-                            g = r["game"]
-                            g["players"][ai_pid] = {"tokens": empty_gems(), "purchased": [], "reserved": [], "nobles": []}
-                            g["ai_player"] = ai_pid
-                            order = [pid, ai_pid]
-                            random.shuffle(order)
-                            g["order"] = order
-                            g["turn"] = order[0]
-                            g["phase"] = "playing"
-                            g["board"] = _deal_board(g["decks"])
-                            nobles_pool = list(ALL_NOBLES)
-                            random.shuffle(nobles_pool)
-                            g["nobles"] = nobles_pool[:3]
-                            _capture_setup(g)   # snapshot dealt state for offline replay/eval
-                            r["status"] = "playing"
-                if already_exists:
-                    await websocket.send_text(json.dumps({"type": "error", "message": "room already exists"}))
-                    continue
-                save_game(room_id)
-                authed = True   # the creator minted this seat -> owns it
-                await websocket.send_text(json.dumps({"type": "created", "room_id": room_id, "room": mk_room_state(room_id, viewer_pid=pid)}))
-                if vs_ai:
-                    asyncio.create_task(_schedule_ai_turn(room_id))
-
-            # ── reconnect ───────────────────────────────────────────────────
-            elif action == "reconnect":
-                token = msg.get("token")
-                async with ROOM_LOCK:
-                    # Both sides must be PRESENT (core.rooms.seat_proof_matches): a
-                    # meta entry with no token is not a seat whose token is None, so a
-                    # `reconnect` sent without one must never match it.
-                    if not _rooms.seat_proof_matches(r, pid, room_token=token):
-                        await websocket.send_text(json.dumps({"type": "error", "message": "invalid token"}))
-                        continue
-                    r["sockets"][pid] = websocket
-                authed = True   # per-seat room token proves ownership
-                LOG.info("player %s reconnected to room %s", pid, room_id)
-                await websocket.send_text(json.dumps({"type": "reconnected", "room": mk_room_state(room_id, viewer_pid=pid)}))
-                await broadcast_room(room_id, {"type": "room_update", "room": mk_room_state(room_id)})
-                asyncio.create_task(_schedule_ai_turn(room_id))
-
-            # ── join ────────────────────────────────────────────────────────
-            elif action == "join":
-                name = str(msg.get("name") or pid).strip()[:24] or "Player"
-                # A logged-in user re-entering a seat they ALREADY hold (new device /
-                # cleared storage -> no per-seat room token) proves ownership with their
-                # session token: pid == their account id, which an attacker can't forge.
-                # Resolved before the lock (a DB read).
-                _sess = msg.get("session_token")
-                _session_uid = ((await asyncio.to_thread(get_user_by_session, _sess)) or {}).get("id") if _sess else None
-                async with ROOM_LOCK:
-                    if room_id not in ROOMS:
-                        await websocket.send_text(json.dumps({"type": "error", "message": "room not found"}))
-                        continue
-                    r = ROOMS[room_id]
-                    # A cancelled/never-created game leaves only a phantom room (the connect-time
-                    # setdefault) with no host and no game. Joining it would create a hostless room
-                    # nobody can start, so reject it.
-                    if not r.get("host") or r.get("game") is None:
-                        await websocket.send_text(json.dumps({"type": "error", "message": "this game is no longer available"}))
-                        continue
-                    if pid in r["players"]:
-                        # Re-entry to an EXISTING seat. Identity MUST be proven, or the
-                        # "joined" reply below hands a stranger this seat's private view
-                        # and its socket. `join` carries no room token (that's
-                        # `reconnect`), so a matching session is the only proof.
-                        if _session_uid != pid:
-                            await websocket.send_text(json.dumps(
-                                {"type": "error",
-                                 "message": "seat already taken — reconnect to rejoin"}))
-                            continue
-                    else:
-                        # New player joining: only OPEN, non-AI human lobbies, up to MAX_PLAYERS.
-                        if r.get("ai_variant"):
-                            await websocket.send_text(json.dumps({"type": "error", "message": "can't join an AI game"}))
-                            continue
-                        if r.get("status") != "open":
-                            await websocket.send_text(json.dumps({"type": "error", "message": "game already started"}))
-                            continue
-                        if len(r["players"]) >= int(r.get("max_players") or MAX_PLAYERS):
-                            await websocket.send_text(json.dumps({"type": "error", "message": "room full"}))
-                            continue
-                    r["players"][pid] = name
-                    r["sockets"][pid] = websocket
-                    r.setdefault("meta", {})
-                    if pid not in r["meta"]:
-                        r["meta"][pid] = {"token": gen_token(6)}
-                    if r.get("game") and pid not in r["game"]["players"]:
-                        r["game"]["players"][pid] = {"tokens": empty_gems(), "purchased": [], "reserved": [], "nobles": []}
-                authed = True
-                save_game(room_id)
-                await websocket.send_text(json.dumps({"type": "joined", "room_id": room_id, "room": mk_room_state(room_id, viewer_pid=pid)}))
-                await broadcast_room(room_id, {"type": "room_update", "room": mk_room_state(room_id)})
-
-            # ── auth_reconnect ──────────────────────────────────────────────
-            elif action == "auth_reconnect":
-                token = msg.get("token")
-                # The token must be for THIS room and seat, and minted BY the account
-                # that seat belongs to (a signed-in seat's pid is its account id) —
-                # see core.rooms.reconnect_token_matches.
-                info, consumed = await asyncio.to_thread(
-                    consume_reconnect_token, token,
-                    lambda i: _rooms.reconnect_token_matches(i, room_id, pid))
-                if not info:
-                    await websocket.send_text(json.dumps({"type": "error", "message": "invalid or expired reconnect token"}))
-                    continue
-                if not consumed:
-                    await websocket.send_text(json.dumps({"type": "error", "message": "token mismatch"}))
-                    continue
-                # The room may have been dropped since connect (Spender drops any
-                # empty room), so this reloads it -- off the loop -- if need be.
-                async with _locked_room(room_id) as _room:
-                    # The seat must EXIST. This used to `setdefault` the room and
-                    # register the socket whatever the room held, so a token for a
-                    # room the caller was never in still came back `authed` — and an
-                    # authed socket can `abandon`, which ended that table's game.
-                    _seated = bool(_room and pid in _room.get("players", {}))
-                    if _seated:
-                        r = _room
-                        r.setdefault("meta", {})
-                        r["sockets"][pid] = websocket
-                        r["meta"].setdefault(pid, {})["user_id"] = info.get("user_id")
-                if not _seated:
-                    await websocket.send_text(json.dumps({"type": "error", "message": "no such seat"}))
-                    continue
-                authed = True   # server-issued reconnect token, scoped to (room_id, pid)
-                await websocket.send_text(json.dumps({"type": "reconnected", "room": mk_room_state(room_id, viewer_pid=pid)}))
-                await broadcast_room(room_id, {"type": "room_update", "room": mk_room_state(room_id)})
-                asyncio.create_task(_schedule_ai_turn(room_id))
-
-            # ── start ───────────────────────────────────────────────────────
-            elif action == "start":
-                # Privileged: only a socket that has PROVEN it owns `pid` may act as it.
-                if not authed:
-                    await websocket.send_text(json.dumps(
-                        {"type": "error", "message": "not authenticated for this seat"}))
-                    continue
-                _err: str | None = None
-                async with ROOM_LOCK:
-                    r = ROOMS.get(room_id)
-                    if not r or r.get("host") != pid:
-                        _err = "only the host can start"
-                    elif r.get("status") != "open":
-                        # Every other game refuses this; Spender did not, so a host
-                        # could send `start` again MID-GAME and re-deal the board, the
-                        # nobles, the bank and the turn order under a game in progress
-                        # (or bring a finished one back to life). The seats kept their
-                        # cards and gems, so it was a free re-roll of everything else.
-                        _err = "already started"
-                    elif len(r["players"]) < 2:
-                        _err = "need 2-4 players to start"
-                    else:
-                        r["status"] = "playing"
-                        g = r["game"]
-                        order = list(r["players"].keys())
-                        random.shuffle(order)
-                        g["order"] = order
-                        g["turn"] = order[0]
-                        g["phase"] = "playing"
-                        g["bank"] = _bank_for(len(order))   # scale the gem bank to the seated count (4/5/7 for 2/3/4)
-                        g["board"] = _deal_board(g["decks"])
-                        nobles_pool = list(ALL_NOBLES)
-                        random.shuffle(nobles_pool)
-                        g["nobles"] = nobles_pool[:len(order) + 1]
-                        _capture_setup(g)   # snapshot dealt state for offline replay/eval
-                if _err:
-                    await websocket.send_text(json.dumps({"type": "error", "message": _err}))
-                else:
-                    save_game(room_id)
-                    await broadcast_room(room_id, {"type": "room_update", "room": mk_room_state(room_id)})
-
-            # ── move ────────────────────────────────────────────────────────
-            elif action == "move":
-                # Privileged: only a socket that has PROVEN it owns `pid` may act as it.
-                if not authed:
-                    await websocket.send_text(json.dumps(
-                        {"type": "error", "message": "not authenticated for this seat"}))
-                    continue
-                mv = _rooms.move_of(msg)
-                _err = None
-                _did_change = False
-                _discard_pid: str | None = None
-                _noble_choice_pid: str | None = None
-
-                async with ROOM_LOCK:
-                    r = ROOMS.get(room_id)
-                    # Room-level gates stay here (they are about the ROOM, not the rules);
-                    # everything from "is this a legal move" onward is engine.apply_move,
-                    # the same code the rules tests drive. See engine.py's docstring for
-                    # why that split matters.
-                    if not r:
-                        _err = "game not started"
-                    elif r.get("status") == "over":
-                        _err = "game is over"
-                    elif r.get("status") != "playing":
-                        _err = "game not started"
-                    else:
-                        g = r["game"]
-                        ok, _err, _fx = engine.apply_move(g, pid, mv)
-                        if ok:
-                            _did_change = True
-                            _discard_pid = _fx["discard_pid"]
-                            _noble_choice_pid = _fx["noble_choice_pid"]
-                            _post_turn(g, r)
-
-                if _err:
-                    await websocket.send_text(json.dumps({"type": "error", "message": _err}))
-                elif _did_change:
-                    save_game(room_id)
-                    room_state = mk_room_state(room_id)
-                    msg_out: dict[str, Any] = {"type": "room_update", "room": room_state}
-                    if _discard_pid:
-                        msg_out["needs_discard"] = _discard_pid
-                    if _noble_choice_pid:
-                        msg_out["needs_noble_choice"] = _noble_choice_pid
-                    await broadcast_room(room_id, msg_out)
-                    # If no pending human action remains, check whether it's now the AI's turn
-                    if not _discard_pid and not _noble_choice_pid:
-                        asyncio.create_task(_schedule_ai_turn(room_id))
-
-            # ── client_ai_ready (the browser can run the WASM variant-S search) ──
-            elif action == "client_ai_ready":
-                # Privileged: only a socket that has PROVEN it owns `pid` may act as it.
-                if not authed:
-                    await websocket.send_text(json.dumps(
-                        {"type": "error", "message": "not authenticated for this seat"}))
-                    continue
-                async with ROOM_LOCK:
-                    r = ROOMS.get(room_id)
-                    if r is not None:
-                        r["client_ai"] = True
-                # Push a fresh state so that if it's already the AI's turn the client gets ai_search now.
-                await broadcast_room(room_id, {"type": "room_update", "room": mk_room_state(room_id)})
-
-            # ── client_ai_hidden (the client's tab is backgrounded/foregrounded) ──
-            # A hidden tab throttles/freezes its WASM workers, so it may not answer within the anti-hang
-            # window. Recording it lets _schedule_ai_turn skip the S fallback ENTIRELY while hidden and
-            # wait for the client's full-strength N move (delivered when the tab next gets CPU, usually on
-            # refocus) — we never substitute the weaker S move for N.
-            elif action == "client_ai_hidden":
-                # Privileged: only a socket that has PROVEN it owns `pid` may act as it.
-                if not authed:
-                    await websocket.send_text(json.dumps(
-                        {"type": "error", "message": "not authenticated for this seat"}))
-                    continue
-                _hidden = bool(msg.get("hidden"))
-                async with ROOM_LOCK:
-                    r = ROOMS.get(room_id)
-                    if r is not None:
-                        r["client_hidden"] = _hidden
-
-            # ── ai_move (client-computed AI move in a vs-S game) ──────────────
-            elif action == "ai_move":
-                # Privileged: only a socket that has PROVEN it owns `pid` may act as it.
-                if not authed:
-                    await websocket.send_text(json.dumps(
-                        {"type": "error", "message": "not authenticated for this seat"}))
-                    continue
-                mv = _rooms.move_of(msg)
-                _err = None
-                _did_change = False
-                _deferred = False       # the AI is mid-turn awaiting the client's net-chosen discard
-                _defer_ai_pid = None
-                _defer_ply = None
-                async with ROOM_LOCK:
-                    r = ROOMS.get(room_id)
-                    if not r or r.get("status") != "playing":
-                        _err = "no active game"
-                    elif r.get("ai_variant") not in ("S", "N", "PV"):
-                        _err = "not a client-AI game"
-                    else:
-                        g = r["game"]
-                        ai_pid = g.get("ai_player")
-                        # A pending discard keeps phase=="playing"/turn==ai_pid, so the guard below still
-                        # holds and the client's DISCARD-phase ai_move (a `discard` move) lands here too.
-                        if not ai_pid or g.get("phase") != "playing" or g.get("turn") != ai_pid:
-                            _err = "not the AI's turn"
-                        elif pid not in g.get("order", ()) or pid == ai_pid:
-                            _err = "not a player in this game"
-                        else:
-                            # Validate the move is LEGAL for the AI (never trust the client to mutate
-                            # state directly): map to an engine action and check the legal set. During a
-                            # pending discard from_game_dict yields a DISCARD phase, so only a held-color
-                            # `discard` validates; on a normal turn only the PLAY moves do.
-                            legal = False
-                            try:
-                                from games.spender.ai.serving import actions as _aza
-                                from games.spender.ai.serving import engine as _aze
-                                s = _aze.from_game_dict(g)
-                                act = _aza.move_to_action(s, mv)
-                                legal = act in _aze.legal_actions(s)
-                            except Exception:
-                                legal = False
-                            if not legal:
-                                _err = "illegal AI move"
-                            else:
-                                try:
-                                    if mv.get("type") == "discard" and g.get("pending_discard_pid") == ai_pid:
-                                        # client's net-chosen discard for the AI's over-cap turn
-                                        _apply_ai_discard(g, ai_pid, mv.get("color"))
-                                        if sum(g["players"][ai_pid]["tokens"].values()) > 10:
-                                            _deferred = True   # more discards needed → stay pending
-                                        else:
-                                            g.pop("pending_discard_pid", None)
-                                            _finish_turn(g, ai_pid)
-                                    else:
-                                        # a normal PLAY move — apply it, but DEFER any resulting discard to
-                                        # the client's net (the same brain that chose the take) instead of
-                                        # finishing it with the heuristic.
-                                        _run_ai_turn(g, ai_pid, mv, defer_discard=True)
-                                        _deferred = g.get("pending_discard_pid") == ai_pid
-                                    if g.get("phase") == "over":
-                                        r["status"] = "over"
-                                    if _deferred:
-                                        _defer_ai_pid = ai_pid
-                                        _defer_ply = len(g.get("moves", []))
-                                    _did_change = True
-                                except Exception:
-                                    LOG.exception("Applying client AI move failed (room=%s); ending the AI turn", room_id)
-                                    while sum(g["players"][ai_pid]["tokens"].values()) > 10:
-                                        if not _ai_discard_one(g, ai_pid):
-                                            break
-                                    g.pop("pending_discard_pid", None)
-                                    _finish_turn(g, ai_pid)
-                                    if g.get("phase") == "over":
-                                        r["status"] = "over"
-                                    _did_change = True
-                if _err:
-                    # A client-AI submission that arrives stale (the server already fell back and
-                    # moved, or it's no longer the AI's turn) is a NORMAL part of the client/server
-                    # race — never the human's fault and never actionable, so it must NOT surface as
-                    # an error toast (the "not the AI's turn" the user saw on N). Just log it; the
-                    # server fallback guarantees the turn still advances.
-                    LOG.debug("ai_move ignored (room=%s): %s", room_id, _err)
-                elif _did_change:
-                    save_game(room_id)
-                    await broadcast_room(room_id, {"type": "room_update", "room": mk_room_state(room_id)})
-                    if _deferred:
-                        # AI is over the cap and awaiting the client's net-chosen discard (the broadcast
-                        # above carried a fresh DISCARD-phase ai_search). Arm the heuristic fallback so the
-                        # turn can't hang if the client never answers.
-                        asyncio.create_task(_schedule_ai_discard_fallback(room_id, _defer_ai_pid, _defer_ply))
-                    else:
-                        # It's the human's turn now — kick a fresh searched-eval search for the admin overlay.
-                        asyncio.create_task(_schedule_s_searched_eval(room_id))
-
-            # ── abandon ─────────────────────────────────────────────────────
-            elif action == "abandon":
-                # Privileged: only a socket that has PROVEN it owns `pid` may act as it.
-                if not authed:
-                    await websocket.send_text(json.dumps(
-                        {"type": "error", "message": "not authenticated for this seat"}))
-                    continue
-                _err = None
-                _did_change = False
-                async with ROOM_LOCK:
-                    r = ROOMS.get(room_id)
-                    if not r or r.get("status") != "playing":
-                        _err = "no active game to abandon"
-                    else:
-                        g = r["game"]
-                        if g.get("phase") == "over":
-                            _err = "game already over"
-                        elif pid not in g.get("order", []):
-                            # Only a seat IN the game may concede it: `other` below is
-                            # "the first seat that is not me", which for a socket with
-                            # no seat is simply the first player.
-                            _err = "not a player in this game"
-                        else:
-                            other = next((p for p in g.get("order", []) if p != pid), None)
-                            if not other:
-                                _err = "no opponent found"
-                            else:
-                                g["phase"] = "over"
-                                g["winner"] = other
-                                r["status"] = "over"
-                                _did_change = True
-                if _err:
-                    await websocket.send_text(json.dumps({"type": "error", "message": _err}))
-                elif _did_change:
-                    save_game(room_id)
-                    await broadcast_room(room_id, {"type": "room_update", "room": mk_room_state(room_id)})
-
-            # ── ping (a player tapped another's box → a chime for the tapped one) ──
-            elif action == "ping":
-                # Privileged: only a socket that has PROVEN it owns `pid` may act as it.
-                if not authed:
-                    await websocket.send_text(json.dumps(
-                        {"type": "error", "message": "not authenticated for this seat"}))
-                    continue
-                target = msg.get("target")
-                async with ROOM_LOCK:
-                    rr = ROOMS.get(room_id)
-                    tws = rr.get("sockets", {}).get(target) if rr else None
-                if tws is not None and target != pid:
-                    try:
-                        await tws.send_text(json.dumps({"type": "ping", "from": pid}))
-                    except Exception:
-                        pass
-
-            else:
-                await websocket.send_text(json.dumps({"type": "error", "message": "unknown action"}))
-
-    except WebSocketDisconnect:
-        LOG.info("ws disconnected room=%s player=%s", room_id, pid)
-    finally:
-        async with ROOM_LOCK:
-            # Stale-socket guard shared with the other three games (core/rooms.py):
-            # only act if OUR socket is still the registered one, else a reconnect
-            # race (WS1 dropping after WS2 registered) would delete a live room.
-            # Spender's policy differs deliberately — it drops ANY empty room, not
-            # just never-started lobbies — and it tells the survivors someone left.
-            # `was_ours` must be read BEFORE the release: the survivors are told
-            # someone left only when THIS socket was the live one and the room
-            # outlived it. A stale socket (already superseded by a reconnect) must
-            # stay completely silent — it didn't leave, it was replaced.
-            was_ours = ROOMS.get(room_id, {}).get("sockets", {}).get(pid) is websocket
-            dropped = _rooms.release_socket(ROOMS, room_id, pid, websocket,
-                                            drop_empty_open_only=False)
-            if was_ours and not dropped and ROOMS.get(room_id, {}).get("sockets"):
-                asyncio.create_task(broadcast_room(room_id, {"type": "room_update", "room": mk_room_state(room_id)}))
+    await SEATS.serve(websocket, room, player)
 
 
 # ─── HTTP endpoints ───────────────────────────────────────────────────────────
