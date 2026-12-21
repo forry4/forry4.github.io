@@ -27,7 +27,6 @@ KIT_CSS = ROOT / "shared" / "lobby.waiting-room-css.css"
 # before, and each is a thing a tenth game would otherwise re-type slightly
 # differently. They may appear in `shared/lobby.jsx` and nowhere else.
 KIT_WORDS = (
-    "← Back to lobby",
     "Waiting for the host to start…",
     "Waiting room",
     "Invite link",

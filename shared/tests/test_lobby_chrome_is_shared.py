@@ -170,3 +170,16 @@ def test_no_game_builds_its_own_bar():
     for d in sorted(p.parent for p in (ROOT / "games").glob("*/main.py")):
         src = "".join(p.read_text(encoding="utf-8") for p in d.glob("*.jsx"))
         assert re.search(r"<LobbyHeader\b(?:(?!<LobbyHeader).){0,900}?\bmenu=\{", src, re.S), f"{d.name}: no in-game LobbyHeader"
+
+
+def test_the_bar_s_way_out_always_says_back():
+    """It read "Puzzles", "Results", "Back to lobby" and "Exit review" on different screens, and
+    the Puzzles one did not go to any puzzles. LobbyHeader writes the button and takes no label."""
+    kit = (ROOT / "shared" / "lobby.jsx").read_text(encoding="utf-8")
+    assert 'className="lby-back" onClick={onBack}>← Back</button>' in kit and "backLabel" not in kit
+    dirs = [*(ROOT / "games").glob("*/*.jsx"), *(ROOT / "shell").glob("*.jsx"), *(ROOT / "shared").glob("*.jsx"),
+            *(p for d in EXTRAS for p in (ROOT / d).glob("*.jsx"))]
+    own = [p.name for p in dirs if p.name != "lobby.jsx" and re.search(r"[\"' ]lby-back[\"' ]", p.read_text(encoding="utf-8"))]
+    assert not own, f"{own}: pass onBack to LobbyHeader instead of building the button"
+    stale = [p.name for p in dirs if re.search(r">\s*(Return to (lobby|menu)|Exit review|Back to Local[^<]*)\s*<", p.read_text(encoding="utf-8"))]
+    assert not stale, f"{stale}: the lobby is \"Back to lobby\", the Offline page \"Back to Offline\""

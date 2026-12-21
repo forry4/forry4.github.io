@@ -618,7 +618,10 @@ is fine; a game looking like a different PRODUCT is what the owner called jarrin
   Wolf subtract that number); and an EXTRAS page (`page` + `title` + `onBack`), which stays on screen
   and takes its sections as `<HeaderTabs>` children. Put page controls in `user`. The bar must sit
   OUTSIDE a padded container, so it reaches both edges. Extras pages use the house ground and gold:
-  Bridge's own green theme went with its bar. Five boards and nine Extras each had a bar of their own.
+  Bridge's own green theme went with its bar. **The button at the bar's left always says "← Back"**
+  and `LobbyHeader` takes no label for it (`compact` + `onBack` is a board with a Back instead of the
+  menu: a puzzle, a review). Any other way out names where it really goes: "Back to lobby", or
+  "Back to Offline" in an offline game. Five boards and nine Extras each had a bar of their own.
   Gates: `test_lobby_chrome_is_shared.py` (who mounts it, and no sheet repaints it), and in a browser
   `gameKit` (all twelve boards) and `extrasBar` (all nine pages, desktop and phone).
 

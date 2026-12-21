@@ -556,8 +556,6 @@ const css = baseCss + lobbyCss + _cssText
 }
 
   /* ── Puzzle mode ─────────────────────────────────────────────── */
-  .puzzle-top{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}
-  .puzzle-top-title{font-family:'Cinzel','Cinzel Fallback',serif;font-size:1.2rem;color:var(--gold)}
   .puzzle-picker{max-width:760px;margin:0 auto;padding:22px 16px}
   .puzzle-intro{text-align:center;opacity:.82;margin:0 0 20px;line-height:1.5}
   .puzzle-empty{text-align:center;opacity:.6;padding:40px 0}
@@ -2237,13 +2235,9 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 	if (spenderScreen === "opening") return (
 		<>
 			<style>{css}</style>
-			<div className="app">
+			<div className="app fg-table">
 				{(puzzles || openError) && (
-					<div className="puzzle-top">
-						<button className="btn btn-ghost btn-sm" onClick={onExit}>← Back</button>
-						<span className="puzzle-top-title">{puzzles ? "Spender Puzzles" : "Spender"}</span>
-						<span style={{ width: 56 }} />
-					</div>
+					<LobbyHeader compact onBack={onExit} title={puzzles ? "Spender Puzzles" : "Spender"} />
 				)}
 				{(puzzles || openError) && (
 					<div className="puzzle-picker">
@@ -2521,7 +2515,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 								? <button className="btn btn-gold" onClick={() => setResultReady(false)}>View board</button>
 								: <button className="btn btn-gold" onClick={() => enterReview(roomId)}>Review game</button>}
 							{offline
-								? <button className="btn btn-outline" onClick={onExit}>Back to Local Games</button>
+								? <button className="btn btn-outline" onClick={onExit}>Back to Offline</button>
 								: <button className="btn btn-outline" onClick={() => {
 									try { localStorage.removeItem("spender_roomId"); } catch {}
 									setReviewing(false);
@@ -2545,17 +2539,10 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 			<style>{css}</style>
 			<div className="app game-screen fg-table">
 				<LobbyHeader className={`game-nav${puzzles ? " puzzle-nav" : ""}`}
-					title={`Spender${puzzles ? " — Puzzle" : reviewChrome ? " — Review" : ""}`}
-					menu={puzzles
-						? <button className="lby-back" onClick={onExit}>← Puzzles</button>
-						: reviewChrome
-						? <button className="lby-back" onClick={() => { setReplayTurn(null); setReviewing(false); setResultReady(true); }}>← Results</button>
-						/* Offline: "menu" is the Local Games hub, and leaving just closes the
-						   game (the save persists) — no socket to tear down, no server forfeit.
-						   `local` re-words both rows; see GameMenu in shared/lobby.jsx. A JSX
-						   `{/* … *​/}` comment is not legal here: this is the expression half of
-						   a ternary, not JSX children. */
-						: <GameMenu local={!!offline}
+					title={puzzles ? "Spender Puzzles" : reviewChrome ? "Spender — Review" : "Spender"}
+					compact onBack={puzzles ? onExit : () => { setReplayTurn(null); setReviewing(false); setResultReady(true); }}
+					menu={puzzles || reviewChrome ? null
+						: <GameMenu offline={!!offline} deletes={!!offline}
 								onLeave={offline ? onExit : goToMenu}
 								onRules={() => setShowRules(true)}
 								onAbandon={() => setConfirmAbandon(true)} />}

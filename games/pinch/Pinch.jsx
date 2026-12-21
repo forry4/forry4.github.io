@@ -308,7 +308,7 @@ function GameView({ room, myId, connected, onMove, onExit, onRules, onAbandon })
       <div className="fg-panel pi-result-card"><span className="fg-label pi-result-kicker">{game.result === "concession" ? "TABLE CLOSED" : game.winner ? "FINAL RING" : "EVEN POSITION"}</span>
         <h2>{game.winner ? `${game.players?.[game.winner] || "Player"} wins` : "Draw"}</h2>
         <p>{Object.entries(game.removed || {}).map(([pid, score]) => `${game.players?.[pid] || pid} ${score}`).join(" · ")}</p>
-        <button type="button" className="btn btn-gold pi-primary" onClick={onExit}>Return to lobby</button>
+        <button type="button" className="btn btn-gold pi-primary" onClick={onExit}>Back to lobby</button>
       </div>
     </div>}
   </div>;
@@ -476,7 +476,7 @@ export default function Pinch({ myId, authUser, onExit }) {
 
   if (!roomData) return <div className="app pinch pi-connecting fg-table" style={ACCENT}><style>{styles}</style>
     <LobbyHeader title="Pinch" onBack={leaveToLobby} /><div><span className="pi-mark-ring" /><h1>{toast ? "That table stayed closed." : "Aligning the board…"}</h1>
-      <p role="status">{toast || "Connecting to the authoritative game state."}</p><button type="button" className="btn btn-gold pi-primary" onClick={leaveToLobby}>Return to lobby</button></div>{rulesModal}</div>;
+      <p role="status">{toast || "Connecting to the authoritative game state."}</p><button type="button" className="btn btn-gold pi-primary" onClick={leaveToLobby}>Back to lobby</button></div>{rulesModal}</div>;
 
   if (!roomData.game) return <div className="app pinch" style={ACCENT}><style>{styles}</style>
     <WaitingRoom game="pinch" roomId={roomData.room_id} players={roomData.players}

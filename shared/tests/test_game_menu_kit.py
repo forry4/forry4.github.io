@@ -34,10 +34,8 @@ KIT = ROOT / "shared" / "lobby.jsx"
 # literal before, and each is a thing a new game would otherwise re-type slightly
 # differently. They may appear in `shared/lobby.jsx` and nowhere else.
 ROW_LABELS = (
-    "Return to menu",
     "View rules",
     "Abandon game",
-    "Back to Local Games",
     "Delete game",
 )
 

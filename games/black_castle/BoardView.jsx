@@ -382,7 +382,7 @@ function Influence({ game, names }) {
 function Results({ game, names, onExit }) {
   const scored = Object.keys(game.scores || {}).length > 0;
   const ranked = [...game.turn_order].sort((a, b) => (game.scores?.[b] || 0) - (game.scores?.[a] || 0));
-  return <section className="bc-result"><Icon name="points" /><span className="fg-label bc-kicker">{scored ? "THE FINAL BELL" : "TABLE CLOSED"}</span><h2>{scored ? `${names[game.winner]} wins the castle.` : "This game ended early."}</h2><p>{scored ? "Three rounds. Nine turns. A legacy written in lantern light." : "A player left the castle before final scoring."}</p>{scored && <ol>{ranked.map((pid, i) => <li key={pid}><span><small>{i + 1}.</small> {names[pid]}</span><b>{game.scores[pid]}<small> points</small></b></li>)}</ol>}<button className="btn btn-gold bc-primary" onClick={onExit}>Return to lobby <Icon name="arrow" /></button></section>;
+  return <section className="bc-result"><Icon name="points" /><span className="fg-label bc-kicker">{scored ? "THE FINAL BELL" : "TABLE CLOSED"}</span><h2>{scored ? `${names[game.winner]} wins the castle.` : "This game ended early."}</h2><p>{scored ? "Three rounds. Nine turns. A legacy written in lantern light." : "A player left the castle before final scoring."}</p>{scored && <ol>{ranked.map((pid, i) => <li key={pid}><span><small>{i + 1}.</small> {names[pid]}</span><b>{game.scores[pid]}<small> points</small></b></li>)}</ol>}<button className="btn btn-gold bc-primary" onClick={onExit}>Back to lobby <Icon name="arrow" /></button></section>;
 }
 
 export default function BoardView({ roomData, myId, sendMove, onExit, onRules, onAbandon, connected, styles }) {

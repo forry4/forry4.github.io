@@ -1751,7 +1751,7 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
   };
   const leaveToLobby = () => {
     // Offline: there is no CoC lobby — every exit path (Leave / Back to lobby /
-    // Return to menu) hands back to the shell, which shows the Local-vs-AI hub.
+    // Back to Offline) hands back to the shell, which shows the Offline page.
     // The save persists; the boot effect's cleanup token cancels any bot loop.
     if (offlineRef.current) { onExit?.(); return; }
     setConnecting(false);
@@ -2286,7 +2286,7 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
               breakdowns={breakdowns} winnerPid={w} projected={false} />
             <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
               <button className="coc-btn outline" onClick={() => setReviewing(true)}>Review game</button>
-              <button className="coc-btn gold" onClick={leaveToLobby}>Back to lobby</button>
+              <button className="coc-btn gold" onClick={leaveToLobby}>{offline ? "Back to Offline" : "Back to lobby"}</button>
             </div>
           </div>
         </div>
@@ -2410,17 +2410,18 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
   return (
     <div className="coc fg-table" style={{ "--lby-accent": GAME_ACCENTS.coc }}><style>{css}</style>
       <LobbyHeader title="Castles of Crimson"
-        menu={over
-          ? <button className="lby-back" onClick={() => setReviewing(false)}>← Results</button>
-          : <GameMenu onLeave={leaveToLobby} onRules={() => setShowRules(true)} onAbandon={() => setConfirmAbandon(true)} />}
+        compact onBack={() => setReviewing(false)}
+        menu={over ? null
+          /* Offline, abandoning only ever left with the game saved, which is the first row. */
+          : <GameMenu offline={!!offline} onLeave={leaveToLobby} onRules={() => setShowRules(true)}
+              onAbandon={offline ? null : () => setConfirmAbandon(true)} />}
         user={<div className="coc-top-abandon">
             {!over && confirmAbandon && (
               <>
-                <span className="coc-card-meta">{offline ? "Leave this game? The save stays on this device." : "Abandon game?"}</span>
+                <span className="coc-card-meta">Abandon game?</span>
                 <button className="coc-btn crimson sm" onClick={() => {
-                  if (offline) { setConfirmAbandon(false); onExit?.(); return; }
                   send({ action: "abandon" }); setConfirmAbandon(false);
-                }}>{offline ? "Yes, leave" : "Yes, resign"}</button>
+                }}>Yes, resign</button>
                 <button className="coc-btn ghost sm" onClick={() => setConfirmAbandon(false)}>No</button>
               </>
             )}

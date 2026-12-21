@@ -609,7 +609,7 @@ function GameView({ room, myId, connected, onMove, onExit, onRules, onAbandon, e
         </table>
         <div className="pm-result-actions">
           <button type="button" className="btn btn-outline pm-btn" onClick={() => setShowResult(false)}>View the table</button>
-          <button type="button" className="btn btn-gold pm-btn primary" onClick={onExit}>Return to lobby</button>
+          <button type="button" className="btn btn-gold pm-btn primary" onClick={onExit}>Back to lobby</button>
         </div>
       </div>
     </div>}
@@ -800,7 +800,7 @@ export default function PipMarket({ myId, authUser, onExit }) {
     <div className="pm-connecting-in"><div className="pm-connecting-dice"><Die face={3} /><Die face={5} /></div>
       <h1>{toast ? "That table stayed closed." : "Setting up the stalls…"}</h1>
       <p role="status">{toast || "Connecting to the market."}</p>
-      <button type="button" className="btn btn-gold pm-btn primary" onClick={leaveToLobby}>Return to lobby</button></div>
+      <button type="button" className="btn btn-gold pm-btn primary" onClick={leaveToLobby}>Back to lobby</button></div>
     {rulesModal}</div>;
 
   if (!roomData.game) {

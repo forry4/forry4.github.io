@@ -119,12 +119,14 @@ export function LobbyUser({ user, profile = true }) {
 // shows a single ☰ dropdown once you are at a board, never a row of Back/Rules
 // buttons. Pass `menu={<GameMenu onLeave={…} onRules={…} />}` there and `onBack`/`onRules` in
 // the lobby, where a plain Back is right.
-export function LobbyHeader({ onBack, backLabel = "← Back", title, onTitle, onRules, rulesLabel = "Rules", user, menu, className = "", page = false, children }) {
+// The button at the left always says "← Back", wherever it goes; there is no prop to reword
+// it. `compact` is the short in-game bar, for a board that has a Back instead of the menu.
+export function LobbyHeader({ onBack, title, onTitle, onRules, rulesLabel = "Rules", user, menu, compact = !!menu, className = "", page = false, children }) {
 	const bar = (
-		<div className={`lby-header${menu ? " lby-bar-game" : ""}${className ? ` ${className}` : ""}`}>
+		<div className={`lby-header${compact ? " lby-bar-game" : ""}${className ? ` ${className}` : ""}`}>
 			<div className="lby-head-left">
 				{menu || <>
-					{onBack && <button className="lby-back" onClick={onBack}>{backLabel}</button>}
+					{onBack && <button className="lby-back" onClick={onBack}>← Back</button>}
 					{onRules && <button className="lby-headbtn" onClick={onRules}>{rulesLabel}</button>}
 				</>}
 			</div>
@@ -988,7 +990,7 @@ export function CmSeg({ options, value, onChange, wrap = false }) {
 // looks for the way out. A game now passes three callbacks and cannot express
 // the drift.
 //
-// The rows are Return to menu / View rules / Abandon game, in that order, and
+// The rows are Back to lobby / View rules / Abandon game, in that order, and
 // the third is the destructive one so it is painted as such and sits last. A
 // row whose handler is absent is dropped, which is how a game omits an action:
 //   • Where Wolf has NO Abandon and that is deliberate, not an oversight. Its
@@ -998,19 +1000,17 @@ export function CmSeg({ options, value, onChange, wrap = false }) {
 //   • Every game with an `over` state passes `onAbandon={over ? null : …}` —
 //     there is nothing to abandon once the result is on the board.
 //
-// `local` is the ONE variant, and it is a named mode rather than free-text
-// labels precisely so it cannot become a re-theming hook: in the offline hub the
-// destination really is Local Games rather than the site menu, and the action
-// really is deleting a local save rather than forfeiting to an opponent. Saying
-// "Abandon game" there would describe a server the tab is not talking to.
+// `offline` and `deletes` are named modes rather than free-text labels, so they cannot become a
+// re-theming hook. Offline there is no lobby: the way out is the Offline page. `deletes` is
+// Spender's offline game, whose last row removes the save instead of forfeiting.
 export const gameMenuCss = _gameMenuCssText;
 
-export function GameMenu({ onLeave, onRules, onAbandon, local = false,
+export function GameMenu({ onLeave, onRules, onAbandon, offline = false, deletes = false,
 	align = "left", label = "Menu" }) {
 	const items = [
-		{ label: local ? "Back to Local Games" : "Return to menu", icon: "←", onClick: onLeave },
+		{ label: offline ? "Back to Offline" : "Back to lobby", icon: "←", onClick: onLeave },
 		{ label: "View rules", icon: "📖", onClick: onRules },
-		{ label: local ? "Delete game" : "Abandon game", icon: "⚑", danger: true, onClick: onAbandon },
+		{ label: deletes ? "Delete game" : "Abandon game", icon: "⚑", danger: true, onClick: onAbandon },
 	].filter((it) => it.onClick);
 	return <GameMenuChrome items={items} align={align} label={label} />;
 }
@@ -1215,7 +1215,7 @@ export function WaitingRoom({
 		: (!canStart && blockedLabel) ? blockedLabel : startLabel;
 	return (
 		<div className="lby-page">
-			<LobbyHeader onBack={onLeave} backLabel="← Back to lobby" onRules={onRules}
+			<LobbyHeader onBack={onLeave} onRules={onRules}
 				user={<LobbyUser user={user} profile={false} />} />
 			<div className="wr-in">
 				{/* A game's own strip above the panel — Where Wolf's reconnect prompt is

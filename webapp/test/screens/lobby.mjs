@@ -713,7 +713,7 @@ export async function extrasBar(log) {
 		else { shell.push(`extrasBar: ${name}`); log(`  FAIL ${name}  ${detail}`); }
 	};
 	const PAGES = { books: "Books", notes: "Notes", bridge: "Bridge", bggfilter: "BGG Filter", steamfilter: "Steam Filter",
-		animefilter: "Anime Filter", lolstats: "LoL Stats", astral: "Astral Ascent Guide", boxpuzzles: "Box Puzzles" };
+		animefilter: "Anime Filter", lolstats: "LoL Stats", astral: "Astral Ascent Guide", boxpuzzles: "Box Puzzles", offline: "Offline" };
 	const TABBED = ["bridge", "lolstats", "astral"];
 	for (const width of [1280, 390]) {
 		const ctx = await browser.newContext({ viewport: { width, height: 700 } });
@@ -754,6 +754,19 @@ export async function extrasBar(log) {
 		all("nothing scrolls sideways and the current tab is in view", (s) => s.sideways <= 0 && s.tabIn);
 		check(`${width}px: the tab strip looks the same on the pages that have one`, TABBED.every((id) => seen[id].tabs && seen[id].tabs === seen.lolstats.tabs),
 			TABBED.map((id) => seen[id].tabs).join(" || "));
+		// A puzzle is a board, so it has the slim bar; its way out says the same as everyone's.
+		const page = await ctx.newPage();
+		await page.goto(`http://localhost:${PORT}/puzzles`, { waitUntil: "load" });
+		await page.waitForSelector(".game .gem-stack", { timeout: 20_000 }).catch(() => {});
+		const puz = await page.evaluate(() => {
+			const bar = document.querySelector(".lby-bar-game"), r = [...(bar?.querySelectorAll("button") || [])].map((b) => b.getBoundingClientRect());
+			return { back: bar?.querySelector(".lby-back")?.textContent, title: bar?.querySelector(".lby-title")?.textContent, buttons: r.length,
+				off: r.some((a) => a.left < 0 || a.right > innerWidth), hit: r.some((a, i) => r.some((b, k) => k > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)) };
+		});
+		check(`${width}px: a puzzle's bar says Back and Spender Puzzles, with every button clear`,
+			puz.back === "← Back" && puz.title === "Spender Puzzles" && puz.buttons === 6 && !puz.off && !puz.hit, JSON.stringify(puz));
+		if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/puz-${width}.png` });
+		if (process.env.SHOT) { await page.goto(`http://localhost:${PORT}/offline`); await page.waitForTimeout(900); await page.screenshot({ path: `${process.env.SHOT}/off-${width}.png` }); }
 		check(`${width}px: no page errors`, !errors.length, errors[0]);
 		await ctx.close();
 	}
@@ -1216,7 +1229,7 @@ export async function waitingRoomKit(log) {
 
 		const back = (await page.locator(".lby-back").first().innerText().catch(() => "")).trim();
 		check(`${room.id} offers the one way out, spelled the one way`,
-			back === "← Back to lobby", `says ${JSON.stringify(back)}`);
+			back === "← Back", `says ${JSON.stringify(back)}`);
 
 		measured[room.id] = await page.evaluate(() => {
 			const read = (sel, props) => {

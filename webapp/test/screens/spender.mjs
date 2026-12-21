@@ -469,8 +469,8 @@ export async function spenderMoments(log) {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await button("Latest").click().catch(() => {});
 	check("Latest returns to the final board", await says() === "Final" && (await cards()) === end, await says());
-	await action(/Results$/).click().catch(() => {});
-	check("Results returns to the score", await sees(page.locator(".score-row.winner")));
+	await page.locator(".game-nav .lby-back").click().catch(() => {});
+	check("Back returns to the score", await sees(page.locator(".score-row.winner")));
 	check("no page errors through the end of a game", errors.length === 0, errors.join(" | ").slice(0, 300));
 	await ctx.close();
 }

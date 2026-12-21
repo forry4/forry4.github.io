@@ -118,7 +118,7 @@ export async function offlineRead(log) {
 	const puzzled = await has(".game", 25_000) && /PUZZLE/i.test(await page.locator("#root").innerText().catch(() => ""));
 	check("Spender Puzzles opens from the hub (the bank is a static file now)", puzzled);
 	check("...and leaving it returns to the hub",
-		await backToHub("button:has-text('← Puzzles')"), page.url());
+		await backToHub(".game-nav .lby-back"), page.url());
 
 	// ── the backend goes away ──
 	await page.route(`http://localhost:${API_PORT}/**`, (r) => r.abort());

@@ -204,8 +204,8 @@ export default function OfflineHub({ css, myId, authUser, downloads, setup, onSe
 	return (
 		<>
 			<style>{css}</style>
-			<div className="app" style={{ "--lby-accent": "#7fb069" }}>
-				<LobbyHeader
+			<div className="app">
+				<LobbyHeader page
 					onBack={onExit}
 					title="Offline"
 					user={<LobbyUser user={authUser} profile={false} />}

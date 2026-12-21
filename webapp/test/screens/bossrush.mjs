@@ -477,7 +477,7 @@ export async function bossRushCoop(log) {
 		for (const p of both) await p.getByText("The run was ended.").waitFor();
 		// Out of the room and onto the menu: the pair is on the co-op board, not the solo one.
 		await host.getByRole("button", { name: "Back to room" }).click();
-		await host.getByRole("button", { name: /Back to lobby/ }).click();
+		await host.locator(".lby-back").click();
 		await host.waitForURL(/\/bossrush$/);
 		const row = host.locator(".br-board tbody tr").filter({ hasText: times[0] });
 		await row.first().waitFor();

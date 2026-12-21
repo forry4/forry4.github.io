@@ -1550,7 +1550,7 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
                   if (localStorage.getItem("duel_roomId") === roomId) localStorage.removeItem("duel_roomId");
                 } catch {}
                 leaveToLobby();
-              }}>{offline ? "Back to Local vs AI" : "Back to lobby"}</button>
+              }}>{offline ? "Back to Offline" : "Back to lobby"}</button>
             </div>
           </div>
         </div>
@@ -1753,12 +1753,10 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
       {reconnecting && !connected && !reviewOnly && <div className="duel-reconnbar">Reconnecting…</div>}
       {/* Abandon only exists for a LIVE game you're still playing. */}
       <LobbyHeader className="duel-topbar" title="Spender Duel"
-        menu={<GameMenu onLeave={leaveToLobby} onRules={() => setShowRules(true)}
-          onAbandon={(!over && !reviewOnly && !replaySnapshots) ? () => setConfirmAbandon(true) : null} />}
-        user={<>
-          {replaySnapshots && <span className="duel-review-badge">Review</span>}
-          {replaySnapshots && !reviewOnly && <button className="btn btn-outline btn-sm" onClick={exitReview}>Exit review</button>}
-        </>} />
+        compact onBack={reviewOnly ? leaveToLobby : exitReview}
+        menu={replaySnapshots || reviewOnly ? null : <GameMenu offline={!!offline} onLeave={leaveToLobby} onRules={() => setShowRules(true)}
+          onAbandon={!over ? () => setConfirmAbandon(true) : null} />}
+        user={replaySnapshots && <span className="duel-review-badge">Review</span>} />
       {renderReplayBar()}
       <div className={`duel-cols${replaySnapshots ? " reviewing" : ""}`}>
         <div className="duel-col-cards">{renderPyramid()}</div>

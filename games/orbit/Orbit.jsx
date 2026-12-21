@@ -1307,7 +1307,7 @@ export default function Orbit({ myId, authUser, onExit }) {
 
       {over && <section className="fg-panel fg-lit or-result">
         <h1>{winnerName ? `${winnerName} wins${victoryCondition(game) ? ` by ${victoryCondition(game)}` : ""}` : "The Agent supply was exhausted"}</h1>
-        <button type="button" className="btn btn-gold or-result-btn" onClick={leaveToLobby}>Return to lobby</button>
+        <button type="button" className="btn btn-gold or-result-btn" onClick={leaveToLobby}>Back to lobby</button>
       </section>}
 
       {game.phase === "mulligan" && isMyTurn && <section className="fg-panel fg-lit or-mulligan">

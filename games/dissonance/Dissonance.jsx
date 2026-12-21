@@ -2549,7 +2549,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
        viewport so the board never scrolls. */
     <div className={`dis dis-game fg-table${cardPts(game) ? " dis-cardpts" : ""}`}>
       <style>{styles}</style>
-      <LobbyHeader title="Dissonance" menu={<OddMenu onLeave={leaveToLobby}
+      <LobbyHeader title="Dissonance" menu={<OddMenu offline={!!offline} onLeave={leaveToLobby}
         onRules={() => setShowRules(true)}
         onAbandon={game.phase !== "over" ? () => setConfirmAbandon(true) : null} />}
         user={authUser?.name ? <span className="lby-head-name">{authUser.name}</span> : null} />
@@ -3149,7 +3149,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
                 it was closed where it stood. Nothing was scored. Start a new
                 game from the lobby.
               </div>
-              <button className="btn btn-gold dis-gobtn" onClick={leaveToLobby}>Back to lobby</button>
+              <button className="btn btn-gold dis-gobtn" onClick={leaveToLobby}>{offline ? "Back to Offline" : "Back to lobby"}</button>
             </div>
           ) : (game.phase === "over" && !heldTrick) ? (
             <div className="dis-result">
@@ -3434,10 +3434,10 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
                   <button className="btn btn-gold dis-gobtn" onClick={() => doMove({
                     kind: "next_round", round: res.round,
                   })}>Next round</button>
-                  <button className="btn btn-ghost" onClick={leaveToLobby}>Back to lobby</button>
+                  <button className="btn btn-ghost" onClick={leaveToLobby}>{offline ? "Back to Offline" : "Back to lobby"}</button>
                 </div>
               ) : (
-                <button className="btn btn-gold dis-gobtn" onClick={leaveToLobby}>Back to lobby</button>
+                <button className="btn btn-gold dis-gobtn" onClick={leaveToLobby}>{offline ? "Back to Offline" : "Back to lobby"}</button>
               )}
             </div>
           ) : (
@@ -3830,11 +3830,11 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
 
 /** The in-game ☰. Every game uses this shape rather than a row of buttons in
  *  the header — Dissonance was the last one still showing Back + Rules. */
-function OddMenu({ onLeave, onRules, onAbandon }) {
+function OddMenu({ offline, onLeave, onRules, onAbandon }) {
   return (
     // Only for a live game you are still in — the caller passes a null
     // `onAbandon` otherwise, and the shared menu drops the row.
-    <GameMenu onLeave={onLeave} onRules={onRules} onAbandon={onAbandon} />
+    <GameMenu offline={offline} onLeave={onLeave} onRules={onRules} onAbandon={onAbandon} />
   );
 }
 
