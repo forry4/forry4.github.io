@@ -43,8 +43,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const onlyArg = process.argv.find((arg) => arg.startsWith("--only="));
 const ONLY_BLOCKS = (onlyArg?.slice("--only=".length) || process.env.SCREENS_ONLY || "")
 	.split(",").map((name) => name.trim()).filter(Boolean);
-/* SHARDS (owner's ask, 2026-11-21): CI runs this file on three machines at once with
- * SCREENS_SHARD=1/3, 2/3, 3/3 (deploy-pages.yml), and each runs its share of BOTH
+/* SHARDS (owner's ask, 2026-11-21): CI runs this file on five machines at once with
+ * SCREENS_SHARD=1/5 ... 5/5 (deploy-pages.yml; three until 2026-12-21), and each runs its share of BOTH
  * lanes — so lane A's rule (pools and timing checks never share a machine with each
  * other) holds per machine exactly as it did on one. Shares are balanced by the
  * seconds each block took on a full run (BLOCK_SECONDS, near the lanes; a block not
@@ -135,7 +135,7 @@ function newestSourceMtime() {
 	const skipDirs = new Set(["node_modules", "dist", "__pycache__", "tests", "test-results"]);
 	// Only what can actually reach the bundle. Walking every file under games/
 	// would drag in the AI model blobs and training data for no signal.
-	const exts = /\.(jsx?|mjs|css|html|json|svg|png|jpe?g|woff2?|wasm|bin)$/i;
+	const exts = /\.(jsx?|mjs|css|html|json|svg|png|webp|jpe?g|woff2?|wasm|bin)$/i;
 	const walk = (dir) => {
 		let entries;
 		try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }

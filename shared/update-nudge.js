@@ -13,7 +13,7 @@
  * compatibility window is the vulnerability.
  *
  * HOW: the build emits `version.json` next to the bundle containing the same ids
- * that are compiled into this file (see webapp/vite.config.js): `build`, the commit,
+ * that index.html sets on the page (see webapp/vite.config.js): `build`, the commit,
  * and `app`, a hash of what the bundle is built from. The banner compares `app`.
  * The commit moves on every deploy, and the price, LoL and anime refresh jobs each
  * deploy a new data file several times a day, so comparing the commit asked every

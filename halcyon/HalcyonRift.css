@@ -738,15 +738,15 @@ button.hr-forge-card:hover{border-color:#f08a80}
 .hr-vault-fams .hr-chip .hr-item-icon + span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .hr-vault-tools{gap:5px}
 .hr-furnace{display:grid;grid-template-columns:1fr 1fr;min-height:140px;
-  background:linear-gradient(90deg,transparent 20%,#151b2e 57%),url("./furnace.png") left center/65% auto no-repeat;
+  background:linear-gradient(90deg,transparent 20%,#151b2e 57%),url("./furnace.webp") left center/65% auto no-repeat;
   border:1px solid #604a46;border-radius:6px;overflow:auto}
 .hr-furnace>div{grid-column:2;align-self:center;text-align:center;padding:16px}
 .hr-furnace strong{display:block;color:#ffe5af;margin:10px auto 4px}
 .hr-forge-socket{display:inline-grid;place-items:center;background:#080f1e;border:1px dashed #b8ab90;border-radius:6px;width:62px;aspect-ratio:1}
 .hr-forge-socket img{opacity:.4;width:80%}
-.hr-rift-preview{background:linear-gradient(90deg,#10152555,#101525f2 26% 76%,#101525a6),url("./shore.png") center/cover}
+.hr-rift-preview{background:linear-gradient(90deg,#10152555,#101525f2 26% 76%,#101525a6),url("./shore.webp") center/cover}
 .hr-rift-preview.realm-fracture{background:radial-gradient(ellipse at left,#534285,#17132c 66%)}
-.hr-rift-preview.realm-ashen{background:linear-gradient(90deg,#2f142986,#161327f5 27% 75%,#301721aa),url("./furnace.png") center/cover}
+.hr-rift-preview.realm-ashen{background:linear-gradient(90deg,#2f142986,#161327f5 27% 75%,#301721aa),url("./furnace.webp") center/cover}
 .hr-rift-preview .hr-rift-loot-icon{width:64px;gap:2px;padding:3px;color:#ffdfa7;font:inherit;font-size:.72rem}
 .hr-rift-preview .hr-rift-loot-icon img{width:38px}
 .hr-rift-commit .hr-mod-sum[hidden]{display:none}

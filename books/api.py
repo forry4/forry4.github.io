@@ -22,12 +22,14 @@ The route handlers are thin wrappers around pure functions (`fetch_books`,
 `can_user_edit`, `replace_books`) that take a sqlite connection, so they can be
 unit-tested against an in-memory DB without standing up the web server.
 """
+import hashlib
 import os
 import time
 import random
 import string
 
-from fastapi import Depends, Query
+from fastapi import Depends, Header, Query
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 
@@ -401,17 +403,28 @@ def setup_books(app, get_db_conn, get_user_by_session, token_resolver=None) -> N
     resolve_token = token_resolver or _default_token_resolver
 
     @app.get("/books")
-    def get_books(token: str | None = Depends(resolve_token)):
+    def get_books(token: str | None = Depends(resolve_token),
+                  if_none_match: str | None = Header(default=None)):
         conn = get_db_conn()
         try:
             user = get_user_by_session(token) if token else None
-            return {
+            body = {
                 "ok": True,
                 "books": fetch_books(conn),
                 "can_edit": can_user_edit(conn, user),
             }
         finally:
             conn.close()
+        # The list is ~400KB and rarely changes, so a browser that already has it is told
+        # so (304) instead of being sent it again. The tag is a hash of the ANSWER, so it
+        # covers can_edit too; `no-cache` means "ask every time", so an edit shows at once.
+        res = JSONResponse(body)
+        etag = f'W/"{hashlib.sha256(res.body).hexdigest()[:32]}"'
+        headers = {"ETag": etag, "Cache-Control": "private, no-cache", "Vary": "Authorization"}
+        if if_none_match and etag in (t.strip() for t in if_none_match.split(",")):
+            return Response(status_code=304, headers=headers)
+        res.headers.update(headers)
+        return res
 
     @app.put("/books")
     def put_books(payload: BooksPayload, token: str | None = Depends(resolve_token)):

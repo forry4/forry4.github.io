@@ -81,14 +81,15 @@ permissions:
 # The visible cost: a superseded push shows a "cancelled" run on main. That is the
 # feature working, not a failure — the newer run carries the coverage.
 #
-# THE RENDER GATE RUNS ON THREE MACHINES AT ONCE (owner's ask, 2026-11-21). It was
-# 6m43s of an 8m16s deploy on one runner; `SCREENS_SHARD=i/3` hands each runner a
-# third of every lane (webapp/test/screens.mjs balances them by measured time and
-# proves the three shares cover every block exactly once). Same blocks, same lanes,
-# same assertions — only the wall clock changes. Shard 1 also carries the unit tests
-# and smoke, which are seconds. The production bundle is built by its own job IN
-# PARALLEL with the gates, and deploy needs all of them, so nothing ships unless
-# every shard is green.
+# THE RENDER GATE RUNS ON FIVE MACHINES AT ONCE. It was 6m43s of an 8m16s deploy on one
+# runner; `SCREENS_SHARD=i/5` hands each runner a fifth of every lane
+# (webapp/test/screens.mjs balances them by measured time and proves the shares cover
+# every block exactly once). Same blocks, same lanes, same assertions — only the wall
+# clock changes. It was three (2026-11-21) until the suite grew back to ~3 minutes a
+# shard; past six, single long blocks set the time and more machines stop helping. The
+# unit tests and smoke have their own job (`quick`): on shard 1 they made it the slowest.
+# The production bundle is built by its own job IN PARALLEL with the gates, and deploy
+# needs all of them, so nothing ships unless every one is green.
 
 jobs:
   gates:
@@ -103,9 +104,9 @@ jobs:
       # Every shard reports: a failure in one must not hide a second failure in another.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     concurrency:
-      # Per shard: one shared group would have the three shards cancel EACH OTHER.
+      # Per shard: one shared group would have the shards cancel EACH OTHER.
       group: pages-gates-${{ matrix.shard }}
       cancel-in-progress: true
     steps:
@@ -163,14 +164,6 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('webapp/package-lock.json') }}
 
-      # Unit tests for the shared JS modules (router, lobby history, seat leave,
-      # bot-tier labels). Plain `node --test`, no browser and no build, so it runs
-      # first and fails in seconds. One shard is enough.
-      - name: Unit tests (shared JS modules)
-        if: matrix.shard == 1
-        working-directory: webapp
-        run: npm run test:unit
-
       # NO `--with-deps`, on purpose. The apt half cannot be cached (each run is a
       # fresh VM, so system packages never persist — conditioning it on the browser
       # cache would be incoherent), and it spent ~6s per run installing libraries
@@ -182,14 +175,6 @@ jobs:
       - name: Install browser
         working-directory: webapp
         run: npx playwright install chromium
-
-      # Gate the deploy: build the app, load it in a headless browser, and fail if
-      # the page is blank / throws (e.g. a stray backtick in the CSS template). Its
-      # throwaway build never ships — the `build` job makes the bundle that does.
-      - name: Smoke test (app must render, no blank page)
-        if: matrix.shard == 1
-        working-directory: webapp
-        run: npm run smoke
 
       # The REAL render gate. `smoke` never plays a game or opens a working socket,
       # so a mount-time crash in any game passes it green. This boots the actual
@@ -212,21 +197,15 @@ jobs:
 
       # `screens` builds the app itself, and it must — a build that FAILS leaves the
       # previous working dist/ in place, so skipping it would let a broken change
-      # sail through green. On shard 1 the smoke step above just built the SAME
-      # bundle, so this hands that one over rather than repeating it. It is opt-in
-      # AND verified: screens re-builds anyway unless dist/ is newer than every
-      # source file it is built from, so the invariant holds by construction and
-      # not by trusting whoever set the variable.
-      - name: Game-screen render gate (real backend), shard ${{ matrix.shard }} of 3
+      # sail through green. It takes about four seconds.
+      - name: Game-screen render gate (real backend), shard ${{ matrix.shard }} of 5
         if: steps.screen_scope.outputs.scope == 'full' || matrix.shard == 1
         working-directory: webapp
-        env:
-          SCREENS_REUSE_BUILD: '1'
         run: |
           if [ "${{ steps.screen_scope.outputs.scope }}" = "orbit" ]; then
             npm run screens:orbit
           else
-            SCREENS_SHARD='${{ matrix.shard }}/3' npm run screens
+            SCREENS_SHARD='${{ matrix.shard }}/5' npm run screens
           fi
 
       - name: Save failed render-gate measurements
@@ -241,12 +220,55 @@ jobs:
       - name: Validation summary
         if: always()
         run: |
-          echo "## Pages validation, shard ${{ matrix.shard }} of 3" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Pages validation, shard ${{ matrix.shard }} of 5" >> "$GITHUB_STEP_SUMMARY"
           echo "- Render-gate scope: \`${{ steps.screen_scope.outputs.scope || 'not reached' }}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Local pushes run a targeted gate (webapp/test/affected.mjs); this workflow is the authoritative browser gate." >> "$GITHUB_STEP_SUMMARY"
 
+  quick:
+    # The checks that take seconds, side by side with the shards.
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: pages-quick
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+
+      - name: Install dependencies
+        working-directory: webapp
+        run: npm ci
+
+      # Unit tests for the shared JS modules (router, lobby history, seat leave,
+      # bot-tier labels). Plain `node --test`, no browser and no build, so it runs
+      # first and fails in seconds.
+      - name: Unit tests (shared JS modules)
+        working-directory: webapp
+        run: npm run test:unit
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('webapp/package-lock.json') }}
+
+      - name: Install browser
+        working-directory: webapp
+        run: npx playwright install chromium
+
+      # Gate the deploy: build the app, load it in a headless browser, and fail if
+      # the page is blank / throws (e.g. a stray backtick in the CSS template). Its
+      # throwaway build never ships — the `build` job makes the bundle that does.
+      - name: Smoke test (app must render, no blank page)
+        working-directory: webapp
+        run: npm run smoke
+
   build:
-    # The bundle that ships, built while the gates run (deploy needs both).
+    # The bundle that ships, built while the gates run (deploy needs all of them).
     runs-on: ubuntu-24.04
     concurrency:
       group: pages-build
@@ -294,7 +316,7 @@ jobs:
 
   deploy:
     # Nothing ships unless every gate shard AND the build are green.
-    needs: [gates, build]
+    needs: [gates, quick, build]
     runs-on: ubuntu-24.04
     # Deploys strictly queue and are never cancelled — see the concurrency note at
     # the top of this file.

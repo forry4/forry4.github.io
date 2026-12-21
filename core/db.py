@@ -190,33 +190,71 @@ def _decode(v: dict):
     raise HranaError(f"unknown value type {t!r}")
 
 
-_local = threading.local()
+# Idle keep-alive connections, shared by EVERY thread. They were kept per thread, and a
+# request runs on whichever pool thread is free, so the requests of one page load each
+# opened their own TCP + TLS connection to Turso while warm ones sat unused on other
+# threads. Shared, the /health ping a page sends as it loads leaves a warm connection
+# for the lobby fetch behind it. A connection is REMOVED while in use, so two threads
+# can never write to the same one.
+_pool: dict[tuple[str, str], list[tuple[http.client.HTTPConnection, float]]] = {}
+_pool_lock = threading.Lock()
+_POOL_MAX = 8              # idle connections kept per host
+_ssl_ctx: ssl.SSLContext | None = None
+
+
+def _ssl_context() -> ssl.SSLContext:
+    """One context for the process: building it parses the whole CA bundle."""
+    global _ssl_ctx
+    if _ssl_ctx is None:
+        _ssl_ctx = ssl.create_default_context()     # a race only builds a spare
+    return _ssl_ctx
+
+
+def _take_conn(key):
+    """The most recently used idle connection still young enough to trust, or None."""
+    now, expired, found = time.monotonic(), [], None
+    with _pool_lock:
+        idle = _pool.get(key) or []
+        while idle and now - idle[0][1] >= _KEEPALIVE_IDLE:     # oldest first
+            expired.append(idle.pop(0)[0])
+        if idle:
+            found = idle.pop()[0]
+    for c in expired:
+        c.close()
+    return found
+
+
+def _give_conn(key, conn) -> None:
+    with _pool_lock:
+        idle = _pool.setdefault(key, [])
+        # Stamped inside the lock, so the list stays ordered oldest to newest.
+        idle.append((conn, time.monotonic()))
+        spare = idle.pop(0)[0] if len(idle) > _POOL_MAX else None
+    if spare is not None:
+        spare.close()
 
 
 def _post(url: str, token: str | None, body: dict) -> dict:
-    """POST one pipeline on this thread's keep-alive connection to the host.
+    """POST one pipeline on a pooled keep-alive connection to the host.
 
     A reused connection the server has already dropped is the one failure that is
     retried (once, on a fresh connection): the request either never left or the
     server closed without answering, which is the idle keep-alive race."""
     u = urllib.parse.urlsplit(url)
     key = (u.scheme, u.netloc)
-    pool = getattr(_local, "pool", None)
-    if pool is None:
-        pool = _local.pool = {}
     payload = json.dumps(body).encode()
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     path = (u.path.rstrip("/") or "") + "/v2/pipeline"
     for attempt in (0, 1):
-        conn, last = pool.pop(key, (None, 0.0))
-        reused = conn is not None and time.monotonic() - last < _KEEPALIVE_IDLE
-        if conn is not None and not reused:
-            conn.close()
+        # The retry never takes a pooled connection: if one was dropped, so probably
+        # were its neighbours.
+        conn = _take_conn(key) if attempt == 0 else None
+        reused = conn is not None
         if not reused:
             conn = (http.client.HTTPSConnection(u.hostname, u.port, timeout=HRANA_TIMEOUT,
-                                                context=ssl.create_default_context())
+                                                context=_ssl_context())
                     if u.scheme == "https" else
                     http.client.HTTPConnection(u.hostname, u.port, timeout=HRANA_TIMEOUT))
         try:
@@ -234,7 +272,7 @@ def _post(url: str, token: str | None, body: dict) -> dict:
         if resp.status != 200:
             conn.close()
             raise HranaError(f"Hrana: HTTP {resp.status}: {data[:500].decode(errors='replace')}")
-        pool[key] = (conn, time.monotonic())
+        _give_conn(key, conn)
         return json.loads(data)
     raise AssertionError("unreachable")
 

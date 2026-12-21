@@ -91,6 +91,26 @@ function checkFontPreloads() {
 	}
 	console.log(`font-preload guard: OK (all ${faces.length} @font-face files preloaded)`);
 }
+// ── Built bundle: one game's edit must not rename every other game's file ──────
+// A chunk that imports the ENTRY by its hashed name changes whenever the entry does,
+// and the entry changes on every release. With the build id compiled in as well, a
+// returning visitor used to download nearly the whole site after each deploy. The split
+// is in vite.config.js (stableChunks); the page works fine without it, so nothing else
+// here would notice it breaking.
+function checkStableChunks() {
+	const dir = path.join(webappDir, "dist", "assets");
+	const js = readdirSync(dir).filter((f) => f.endsWith(".js"));
+	const html = readFileSync(path.join(webappDir, "dist", "index.html"), "utf8");
+	const entry = html.match(/<script type="module"[^>]*src="[^"]*\/assets\/([^"]+\.js)"/)?.[1];
+	if (!entry || !js.includes(entry) || js.length < 20) throw new Error(`STABLE CHUNKS: no entry chunk found (${entry}, ${js.length} files)`);
+	const importers = js.filter((f) => f !== entry && readFileSync(path.join(dir, f), "utf8").includes(entry));
+	if (importers.length) throw new Error(`STABLE CHUNKS: these import the entry chunk, so every deploy renames them: ${importers.join(", ")}`);
+	const { build, app } = JSON.parse(readFileSync(path.join(webappDir, "dist", "version.json"), "utf8"));
+	if (!app || !html.includes(`__FG_BUILD__=${JSON.stringify(build)}`) || !html.includes(`__FG_APP__=${JSON.stringify(app)}`)) {
+		throw new Error("STABLE CHUNKS: index.html does not carry version.json's build ids");
+	}
+	console.log(`stable-chunks guard: OK (${js.length} files, none imports ${entry})`);
+}
 // SMOKE_PORT overrides it. A leftover `vite preview` from another worktree on this port
 // used to be tested IN PLACE of this build — our own preview is --strictPort, so it
 // exits quietly and waitForServer() then finds the stranger. The run now refuses a
@@ -228,6 +248,7 @@ try {
 	checkCssBackticks();   // source-level guard for the stray-css-backtick blank-page bug
 	checkFontPreloads();   // source-level guard for the un-preloaded-face fallback bug
 	await run("npx", ["vite", "build"], {});
+	checkStableChunks();
 	try {
 		await fetch(url);
 		throw new Error(`port ${PORT} is already serving something — another worktree's preview? ` +

@@ -214,7 +214,8 @@ design: no server row, no history, no sync. Games vs the client-WASM tiers only 
   any route now (root `CLAUDE.md`, "THE FIRST SCREEN NEVER WAITS FOR THE SERVER"); `/offline` also
   skips the background session check. `offlineRef` guards the visibility reconnect exactly like `puzzlingRef`.
 - **Service worker**: source moved to `webapp/sw.js`, emitted by `vite.config.js` with a
-  `__BUILD_ID__`-stamped cache name (each deploy's `activate` drops the old cache). The hub's
+  `__BUILD_ID__`-stamped cache name (each deploy's `activate` drops the old cache, after carrying over the hashed files
+  that did not change). The hub's
   "Download for offline" sends `PRECACHE_OFFLINE` → the SW `cache:"reload"`-fetches the wasm trio +
   fonts (bypassing the ~10-min Pages TTL for the copy that serves offline); runtime policy for
   `/wasm/*` stays network-first. **The search pool only has its wasm after that download or a prior

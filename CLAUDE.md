@@ -816,7 +816,9 @@ covers the logic; each game's wiring is one line).
   storage (S3) error on `POST /boxpuzzles/solve`, a plain-`def` route. Measured: a hung server
   froze the loop >60s through libsql and 0.10s through `http.client`. Hence `_HranaConn`, and
   `test_a_stalled_turso_call_in_a_thread_does_not_freeze_the_loop`. **Never put a DB driver
-  back on the request path without re-running that test against it.** Each Turso request has
+  back on the request path without re-running that test against it.** Its idle keep-alive connections
+  are pooled across ALL threads (2026-12-21); per thread, each request of a page load opened its own TLS
+  connection. One in use is out of the pool, so two threads never share it. Each Turso request has
   a 20s socket timeout (`TURSO_HTTP_TIMEOUT`), so no call can hang forever (libsql's could).
   **What is and is not on the loop now (2026-10-08).** Game WRITES never were: every game's
   `save_game` hands the row to a one-thread `_DB_WRITE_EXEC` (they froze the site only
@@ -1039,8 +1041,8 @@ covers the logic; each game's wiring is one line).
   chunk, and logs no page errors. Proven to work by injecting a mount-time throw into WhereWolf:
   **smoke PASSED, screens FAILED** with the exact TypeError. It builds first on purpose — a failed
   build leaves the previous working `dist/` in place, which once made a broken change look green.
-- **CI runs `screens` on THREE machines at once (2026-11-21): `SCREENS_SHARD=i/3`.** It was 6m43s of an
-  8m16s Pages deploy on one runner. Each shard runs its share of BOTH lanes (so the lane rules below hold
+- **CI runs `screens` on FIVE machines at once (three until 2026-12-21): `SCREENS_SHARD=i/5`.** It was
+  6m43s of an 8m16s Pages deploy on one runner. Unit tests and smoke run in their own `quick` job. Each shard runs its share of BOTH lanes (so the lane rules below hold
   per machine), balanced by `BLOCK_SECONDS` (measured times; a block missing from it counts 10s), and the
   split is checked to cover every block exactly once before anything runs. The production bundle builds
   in its own job alongside, and deploy needs every shard green. Refresh `BLOCK_SECONDS` from a full run's
@@ -1053,7 +1055,7 @@ covers the logic; each game's wiring is one line).
   of a 700ms hold) — two searching blocks at once oversubscribe a 4-core box. Lane A's ORDER matters
   too: the offline blocks run first so the beat block lands in the tail with the machine nearly to
   itself (measured shortest dwell 691–699ms of 700, i.e. the margin is intact) — **on an UNSHARDED
-  run only**: under `SCREENS_SHARD` each share of lane A is ~50s against ~170s of lane B, so beat
+  run only**: under `SCREENS_SHARD` each share of lane A is ~25-50s against ~115s of lane B, so beat
   always runs beside lane B blocks, which is why its dwells are now timed off DOM mutations rather
   than frames (2026-11-25, reliability log). Lane B holds the
   DOM/geometry blocks, which assert settled layout rather than elapsed time. **Forgetting to list a
@@ -1265,8 +1267,9 @@ covers the logic; each game's wiring is one line).
   used to be a `const css = ` \` … \` template literal, where one stray backtick terminated the literal,
   reparsed the rest of the file as a tagged template, and blanked the page — it shipped a blank deploy
   twice. **Do not move CSS back into a JS literal.** The smoke test's backtick guard is kept as a net.
-  `build.cssMinify` is deliberately **false**: keeping the emitted CSS byte-identical made the move
-  provably behaviour-free (worth ~45KB if you ever turn it on deliberately, with a visual check).
+  `build.cssMinify` is **on** (2026-12-21). It was off to keep the move byte-identical, which by then
+  shipped every comment in every sheet: ~176KB gzipped site-wide, 51KB of it in the first load. Turned on
+  after comparing every rule's parsed declarations in Chromium, original against minified.
 - **Media-query cascade ordering**: mobile `@media` blocks sit BEFORE the base rules, so a single-class
   mobile override loses to a later equal-specificity base rule. Every mobile override must be
   higher-specificity (e.g. `.coc `-prefixed).
@@ -1405,8 +1408,17 @@ git push                      # deploy-pages.yml builds + publishes (~2-3 min)
     3. **contract** — remove the compatibility path.
   Order-independent, zero broken window. The exception is a change whose whole point is to STOP
   accepting the old shape (closing a security hole): there the compat window *is* the vulnerability.
-- **Stale-tab nudge**: the build stamps `__BUILD_ID__` (the commit) and `__APP_ID__` into the
-  bundle and emits a matching `version.json`; `shared/update-nudge.js` re-checks it on tab-focus
+- **CHUNK NAMES MUST SURVIVE A DEPLOY (2026-12-21) — `stableChunks` in `webapp/vite.config.js`.** Pages
+  caches for only 10 minutes, so the service worker's cache-first `/assets/` is what makes a return visit
+  fast, and it only helps if an unchanged file keeps its name. Two things broke that: the commit was
+  compiled into the entry, and lazy screens imported shared code FROM the entry, so each deploy renamed 29
+  of 35 files. Now the build ids live on a page global set by `index.html` (`__BUILD_ID__` /
+  `__APP_ID__` are defined as reads of it), and first-load code is split into `vendor` (React), `kit`
+  (shared code) and the entry, which no other chunk may import. `npm run smoke` fails if one does.
+  `sw.js` gets the build's file list and `activate` carries the unchanged files into the new cache.
+  Fonts are cache-first too, revalidated at each deploy's install, because the first screen waits on them.
+- **Stale-tab nudge**: the build stamps `__BUILD_ID__` (the commit) and `__APP_ID__` into
+  `index.html` and emits a matching `version.json`; `shared/update-nudge.js` re-checks it on tab-focus
   and offers a Refresh. **It compares the APP id, never the commit** — the price/LoL/anime
   refresh jobs redeploy a data file several times a day, and comparing commits asked every open
   tab to Refresh for an identical page. `__APP_ID__` hashes the build's INPUTS (every module's

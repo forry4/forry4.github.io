@@ -33,7 +33,7 @@ import { artUrl, itemArtUrl, MANIFEST, loadArt, setArtEnabled } from "./art.js";
 import { setRiftScene, mixRiftSound, previewTheme, stopRiftSound, muteRiftSound, playRiftSound, primeRiftSound } from "./sound.js";
 import { createSceneMotion } from "./motion.js";
 import cssText from "./HalcyonRift.css?inline";
-import tidegate from "./tidegate.png";
+import tidegate from "./tidegate.webp";
 
 /* The art gallery (ArtGallery.jsx) is a dev-server page, /halcyon?art: the
  * production build drops the import with the branch. */

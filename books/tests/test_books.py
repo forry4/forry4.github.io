@@ -223,3 +223,35 @@ def test_duplicate_book_ids_are_reminted(conn):
     ])
     assert ok
     assert len({b["id"] for b in B.fetch_books(conn)}) == 2
+
+
+def test_an_unchanged_list_is_answered_304_and_an_edit_is_not(tmp_path):
+    from fastapi import FastAPI
+
+    def connect():
+        c = sqlite3.connect(tmp_path / "books.db")
+        c.row_factory = sqlite3.Row
+        return c
+
+    app = FastAPI()
+    B.setup_books(app, connect, lambda token: ALICE if token == "alice" else None)
+    get = next(r.endpoint for r in app.routes if r.path == "/books" and "GET" in r.methods)
+    c = connect()
+    B.replace_books(c, ALICE, _sample())
+
+    first = get(token=None, if_none_match=None)
+    tag = first.headers["etag"]
+    assert first.status_code == 200 and b"Dune" in first.body
+    assert "no-cache" in first.headers["cache-control"] and "private" in first.headers["cache-control"]
+    again = get(token=None, if_none_match=f'"other", {tag}')
+    assert again.status_code == 304 and again.body == b"" and again.headers["etag"] == tag
+
+    # The owner's answer says can_edit, so it can never be mistaken for the public one.
+    owner = get(token="alice", if_none_match=tag)
+    assert owner.status_code == 200 and b'"can_edit":true' in owner.body
+
+    B.replace_books(c, ALICE, _sample()[:1])
+    c.close()
+    edited = get(token=None, if_none_match=tag)
+    assert edited.status_code == 200 and b"Hyperion" not in edited.body
+

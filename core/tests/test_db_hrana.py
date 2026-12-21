@@ -191,9 +191,65 @@ def test_a_closed_connection_leaves_no_stream_open(hrana):
 def test_a_keepalive_connection_the_server_dropped_is_retried(hrana):
     conn = db._HranaConn(hrana.url, None)
     conn.execute("SELECT 1")
-    held = db._local.pool[("http", hrana.url.split("://")[1])][0]
+    held = _idle(hrana)[0][0]
     held.sock.shutdown(socket.SHUT_RDWR)          # the server side going away while idle
     assert conn.execute("SELECT 2").fetchone() == (2,)
+
+
+def _idle(hrana):
+    return db._pool[("http", hrana.url.split("://")[1])]
+
+
+def test_the_retry_opens_a_new_connection_not_another_stale_one(hrana):
+    key = ("http", hrana.url.split("://")[1])
+    a, b = (db.http.client.HTTPConnection(key[1], timeout=5) for _ in range(2))
+    for c in (a, b):
+        c.connect()
+        c.sock.shutdown(socket.SHUT_RDWR)         # both dropped while idle
+        db._give_conn(key, c)
+    assert db._HranaConn(hrana.url, None).execute("SELECT 2").fetchone() == (2,)
+
+
+def test_a_connection_warmed_on_one_thread_is_reused_on_another(hrana):
+    def call():
+        db._HranaConn(hrana.url, None).execute("SELECT 1")
+
+    seen = []
+    for _ in range(3):                            # a new thread each time, like the pool
+        t = threading.Thread(target=call)
+        t.start()
+        t.join(5)
+        seen.append([id(c) for c, _ in _idle(hrana)])
+    assert len(seen[0]) == 1 and seen[0] == seen[1] == seen[2]
+
+
+def test_threads_never_share_a_connection_in_use(hrana):
+    """Interleaved requests on one HTTPConnection would mix up the answers."""
+    conn = db._HranaConn(hrana.url, None)
+    wrong = []
+
+    def call(n):
+        for i in range(20):
+            got = db._HranaConn(hrana.url, None).execute("SELECT ?", (n * 1000 + i,)).fetchone()
+            if got != (n * 1000 + i,):
+                wrong.append((n, i, got))
+
+    ts = [threading.Thread(target=call, args=(n,)) for n in range(12)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(30)
+    assert not any(t.is_alive() for t in ts) and wrong == []
+    assert conn.execute("SELECT 1").fetchone() == (1,)
+    assert len(_idle(hrana)) <= db._POOL_MAX      # the burst did not leave 12 open
+
+
+def test_an_idle_connection_past_its_age_is_closed_not_reused(hrana, monkeypatch):
+    db._HranaConn(hrana.url, None).execute("SELECT 1")
+    old = _idle(hrana)[0][0]
+    monkeypatch.setattr(db, "_KEEPALIVE_IDLE", 0.0)
+    db._HranaConn(hrana.url, None).execute("SELECT 1")
+    assert old.sock is None and _idle(hrana)[0][0] is not old
 
 
 def test_turso_over_http_is_chosen_and_reported(hrana, monkeypatch):

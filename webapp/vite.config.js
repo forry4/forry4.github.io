@@ -16,7 +16,6 @@ const repo = path.join(here, '..')
 // So the id hashes the INPUTS the bundle is built from (every module's source on
 // disk, public/ minus the runtime-fetched public/data/, and the VITE_* settings).
 // It cannot hash the output: the output contains this id.
-const APP_ID_TOKEN = '__FG_APP_ID__'
 function appIdOf(ctx) {
   const rel = (p) => path.relative(repo, p).split(path.sep).join('/')
   const parts = []
@@ -40,43 +39,81 @@ function appIdOf(ctx) {
   return h.digest('hex').slice(0, 16)
 }
 
+// Which chunk a module of the FIRST LOAD goes in. Left alone, Rollup puts all of it in
+// the entry chunk, and every lazy screen that uses a shared module then imports the
+// entry by its hashed name. The entry also names every lazy screen, so editing one game
+// renamed the entry and with it every other game's file. Split like this, a lazy screen
+// imports only `vendor` and `kit`, and an edit to one game renames that game and the
+// entry:
+//   vendor: React and the bundler's own helpers; changes when a dependency does
+//   kit:    what both the shell and a lazy screen use, plus the shell's own shared/
+//   (rest)  the entry: the shell itself
+// Only modules the entry loads STATICALLY are assigned; anything reached by a dynamic
+// import alone stays in its own lazy chunk, so the first load does not grow.
+let firstLoad = null
+function stableChunks(id, { getModuleInfo, getModuleIds }) {
+  if (/node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id) || id.startsWith('\0')) return 'vendor'
+  if (!firstLoad) {
+    firstLoad = new Set()
+    const queue = [...getModuleIds()].filter((m) => getModuleInfo(m)?.isEntry)
+    while (queue.length) {
+      const m = queue.pop()
+      if (firstLoad.has(m)) continue
+      firstLoad.add(m)
+      queue.push(...(getModuleInfo(m)?.importedIds ?? []))
+    }
+  }
+  const info = getModuleInfo(id)
+  if (!firstLoad.has(id) || info?.isEntry) return undefined
+  const usedByLazy = info.importers.some((m) => !firstLoad.has(m))
+  return usedByLazy || /[\\/]shared[\\/]/.test(id) ? 'kit' : undefined
+}
+
 export default defineConfig({
   // Prod is a GitHub Pages USER site (repo forry4.github.io) served at the domain
   // root https://forry4.github.io/, so the base is '/'. Override with VITE_BASE only
   // if ever served under a sub-path again (e.g. a project-site repo).
   base: process.env.VITE_BASE || '/',
-  // Identifies THIS build. In CI it's the commit; locally it's `dev`, which switches
-  // the update nudge off (nothing to compare a local build against).
-  // The service worker and offline downloads keep keying on it: a data-only deploy
-  // still has to refresh an offline copy of that data. __APP_ID__ is a token here,
-  // filled in at renderChunk (before chunk file names are hashed) once the module
-  // graph is known.
+  // The ids of THIS build: the commit (`dev` locally, which switches the update nudge
+  // off) and the APP id above. They are read from a page global that index.html sets
+  // (`stamp-build-ids` below), NOT compiled into the bundle: compiled in, they changed
+  // the entry chunk on every deploy, and through its imports the name of nearly every
+  // other chunk, so a returning visitor downloaded the whole site again each time.
+  // The service worker and offline downloads still key on the commit: a data-only
+  // deploy has to refresh an offline copy of that data.
   define: {
-    __BUILD_ID__: JSON.stringify(process.env.GITHUB_SHA || 'dev'),
-    __APP_ID__: JSON.stringify(APP_ID_TOKEN),
+    __BUILD_ID__: 'globalThis.__FG_BUILD__',
+    __APP_ID__: 'globalThis.__FG_APP__',
   },
   plugins: [
     react(),
     // Halcyon's art gallery saves a finished picture through the dev server (never a build).
     halcyonArtDev(),
     (() => {
+      const build = process.env.GITHUB_SHA || 'dev'
       let appId = null
       return {
-        // Emit version.json alongside the bundle carrying the SAME ids compiled into
-        // it. A running tab fetches this (cache: no-store) and knows it is stale when
-        // the app ids differ — see shared/update-nudge.js.
-        name: 'emit-build-version',
-        renderChunk(code) {
-          if (!code.includes(APP_ID_TOKEN)) return null
-          appId ??= appIdOf(this)
-          return { code: code.replaceAll(APP_ID_TOKEN, appId), map: null }
+        // Put the ids in index.html (so every tab knows which build it is running) and
+        // in version.json next to it. A running tab fetches that file (cache: no-store)
+        // and knows it is stale when the app ids differ: shared/update-nudge.js.
+        name: 'stamp-build-ids',
+        renderStart() { appId = appIdOf(this) },   // the module graph is complete here
+        transformIndexHtml: {
+          order: 'post',
+          handler(_html, ctx) {
+            if (!ctx.bundle) return []             // the dev server: no ids, i.e. "dev"
+            return [{
+              tag: 'script',
+              children: `globalThis.__FG_BUILD__=${JSON.stringify(build)};globalThis.__FG_APP__=${JSON.stringify(appId)}`,
+              injectTo: 'head-prepend',
+            }]
+          },
         },
         generateBundle() {
-          appId ??= appIdOf(this)
           this.emitFile({
             type: 'asset',
             fileName: 'version.json',
-            source: JSON.stringify({ build: process.env.GITHUB_SHA || 'dev', app: appId }),
+            source: JSON.stringify({ build, app: appId }),
           })
         },
       }
@@ -87,13 +124,18 @@ export default defineConfig({
       // The source deliberately does NOT live in public/ (which is copied verbatim —
       // an unstamped literal "__BUILD_ID__" cache would never rotate). Read at
       // generateBundle time so watch/rebuild picks up edits.
+      // It also gets the list of hashed files in this build, so `activate` can carry
+      // the ones that did not change over from the previous deploy's cache.
       name: 'emit-service-worker',
-      generateBundle() {
+      generateBundle(_options, bundle) {
+        const assets = Object.keys(bundle).filter((f) => f.startsWith('assets/') && !f.endsWith('.map')).sort()
         const src = readFileSync(path.join(here, 'sw.js'), 'utf8')
         this.emitFile({
           type: 'asset',
           fileName: 'sw.js',
-          source: src.replaceAll('__BUILD_ID__', process.env.GITHUB_SHA || 'dev'),
+          source: src
+            .replaceAll('__BUILD_ID__', process.env.GITHUB_SHA || 'dev')
+            .replace('/*__ASSETS__*/', assets.map((f) => JSON.stringify(f)).join(',')),
         })
       },
     },
@@ -114,12 +156,10 @@ export default defineConfig({
   },
   build: {
     // The games' stylesheets are imported with `?inline` and injected by each
-    // component's own <style> tag (see any game's .jsx header). They used to be JS
-    // template literals, which Vite never touched. Keeping minification OFF means
-    // the emitted string is the .css file VERBATIM — so moving them out of JS is a
-    // provably behaviour-free change, not "probably fine because esbuild's CSS
-    // minifier is usually lossless". Turn this on deliberately, with a visual
-    // check, if the ~45KB is ever worth it.
-    cssMinify: false,
+    // component's own <style> tag (see any game's .jsx header), so they ship INSIDE the
+    // JS. Unminified, that was every comment in every sheet: ~176KB gzipped across the
+    // site, 51KB of it in the entry chunk.
+    cssMinify: true,
+    rollupOptions: { output: { manualChunks: stableChunks } },
   },
 })

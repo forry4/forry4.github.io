@@ -2,7 +2,8 @@
  *
  * SOURCE lives at webapp/sw.js (NOT public/): the build emits it with __BUILD_ID__
  * replaced (see the emit-service-worker plugin in vite.config.js), so every deploy gets
- * its own cache name and `activate` drops the previous deploy's store. Local builds get
+ * its own cache name and `activate` drops the previous deploy's store, after carrying
+ * over the hashed files that did not change. Local builds get
  * "dev". Registration (shared/pwa.js) is prod-host-gated, so dev servers never see it.
  *
  * Jobs, in order of importance:
@@ -17,6 +18,10 @@
  *   - /assets/*  → cache-first. Vite emits these content-HASHED and immutable;
  *                  the URL changes whenever the bytes do, so a cache hit is
  *                  always the right bytes. This is where the PWA speed win is.
+ *   - /fonts/*   → cache-first too. The first screen WAITS for its fonts, so checking
+ *                  the network for them put a round trip in front of every visit.
+ *                  Their names are stable, but the cache is per build and install
+ *                  revalidates them, so a changed font arrives with its deploy.
  *   - everything else (index.html, the SPA navigations, /wasm/* which keep the
  *                  SAME filename across builds — see CLAUDE.md, and would go
  *                  stale under cache-first) → network-first, cache only as an
@@ -28,21 +33,53 @@
  * the copy that will serve offline, while the runtime policy for them stays network-first.
  */
 const CACHE = "forrest-games-__BUILD_ID__";
+const CACHE_PREFIX = "forrest-games-";
+
+// Every content-hashed file in this build, filled in by the build. `activate` keeps the
+// ones a previous deploy already downloaded: same name means same bytes.
+const BUILD_ASSETS = new Set([/*__ASSETS__*/]);
 
 // Best-effort warm cache so a first offline load has a shell to fall back to.
 // A failure here must not abort activation (a game dir may 404 during a deploy).
 const PRECACHE = ["/", "/index.html", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 
+// The three faces the first screen waits for. Served cache-first (below), so they are
+// put in each build's cache here, revalidated ("no-cache" is a 304 when unchanged).
+const FONTS = ["/fonts/cinzel.latin.woff2", "/fonts/crimsonpro.latin.woff2", "/fonts/crimsonpro-italic.latin.woff2"];
+
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE).then((cache) => Promise.allSettled(PRECACHE.map((u) => cache.add(u))))
+    caches.open(CACHE).then((cache) => Promise.allSettled([
+      ...PRECACHE.map((u) => cache.add(u)),
+      ...FONTS.map((u) => cache.add(new Request(u, { cache: "no-cache" }))),
+    ]))
   );
 });
+
+// Copy the still-current hashed files out of the caches about to be deleted. Without
+// this, every deploy threw away files it had not changed and the next visit downloaded
+// them again. Best effort: a failed copy only means that file is fetched when needed.
+async function carryOver(oldKeys) {
+  const next = await caches.open(CACHE);
+  for (const key of oldKeys) {
+    if (!key.startsWith(CACHE_PREFIX)) continue;
+    const prev = await caches.open(key);
+    for (const request of await prev.keys()) {
+      const path = new URL(request.url).pathname;
+      const at = path.indexOf("/assets/");
+      if (at < 0 || !BUILD_ASSETS.has(path.slice(at + 1))) continue;
+      if (await next.match(request)) continue;
+      const res = await prev.match(request);
+      if (res) await next.put(request, res);
+    }
+  }
+}
 
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
+    try { await carryOver(keys.filter((k) => k !== CACHE)); } catch { /* quota: fetched on demand */ }
     await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
@@ -112,7 +149,7 @@ self.addEventListener("fetch", (event) => {
   // The update-nudge's freshness probe must always hit the network.
   if (url.pathname.endsWith("/version.json")) return;
 
-  if (url.pathname.includes("/assets/")) {
+  if (url.pathname.includes("/assets/") || url.pathname.includes("/fonts/")) {
     event.respondWith(cacheFirst(request));
   } else {
     event.respondWith(networkFirst(request));

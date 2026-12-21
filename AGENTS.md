@@ -662,8 +662,9 @@ covers the logic; each game's wiring is one line).
   used to be a `const css = ` \` … \` template literal, where one stray backtick terminated the literal,
   reparsed the rest of the file as a tagged template, and blanked the page — it shipped a blank deploy
   twice. **Do not move CSS back into a JS literal.** The smoke test's backtick guard is kept as a net.
-  `build.cssMinify` is deliberately **false**: keeping the emitted CSS byte-identical made the move
-  provably behaviour-free (worth ~45KB if you ever turn it on deliberately, with a visual check).
+  `build.cssMinify` is **on** (2026-12-21). It was off to keep the move byte-identical, which by then
+  shipped every comment in every sheet: ~176KB gzipped site-wide, 51KB of it in the first load. Turned on
+  after comparing every rule's parsed declarations in Chromium, original against minified.
 - **Media-query cascade ordering**: mobile `@media` blocks sit BEFORE the base rules, so a single-class
   mobile override loses to a later equal-specificity base rule. Every mobile override must be
   higher-specificity (e.g. `.coc `-prefixed).
@@ -753,7 +754,16 @@ git push                      # deploy-pages.yml builds + publishes (~2-3 min)
     3. **contract** — remove the compatibility path.
   Order-independent, zero broken window. The exception is a change whose whole point is to STOP
   accepting the old shape (closing a security hole): there the compat window *is* the vulnerability.
-- **Stale-tab nudge**: the build stamps `__BUILD_ID__` into the bundle and emits a matching
+- **CHUNK NAMES MUST SURVIVE A DEPLOY (2026-12-21) — `stableChunks` in `webapp/vite.config.js`.** Pages
+  caches for only 10 minutes, so the service worker's cache-first `/assets/` is what makes a return visit
+  fast, and it only helps if an unchanged file keeps its name. Two things broke that: the commit was
+  compiled into the entry, and lazy screens imported shared code FROM the entry, so each deploy renamed 29
+  of 35 files. Now the build ids live on a page global set by `index.html` (`__BUILD_ID__` /
+  `__APP_ID__` are defined as reads of it), and first-load code is split into `vendor` (React), `kit`
+  (shared code) and the entry, which no other chunk may import. `npm run smoke` fails if one does.
+  `sw.js` gets the build's file list and `activate` carries the unchanged files into the new cache.
+  Fonts are cache-first too, revalidated at each deploy's install, because the first screen waits on them.
+- **Stale-tab nudge**: the build stamps `__BUILD_ID__` into `index.html` and emits a matching
   `version.json`; `shared/update-nudge.js` re-checks it on tab-focus and offers a Refresh.
 - **WASM is a committed artifact** — CI does not rebuild Rust. Build with `wasm-pack build --target web
   --release --no-typescript`, copy `pkg/*.{js,_bg.wasm}` into `webapp/public/wasm/`, commit. **Same
