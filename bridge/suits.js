@@ -271,7 +271,7 @@ function search(north, south, budget) {
 		// After a show-out there is only one possible layout, even on
 		// subsequent rounds. Do not enumerate all the now impossible splits.
 		const worlds = voidSeat ? { west: [voidSeat === "w" ? 0 : missing], index: () => 0 } : layouts(groups);
-		const state = { ...worlds, plans: [] };
+		const state = { ...worlds, plans: [], from: { North: [], South: [] } };
 		memo.set(key, state);
 		if (!n && !s || !missing) {
 			const cash = Math.max(counts[n], counts[s]);
@@ -324,10 +324,12 @@ function search(north, south, budget) {
 						const out = !p.w ? "w" : !p.e ? "e" : "";
 						const child = solve(northLeads ? a : b, northLeads ? b : a, p.rest, out);
 						const won = Number(Math.max(lead, play) > p.top);
+						const winner = !won ? "" : (lead > play) === northLeads ? "North" : "South";
+						const at = p.legal.map(i => [i, child.index(state.west[i])]);
 						const choices = child.plans.map(next => {
 							const scores = impossible.slice();
-							for (const i of p.legal) scores[i] = won + next.scores[child.index(state.west[i])];
-							return { scores, next, won };
+							for (const [i, j] of at) scores[i] = won + next.scores[j];
+							return { scores, next, won, winner, child, at };
 						});
 						last.push({ choices, group: p[fourth] });
 					}
@@ -338,11 +340,41 @@ function search(north, south, budget) {
 			}
 			const move = { from, lead, missing };
 			if (root) root(move, defense);
-			else for (const line of defend(defense)) insert(state.plans, { ...line, ...move });
+			else for (const line of defend(defense)) {
+				const plan = { ...line, ...move };
+				insert(state.plans, plan);
+				insert(state.from[from], plan);
+			}
 		}
 		return state;
 	}
 	return solve(north, south, FULL ^ north ^ south);
+}
+
+// The search assumes an outside entry to either hand before each round, so of two
+// equal leads it may keep the one from the hand that did not win the last trick.
+// Walk the chosen line again with what each layout still has to deliver, leading
+// from the winning hand whenever that delivers it too. `cross` marks the leads
+// that really do need an entry. The result carries no search state, so it is
+// also small enough to post from the worker.
+function settle(plan, needs, winner = "", memo = new Map()) {
+	if (plan.cash != null) return { cash: plan.cash };
+	if (!memo.has(plan)) memo.set(plan, new Map());
+	const known = memo.get(plan), key = winner + String.fromCharCode(...needs);
+	if (known.has(key)) return known.get(key);
+	const out = { from: plan.from, lead: plan.lead, missing: plan.missing, cross: !!winner && winner !== plan.from };
+	known.set(key, out);
+	out.replies = plan.replies.map(({ group, plan: second }) => ({ group, plan: {
+		play: second.play,
+		replies: second.replies.map(({ group: last, plan: { next, won, winner: by, child, at } }) => {
+			const rest = new Uint8Array(child.west.length);
+			for (const [i, j] of at) rest[j] = Math.max(0, needs[i] - won);
+			const delivers = p => rest.every((need, j) => p.scores[j] >= need);
+			const stay = by && next.from !== by && child.from[by].find(delivers);
+			return { group: last, plan: { won, next: settle(stay || next, rest, by, memo) } };
+		}),
+	} }));
+	return out;
 }
 
 // Goal zero maximizes the mean. For a positive target, maximize the chance
@@ -353,8 +385,13 @@ export function analyze(dummy, hand, budget = Infinity) {
 	const max = Math.max(north.length, south.length);
 	// All 13 cards with declarer. There is nothing to search.
 	const all = { plan: state.plans[0], floor: max, mean: max, chances: Array(max + 1).fill(1) };
+	const lines = new Map();
+	const line = plan => {
+		if (!lines.has(plan)) lines.set(plan, settle(plan, plan.scores));
+		return lines.get(plan);
+	};
 	const goals = state.goals ? state.goals.map(plan => ({
-		plan, mean: plan.values[0] / TOTAL, floor: plan.floor, chances: plan.values.map(w => w / TOTAL),
+		plan: line(plan), mean: plan.values[0] / TOTAL, floor: plan.floor, chances: plan.values.map(w => w / TOTAL),
 	})) : Array(max + 1).fill(all);
 	return { north, south, goals, safe: Math.max(...goals.map(l => l.floor)), limited: !!state.limited };
 }
@@ -389,5 +426,5 @@ export function round(plan, unseen = ranks(plan.missing), voidSeat = "") {
 			voidSeat: voidSeat || (!card ? second : !last ? fourth : ""),
 		})),
 	})).filter(choice => choice.answers.length);
-	return { from, lead: ranks(plan.lead), to: north ? "South" : "North", second, fourth, choices };
+	return { from, cross: !!plan.cross, lead: ranks(plan.lead), to: north ? "South" : "North", second, fourth, choices };
 }

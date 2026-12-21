@@ -198,6 +198,37 @@ function best(hands, leader, only) {
 	return play(0, [], hands);
 }
 
+test("the hand that wins a trick leads next, unless the line needs an entry to the other", () => {
+	const next = (plan, second, fourth) => {
+		const a = round(plan).choices.find(c => c.card === second).answers.find(x => x.card === fourth);
+		return round(a.next, a.unseen, a.voidSeat);
+	};
+	// North's A wins and East shows out. North leads low to the K instead of South leading it.
+	const safety = next(analyze("AJxx", "K9xx").goals[3].plan, "", "6");
+	assert.deepEqual([safety.from, safety.cross], ["North", false]);
+	// A finesse against West does need the lead in South.
+	const finesse = next(analyze("AKJTx", "xxx").goals[5].plan, "6", "7");
+	assert.deepEqual([finesse.from, finesse.cross], ["South", true]);
+	let stayed = 0, crossed = 0;
+	for (const [n, s] of Object.values(examples).flat()) for (const { plan } of analyze(n, s, 1536).goals) {
+		const seen = new Set(), queue = [round(plan)];
+		assert.ok(!queue[0].cross);
+		while (queue.length) {
+			const step = queue.pop();
+			for (const c of step.choices || []) for (const a of c.answers) {
+				const after = round(a.next, a.unseen, a.voidSeat);
+				if (after.cash == null) {
+					const winner = !a.won ? null : RANKS.indexOf(step.lead) < RANKS.indexOf(c.play || "2") || !c.play ? step.from : step.to;
+					assert.equal(after.cross, !!winner && winner !== after.from, `${n}/${s}`);
+					after.cross ? crossed++ : stayed++;
+				}
+				if (!seen.has(a.next)) { seen.add(a.next); queue.push(after); }
+			}
+		}
+	}
+	assert.ok(crossed && stayed > crossed * 5, `${stayed} stayed, ${crossed} crossed`);
+});
+
 test("every squeeze ending is a legal deal that needs, and wins with, the squeeze card", () => {
 	for (const suits of all(SUITS)) for (const target of ["East", "West"]) {
 		const { hands, squeeze } = ending(suits, target);

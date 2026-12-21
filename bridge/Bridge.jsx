@@ -174,7 +174,7 @@ function Follow({ plan, north, south }) {
 				{!!step.cash && <>Both defenders are out. Cash the remaining {tricks(step.cash)}. </>}
 				<strong>{tricks(won + step.cash)} in this line.</strong>
 			</p> : <>
-				<p className="br-lead">Lead the <b>{step.lead}</b> from {step.from}.</p>
+				<p className="br-lead">{step.cross ? `Cross to ${step.from} in another suit and lead` : last && !last.won ? "Once you’re back in, lead" : "Lead"} the <b>{step.lead}</b>{!step.cross && ` from ${step.from}`}.</p>
 				{!choice && (grouped.size === 1 ?
 					<p>{step.to} {step.choices[0].play ? <>plays the <b>{step.choices[0].play}</b></> : "discards"} whatever {step.second} plays.</p> :
 					[...grouped].map(([play, cards]) => <p key={play}>If {step.second} {cards[0] === "Void" ? "shows out" :
