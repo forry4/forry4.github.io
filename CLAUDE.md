@@ -264,8 +264,11 @@ drops to ephemeral local sqlite and the site stays up — so `/health` reports `
 - **Logout and a dead session both end in a NEW guest** (`guestAfterLogin`): never the account's
   id, and not the guest from before either. Logout stays on the menu; a dead session
   (`SESSION_EXPIRED`) goes to `/login` with a notice and comes back to its route after sign-in.
-- **A guest's games do not follow them into an account** — the seat is under the guest id. Known,
-  not solved: claiming seats server-side touches seat proof in all twelve games.
+- **A guest's games follow them into an account (2026-12-21).** The device keeps the room token of
+  every seat it took as a guest (`guestSeats` in `shared/identity.js`); signing in or up posts them to
+  `POST /me/claim-seats` (`core/seat_claims.py`), and `core/seats.py` `claim` proves each one like a
+  reconnect, then renames the pid through the whole room, its undo snapshots and its row. A new game
+  passes `key=` and `store=` to its `SeatServer`; `shared/tests/test_seat_claims.py` drives all twelve.
 - **Never change identity and navigate through `navigateTo` in the same tick.** Its popstate is a
   DISCRETE event to React, so the screen change renders before a `setAuthUser` made beside it; the
   expired-session redirect did that, sign-in rendered for one frame with the old ACCOUNT, and the
@@ -609,9 +612,15 @@ is fine; a game looking like a different PRODUCT is what the owner called jarrin
   the four filters, Astral, Profile and Site health are reading and tool pages with no table,
   panel row or log. They already use the house faces and the kit buttons, and the text gate's
   typeface and repaint scans cover their directories.
-- **Not done:** the in-game header is still two treatments — the `LobbyHeader` gradient bar in
-  seven games and a flat hairline row in five (Spender `.game-nav`, Duel `.duel-topbar`,
-  `.dm-top`, `.coc-top`, `.ww-top`).
+- **ONE TOP BAR, everywhere (2026-12-21)** — `LobbyHeader` in `shared/lobby.jsx`, styled only by
+  `shared/lobby.bar-css.css`. Its three shapes: a lobby (`onBack` + `user`); a GAME (`title` + `menu`),
+  which is 49px tall whatever is in it, so a board gets the room (Dissonance, Pinch, Spender and Where
+  Wolf subtract that number); and an EXTRAS page (`page` + `title` + `onBack`), which stays on screen
+  and takes its sections as `<HeaderTabs>` children. Put page controls in `user`. The bar must sit
+  OUTSIDE a padded container, so it reaches both edges. Extras pages use the house ground and gold:
+  Bridge's own green theme went with its bar. Five boards and nine Extras each had a bar of their own.
+  Gates: `test_lobby_chrome_is_shared.py` (who mounts it, and no sheet repaints it), and in a browser
+  `gameKit` (all twelve boards) and `extrasBar` (all nine pages, desktop and phone).
 
 **A GAME THEMES ITS ROWS, NEVER THE KIT'S CHROME — and this is the rule every new game
 has broken so far, because using the kit's class names and then restyling them from your
@@ -902,13 +911,13 @@ covers the logic; each game's wiring is one line).
   `true` that no backoff loop will ever notice. **So the focus nudge must read the socket's
   readyState, never `connected`** — every copy (the hook included) used to return early on
   `connected`, which made it a no-op in exactly that case. One implementation:
-  **`shared/useAutoReconnect.js`**, used by every socket game except Spender (its socket hook
-  reconnects from `onclose` and on focus by readyState) and Where Wolf? (a bounded retry,
-  then a manual button; no bot waits on it). CoC, Duel, Dontminion and Dissonance carried
-  drifted inline copies until 2026-09-22 — Dissonance's had no focus nudge at all. Every
-  socket's `onclose` must also check `wsRef.current === ws`: `connect()` closes the old socket
-  first, and its late `onclose` otherwise flips `connected` false over a live replacement.
-  `shared/tests/test_auto_reconnect.py` derives the roster and enforces all three.
+  **`shared/useGameSocket.js`** owns the browser half of the connection for all twelve games: the
+  socket, `send`, `connected`, the retry (`useAutoReconnect`), and the check that a closing socket is
+  still the current one, because `connect()` closes the old one first and its late `onclose` would
+  otherwise mark a live replacement as down. `useSeatSocket` adds taking a seat and its room token,
+  for a game with nothing special there. A game never builds its own socket;
+  `shared/tests/test_auto_reconnect.py` refuses one, and `socketDrops` in `screens` cuts every game's
+  connection and waits for it to come back. Boss Rush co-op is the exception (its own lockstep protocol).
 - **Stale-socket disconnect guard**: the WS `finally` only removes a socket / deletes a room if
   `r["sockets"].get(pid) is websocket` (the exact object for this handler) — prevents a reconnect race
   (WS1→WS2) from deleting the live room.
