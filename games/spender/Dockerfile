@@ -28,7 +28,7 @@ WORKDIR /app
 
 # CA roots for outbound TLS (the libSQL/Turso connection)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates && rm -rf /var/lib/apt/lists/*
+    ca-certificates openssl && rm -rf /var/lib/apt/lists/*
 
 # Install Python deps from the wheelhouse (offline, no compiler needed at runtime)
 COPY --from=builder /build/wheels /wheels

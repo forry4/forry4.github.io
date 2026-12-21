@@ -36,9 +36,10 @@ from email.utils import parsedate_to_datetime
 from typing import Callable
 
 from fastapi import Depends, Header, HTTPException, Query, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from core import alerts, build_info, client_errors, results
+from core import alerts, backup, build_info, client_errors, results
 from core.auth import is_site_owner
 from core.db import backend, get_db_conn
 
@@ -314,6 +315,7 @@ def _checker() -> None:
             last_slow = time.time()
             _with_conn(check_storage)
             _with_conn(check_lobbies)
+            _with_conn(backup.check_backup_age)
             try:
                 check_data_freshness()
             except Exception as e:  # noqa: BLE001 - a failed check must not stop the monitor
@@ -510,6 +512,33 @@ def setup_site_health(app, get_user_by_session, token_resolver=None) -> None:
     def admin_ack(_: dict = Depends(site_owner)):
         run(alerts.ack_all)
         return {"ok": True}
+
+    # The daily encrypted backup (core/backup.py). The backup repo's workflow calls these
+    # with the identity token GitHub signs for its run.
+    def backup_job(authorization: str | None = Header(default=None)) -> None:
+        kind, _, token = (authorization or "").partition(" ")
+        if kind.lower() != "bearer" or not backup.verify_github_token(token.strip()):
+            raise HTTPException(status_code=401, detail="bad token")
+
+    @app.post("/ops/backup/start")
+    def backup_start(_: None = Depends(backup_job)):
+        run(backup.init_schema)
+        return backup.start()
+
+    @app.get("/ops/backup/status")
+    def backup_status(_: None = Depends(backup_job)):
+        return backup.status()
+
+    @app.get("/ops/backup/file")
+    def backup_file(_: None = Depends(backup_job)):
+        path = backup.file_path()
+        if not path:
+            raise HTTPException(status_code=409, detail="no backup is ready")
+        return FileResponse(path, media_type="application/octet-stream")
+
+    @app.post("/ops/backup/stored/{sha256}")
+    def backup_stored(sha256: str, _: None = Depends(backup_job)):
+        return {"ok": run(lambda c: backup.stored(c, sha256))}
 
     @app.post("/ops/alert")
     def ops_alert(payload: IngestIn, authorization: str | None = Header(default=None)):

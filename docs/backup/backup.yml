@@ -1,0 +1,67 @@
+# The daily database backup. This file runs in the PRIVATE repo forry4/forrestgames-backups
+# (.github/workflows/backup.yml there); the copy in the site repo's docs/backup/ is the
+# original. How it works and how to restore: core/backup.py and docs/backup/README.md.
+name: Database backup
+
+on:
+  schedule:
+    - cron: "23 13 * * *"      # inside the server's warm window (it sleeps 10:00-10:59 UTC)
+    - cron: "23 19 * * *"      # GitHub drops many scheduled runs; skipped if today's is stored
+  workflow_dispatch: {}
+
+permissions:
+  id-token: write      # the identity token the server checks
+  contents: write      # releases hold the files
+
+concurrency: backup
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      SITE: https://splendid-nelz.onrender.com
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Fetch, check and store today's backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="daily-$(date -u +%F)"
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already stored"; exit 0
+          fi
+          # Tokens last a few minutes, so every call asks for its own.
+          call() {
+            local token
+            token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=forrestgames-backup" | jq -r .value)
+            curl -fsS --retry 4 --retry-all-errors --max-time 600 -H "Authorization: Bearer $token" "$@"
+          }
+          call -X POST "$SITE/ops/backup/start"; echo
+          for _ in $(seq 1 120); do
+            status=$(call "$SITE/ops/backup/status")
+            case $(jq -r .state <<<"$status") in
+              ready) break ;;
+              running) sleep 10 ;;
+              *) echo "::error::the server could not make a backup: $status"; exit 1 ;;
+            esac
+          done
+          sha=$(jq -er .sha256 <<<"$status")
+          call -o site.db.gz.cms "$SITE/ops/backup/file"
+          echo "$sha  site.db.gz.cms" | sha256sum -c
+          gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$tag" site.db.gz.cms --title "$tag" --notes "$status"
+          # Only a file read back from where it is kept counts as stored.
+          gh release download "$tag" --dir check
+          echo "$sha  check/site.db.gz.cms" | sha256sum -c
+          call -X POST "$SITE/ops/backup/stored/$sha"; echo
+          echo "- Stored \`$tag\`: \`$status\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep 14 days and the first of each month for a year
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release list --limit 200 --json tagName --jq '.[].tagName' | grep '^daily-' | sort -r > all.txt
+          { head -14 all.txt; sort all.txt | awk '{m=substr($0,7,7)} !seen[m]++' | sort -r | head -12; } | sort -u > keep.txt
+          sort all.txt | comm -23 - keep.txt | while read -r old; do gh release delete "$old" --yes --cleanup-tag; done

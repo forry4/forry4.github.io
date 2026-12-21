@@ -125,6 +125,7 @@ core/                  # SHARED BACKEND PLATFORM (imported by every feature; imp
   rooms.py             #   shared room-server primitives + the state_json codec
                        #   (encode/decode_state, pack/unpack_rng) — every game uses it
   seats.py             #   the WebSocket loop + the four ways into a seat, once for every game
+  backup.py            #   the daily encrypted database copy + restore
   gamestore.py         #   each game's TABLE: write thread, upsert, state read, lobby queries
   build_info.py        #   commit + started_at for /health, so a deploy can be VERIFIED not assumed
   alerts.py            #   owner alerts: dedup + a queue + one thread -> site_alerts table + ntfy/webhook push
@@ -1591,6 +1592,13 @@ mode of every one of these sources is a 200 OK with less in it: anime and BGG `m
 refuse a payload that falls below 90% of the current file (`--force` overrides), Steam's enrich
 refuses an eShop read missing its canaries, and `prices.py` refuses a thin answer. A new
 scheduled job gets one before its cron.
+
+### Database backups (2026-12-21) — `core/backup.py`, restore steps in `docs/backup/README.md`
+The private repo `forry4/forrestgames-backups` runs `docs/backup/backup.yml` daily: the server copies
+every table on a thread, encrypts it to `core/backup_public.pem` with `openssl`, and the job stores
+the file as a release there. No secret is shared: the job proves itself with GitHub's signed identity
+token. Two days without a stored copy is an owner alert. **A change to the workflow has to be copied
+to that repo by hand**, and the private key is the owner's alone — it is on no server.
 
 ### Querying the prod DB directly
 Turso creds live in gitignored `C:\Users\Forrest\.spender_turso`; query via `curl` POST to the libSQL
