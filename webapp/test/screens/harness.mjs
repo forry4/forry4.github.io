@@ -301,7 +301,7 @@ export async function start() {
 	api = spawn(PYTHON, ["-m", "uvicorn", "app:app", "--port", String(API_PORT)],
 		{ cwd: repoRoot, stdio: "ignore", shell: true,
 			env: { ...process.env, GAMES_DEAL_SEED: process.env.GAMES_DEAL_SEED || "screens-1",
-				ROOM_CREATES_PER_HOUR: "100000",
+				ROOM_CREATES_PER_HOUR: "100000", WS_CONNECTS_PER_MIN: "100000",
 				// The Boss Rush blocks cut boss HP to clear in seconds, faster than the
 				// server's time floor allows (bossrush/api.py MIN_CLEAR_S): turn it off.
 				BOSS_RUSH_MIN_CLEAR_SCALE: "0",

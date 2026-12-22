@@ -530,7 +530,9 @@ def release_socket(rooms: Rooms, room_id: str, pid: str, websocket,
 # users. Both close with 1008 (policy violation) rather than erroring, so an
 # abusive peer stops consuming a connection slot.
 
-WS_CONNECTS_PER_MIN = 60
+# WS_CONNECTS_PER_MIN is an env knob for the render gate only, like ROOM_CREATES_PER_HOUR:
+# all its browsers share one address. A refused socket closes without a message.
+WS_CONNECTS_PER_MIN = int(os.environ.get("WS_CONNECTS_PER_MIN") or 60)
 WS_MESSAGES_PER_MIN = 300
 
 # How many finished games every game's `list_user_history` SQL may return. One
