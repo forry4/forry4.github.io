@@ -1510,7 +1510,7 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
         <div className="duel-backdrop" onClick={() => setConfirmAbandon(false)}>
           <div className="duel-modal" onClick={(e) => e.stopPropagation()}>
             <h3>{offline ? "Leave this game?" : "Abandon game?"}</h3>
-            <p>{offline ? "The save stays on this device — resume any time." : "Your opponent will be declared the winner."}</p>
+            <p>{offline ? "The save stays on this device." : "Your opponent will be declared the winner."}</p>
             <div className="duel-modal-row">
               <button className="btn btn-gold" onClick={() => {
                 if (offline) { setConfirmAbandon(false); onExit?.(); return; }
@@ -1581,17 +1581,15 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
           <CreateModal title="New Game" onClose={() => setShowCreateModal(false)}>
             <CmRow label="Opponent">
               <CmSeg value={createOpp} onChange={setCreateOpp} options={[
-                { value: "friend", label: "VS Friend", title: "Head-to-head — one friend joins from the lobby (or your room code)" },
-                { value: "ai", label: "VS AI", title: "Starts instantly against the bot" },
+                { value: "friend", label: "VS Friend" },
+                { value: "ai", label: "VS AI" },
               ]} />
             </CmRow>
-            {createOpp === "ai" ? (
+            {createOpp === "ai" && (
               <CmRow label="AI Difficulty">
                 <CmSeg value={createDiff} onChange={setCreateDiff}
                   options={BOT_TIERS.map((t) => ({ value: t.id, label: t.name }))} />
               </CmRow>
-            ) : (
-              <span className="cm-hint">Duel is head-to-head — one friend joins from the lobby.</span>
             )}
             <div className="cm-footer">
               <span className="cm-summary">

@@ -244,15 +244,15 @@ function Board({ game, myId, onMove, connected }) {
 }
 
 function phaseCopy(game, myId, connected) {
-  if (!connected) return ["Reconnecting", "Your position is safe."];
-  if (game.phase === "over") return [game.winner === myId ? "Victory" : game.winner ? "Game complete" : "Draw", "The final position is locked."];
+  if (!connected) return ["Reconnecting", ""];
+  if (game.phase === "over") return [game.winner === myId ? "Victory" : game.winner ? "Game complete" : "Draw", ""];
   if (game.pending_pid) {
     const mine = game.pending_pid === myId;
     if (game.pending_kind === "choose_row") return [mine ? "Choose a row" : "Scoring in progress", mine ? "Select the line of five to remove." : "Your opponent is choosing a line."];
-    return [mine ? "Remove a ring" : "Scoring in progress", mine ? "Choose the ring that becomes your point." : "Your opponent is choosing a ring."];
+    return [mine ? "Remove a ring" : "Scoring in progress", mine ? "Choose one of your rings." : "Your opponent is choosing a ring."];
   }
   if (game.phase === "setup") return [game.turn_pid === myId ? "Place a ring" : "Opening position", game.turn_pid === myId ? "Choose any open intersection." : "Your opponent is placing a ring."];
-  return [game.turn_pid === myId ? "Your move" : "Opponent’s move", game.turn_pid === myId ? "Select a ring, then its destination." : "Watch the board reshape."];
+  return [game.turn_pid === myId ? "Your move" : "Opponent’s move", game.turn_pid === myId ? "Select a ring, then its destination." : ""];
 }
 
 function PlayerRail({ game, pid, myId }) {
@@ -479,12 +479,12 @@ export default function Pinch({ myId, authUser, onExit }) {
 
   if (!roomData) return <div className="app pinch pi-connecting fg-table" style={ACCENT}><style>{styles}</style>
     <LobbyHeader title="Pinch" onBack={leaveToLobby} /><div><span className="pi-mark-ring" /><h1>{toast ? "That table stayed closed." : "Aligning the board…"}</h1>
-      <p role="status">{toast || "Connecting to the authoritative game state."}</p><button type="button" className="btn btn-gold pi-primary" onClick={leaveToLobby}>Back to lobby</button></div>{rulesModal}</div>;
+      <p role="status">{toast || "Connecting…"}</p><button type="button" className="btn btn-gold pi-primary" onClick={leaveToLobby}>Back to lobby</button></div>{rulesModal}</div>;
 
   if (!roomData.game) return <div className="app pinch" style={ACCENT}><style>{styles}</style>
     <WaitingRoom game="pinch" roomId={roomData.room_id} players={roomData.players}
       hostId={roomData.host} myId={myId} min={2} max={2}
-      note={`${modeLabel(roomData.mode)} · two players · no hidden information.`}
+      note={modeLabel(roomData.mode)}
       user={authUser} onLeave={leaveToLobby} onRules={() => setShowRules(true)}
       onStart={() => send({ action: "start" })} canStart={connected} blockedLabel="Reconnecting…" />
     {rulesModal}</div>;

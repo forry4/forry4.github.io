@@ -2515,7 +2515,7 @@ export default function Dontminion({ myId, authUser, onExit }) {
             <div className="dm-supply-row dm-kingdom">{kingdomByCost.map(renderPile)}</div>
             {asidePiles.length > 0 && (
               <div className="dm-aside-piles">
-                <div className="dm-aside-label">Set aside — not in the Supply</div>
+                <div className="dm-aside-label">Set aside</div>
                 <div className="dm-supply-row">{asidePiles.map(renderPile)}</div>
               </div>
             )}
@@ -2781,7 +2781,7 @@ export default function Dontminion({ myId, authUser, onExit }) {
             </div>
             {asidePiles.length > 0 && (
               <>
-                <h3>Set aside — not in the Supply</h3>
+                <h3>Set aside</h3>
                 <div className="dm-kgrid">
                   {asidePiles.map((n) => (
                     <div key={n} className="dm-pile-slot">

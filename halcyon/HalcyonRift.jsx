@@ -1903,10 +1903,10 @@ function Settings({ prefs, setPrefs, onClose, onFirstTrip, onReturn }) {
 			</div>
 			<label className="hr-check"><input type="checkbox" checked={prefs.calm}
 				onChange={(e) => setPrefs((p) => ({ ...p, calm: e.target.checked }))} />
-				<span>Reduced effects · softer flashes and dimmer friendly effects</span></label>
+				<span>Reduced effects</span></label>
 			<label className="hr-check"><input type="checkbox" checked={prefs.wide}
 				onChange={(e) => setPrefs((p) => ({ ...p, wide: e.target.checked }))} />
-				<span>Wide rift view · see more around your character</span></label>
+				<span>Wide rift view</span></label>
 			<div className="hr-sizes" role="group" aria-label="Interface size">
 				<span>Interface size</span>
 				{UI_SIZES.map(([v, label]) => <button key={v} className={"hr-size" + (prefs.ui === v ? " on" : "")} aria-pressed={prefs.ui === v}

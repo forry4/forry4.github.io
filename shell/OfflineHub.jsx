@@ -35,7 +35,7 @@ function offlineReadRows(authUser, readingPack) {
 	const saved = (has, none) => (has ? "a copy is on this device" : online ? none : "no copy on this device yet");
 	const packed = (id, label, verb) => ({
 		id, label, verb, enabled: readingPack || online,
-		state: readingPack ? "on this device" : online ? "online — use Downloads to keep it" : "not downloaded",
+		state: readingPack ? "on this device" : online ? "online only" : "not downloaded",
 	});
 	return [
 		packed("puzzles", "Spender Puzzles", "Play"),
@@ -228,7 +228,6 @@ export default function OfflineHub({ css, myId, authUser, downloads, setup, onSe
 								<CmSeg value={setup.duelTier} onChange={pick("duelTier")} options={[
 									{ value: "hard", label: "Hard" }, { value: "expert", label: "Expert" },
 								]} />
-								<span className="cm-hint">The client-WASM tiers — the same nets that play online.</span>
 							</CmRow>
 						)}
 						{game === "spender" && (<>
@@ -242,7 +241,6 @@ export default function OfflineHub({ css, myId, authUser, downloads, setup, onSe
 										</button>
 									))}
 								</div>
-								<span className="cm-hint">These are the strongest opponents — the same AI that runs in your browser online.</span>
 							</CmRow>
 							<CmRow label="Length">
 								<CmSeg value={setup.winPoints} onChange={pick("winPoints")} options={[
@@ -255,7 +253,6 @@ export default function OfflineHub({ css, myId, authUser, downloads, setup, onSe
 								<CmSeg value={setup.cocTier} onChange={pick("cocTier")} options={[
 									{ value: "hard", label: "Hard" }, { value: "expert", label: "Expert" },
 								]} />
-								<span className="cm-hint">The client-WASM tiers — the same nets that play online.</span>
 							</CmRow>
 							<CmRow label="Your Board">
 								<select className="input offline-select" value={setup.cocMyBoard}
@@ -275,7 +272,7 @@ export default function OfflineHub({ css, myId, authUser, downloads, setup, onSe
 						{game === "dissonance" && (
 							<CmRow label="Difficulty">
 								<span className="cm-hint">
-									Hard — the exact solver, in this browser. Classic rounds to 200.
+									Hard · Classic to 200
 								</span>
 							</CmRow>
 						)}
@@ -290,7 +287,7 @@ export default function OfflineHub({ css, myId, authUser, downloads, setup, onSe
 						<h3 className="offline-h">Saved games</h3>
 						{games == null && <div className="offline-empty">Loading…</div>}
 						{games != null && games.length === 0 &&
-							<div className="offline-empty">No local games yet — start one above.</div>}
+							<div className="offline-empty">No local games yet.</div>}
 						{(games || []).map(g => (
 							<div key={g.id} className="offline-save-row">
 								<div className="offline-save-info">
@@ -337,10 +334,7 @@ export default function OfflineHub({ css, myId, authUser, downloads, setup, onSe
 					<div className="offline-panel">
 						<h3 className="offline-h">Downloads</h3>
 						<p className="offline-note">
-							Keep a game's AI, or the Read section, on this device so it works with no
-							connection — even in airplane mode. Downloads stay up to date on their own
-							whenever the site is opened online. Install the site to your home screen
-							first for the best experience.
+							Downloads work with no connection and update when you open the site online.
 						</p>
 						{Object.entries(OFFLINE_PACKS).map(([key, spec]) => {
 							const st = downloads.state[key];
@@ -352,7 +346,7 @@ export default function OfflineHub({ css, myId, authUser, downloads, setup, onSe
 										{st && typeof st === "object" &&
 											<span className="offline-note">Downloading… {st.done}/{st.total}</span>}
 										{st === "err" &&
-											<span className="offline-note err">Unavailable here — open the live site once, then retry. </span>}
+											<span className="offline-note err">Download failed. </span>}
 										{(st == null || st === "err") &&
 											<button className="btn btn-outline btn-sm" onClick={() => downloads.start(key)}>Download</button>}
 									</div>
@@ -368,11 +362,7 @@ export default function OfflineHub({ css, myId, authUser, downloads, setup, onSe
 					    because the hub is the only screen you can REACH with no
 					    connection: the Dissonance lobby is behind the backend. */}
 					<div className="offline-panel">
-						<h3 className="offline-h">Playing with real cards?</h3>
-						<p className="offline-note">
-							Keep a Dissonance scorecard here — it works with no connection and
-							nothing to download, and it scores each round the way the game does.
-						</p>
+						<h3 className="offline-h">Dissonance scorecard</h3>
 						<div className="offline-save-row">
 							<div className="offline-save-info"><b>Paper scorecard</b> · classic</div>
 							<div className="offline-save-btns">

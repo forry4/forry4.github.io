@@ -2051,8 +2051,8 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
             <CreateModal title="New Game" onClose={() => setShowCreateModal(false)}>
               <CmRow label="Opponent">
                 <CmSeg value={createOpp} onChange={setCreateOpp} options={[
-                  { value: "friend", label: "VS Friend", title: "Create a game a friend can join from Open Games (or your room code)" },
-                  { value: "ai", label: "VS AI", title: "Starts instantly against the bot" },
+                  { value: "friend", label: "VS Friend" },
+                  { value: "ai", label: "VS AI" },
                 ]} />
               </CmRow>
               {createOpp === "ai" ? (
@@ -2063,7 +2063,6 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
                 <CmRow label="Players">
                   <CmSeg value={createSeats} onChange={setCreateSeats}
                     options={[2, 3, 4].map((n) => ({ value: n, label: String(n) }))} />
-                  <span className="cm-hint">Friends join from Open Games — or send your room code.</span>
                 </CmRow>
               )}
               <CmRow label={createOpp === "friend" && createSameBoard ? "Shared Board" : "Your Board"}>{boardStrip(myBoard, setMyBoard)}</CmRow>
@@ -2073,11 +2072,10 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
                 <>
                   <CmRow label="Boards">
                     <CmSeg value={createSameBoard} onChange={setCreateSameBoard} options={[
-                      { value: false, label: "Each picks", title: "Every player chooses their own board when they join" },
-                      { value: true, label: "Same board", title: "Everyone plays on the board you picked above" },
+                      { value: false, label: "Each picks" },
+                      { value: true, label: "Same board" },
                     ]} />
                   </CmRow>
-                  <span className="cm-hint">{createSameBoard ? "Everyone plays on your board." : "Your friends pick their own boards when they join."}</span>
                 </>
               )}
               <div className="cm-footer">
@@ -2103,7 +2101,7 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
             return (
               <CreateModal title="Join Game" onClose={() => setJoinBoardFor(null)}>
                 {jb.sameBoard
-                  ? <CmRow label="Board"><span className="cm-hint">Everyone plays on the host's board — <b>{boardName(jb.hostBoard)}</b>.</span></CmRow>
+                  ? <CmRow label="Board"><span className="cm-hint">Host's board: <b>{boardName(jb.hostBoard)}</b></span></CmRow>
                   : <CmRow label="Your Board">{boardStrip(myBoard, setMyBoard)}</CmRow>}
                 <div className="cm-footer">
                   <span className="cm-summary">Joining <b>{rid.toUpperCase()}</b> on <b>{jb.sameBoard ? boardName(jb.hostBoard) : boardName(myBoard)}</b></span>
@@ -3019,7 +3017,7 @@ function PendingModal({ game, board, me, extraValue, setExtraValue, mv, goodsFor
 
   if (kind === "ship_choose_depot") {
     return (
-      <Modal title="Ship — take goods" desc="Click a highlighted depot on the board (or a button below) to take all its goods." interactive>
+      <Modal title="Ship" desc="Take all goods from one depot." interactive>
         <div className="coc-modal-row">
           {[1, 2, 3, 4, 5, 6].map((d) => {
             const n = game.depots[String(d)].goods.length;
@@ -3033,7 +3031,7 @@ function PendingModal({ game, board, me, extraValue, setExtraValue, mv, goodsFor
   if (kind === "ship_adjacent_depot") {
     const cands = game.pending?.ctx?.candidates || [];
     return (
-      <Modal title="Monastery — adjacent depot" desc="Click a highlighted adjacent depot on the board (or a button below) to also take its goods." interactive>
+      <Modal title="Monastery" desc="Also take the goods from an adjacent depot." interactive>
         <div className="coc-modal-row">
           {cands.map((d) => {
             const n = game.depots[String(d)].goods.length;
@@ -3047,7 +3045,7 @@ function PendingModal({ game, board, me, extraValue, setExtraValue, mv, goodsFor
   if (kind === "goods_pick") {
     const colors = game.pending?.ctx?.colors || [];
     return (
-      <Modal title="Choose goods to take" desc="This depot has more goods types than you have free slots. Click a highlighted goods token on the board (or a button below) to take that type; you may take more until your slots are full." interactive>
+      <Modal title="Choose goods to take" desc="This depot has more goods types than you have free slots. Take one type at a time until your slots are full." interactive>
         <div className="coc-modal-row">
           {colors.map((c) => (
             <button key={c} className="coc-btn outline sm" onClick={() => mv({ type: "goods_pick", color: c })}>
@@ -3066,7 +3064,7 @@ function PendingModal({ game, board, me, extraValue, setExtraValue, mv, goodsFor
       return null;
     };
     return (
-      <Modal title="Take a tile" desc="Click a highlighted tile in a depot on the board (or a button below) to take it into storage." interactive>
+      <Modal title="Take a tile" desc="Choose a highlighted depot tile." interactive>
         <div className="coc-modal-row">
           {ids.map((id) => { const t = find(id); if (!t) return null; return (
             <button key={id} className="coc-btn outline sm" onClick={() => mv({ type: "building_take_choice", tile_id: id })}>
@@ -3079,7 +3077,7 @@ function PendingModal({ game, board, me, extraValue, setExtraValue, mv, goodsFor
   }
   if (kind === "warehouse_sell") {
     return (
-      <Modal title="Warehouse — sell goods" desc="Click one of your goods (or a button below) to sell it for silver — optional." interactive>
+      <Modal title="Warehouse" desc="Sell one type of goods." interactive>
         <div className="coc-modal-row">
           {Object.keys(me.goods).filter((c) => me.goods[c] > 0).map((c) => (
             <button key={c} className="coc-btn outline sm" onClick={() => mv({ type: "warehouse_sell", color: c })}>
@@ -3093,14 +3091,14 @@ function PendingModal({ game, board, me, extraValue, setExtraValue, mv, goodsFor
   }
   if (kind === "townhall_place") {
     return (
-      <Modal title="Town Hall — extra placement" desc="Select a storage tile, then click a glowing hex to place it (any number)." interactive>
+      <Modal title="Town Hall" desc="Select a storage tile, then a glowing hex. Any die number works." interactive>
         <div className="coc-modal-row"><button className="coc-btn ghost sm" onClick={skip}>Skip</button></div>
       </Modal>
     );
   }
   if (kind === "extra_action") {
     return (
-      <Modal title="Castle — bonus action" desc={extraValue == null ? "Pick a die value, then take an action (depot/board/buttons)." : `Value ${extraValue}: take a hex, place a tile, sell, or take workers.`} interactive>
+      <Modal title="Castle: bonus action" desc={extraValue == null ? "Pick a die value, then take an action." : `Value ${extraValue}: take a hex, place a tile, sell, or take workers.`} interactive>
         <div className="coc-modal-row">
           {[1, 2, 3, 4, 5, 6].map((v) => (
             <button key={v} className={`coc-btn ${extraValue === v ? "gold" : "outline"} sm`} onClick={() => setExtraValue(v)}>{v}</button>

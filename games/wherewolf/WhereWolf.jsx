@@ -36,17 +36,17 @@ const ROLE_META = {
   werewolf: { name: "Werewolf", color: "#b3322f", team: "werewolf",
     desc: "Wakes to see the other werewolves. The werewolf team wins if no werewolf is killed." },
   villager: { name: "Villager", color: "#5b8c5a", team: "village",
-    desc: "No night action — just a townsperson trying to root out the werewolves." },
+    desc: "No night action." },
   seer: { name: "Seer", color: "#6a4ea3", team: "village",
     desc: "May look at one other player's card, or two of the three center cards." },
   robber: { name: "Robber", color: "#b8863b", team: "village",
     desc: "May swap their card with another player's, then look at their new card." },
   troublemaker: { name: "Troublemaker", color: "#c25b8a", team: "village",
-    desc: "May swap two OTHER players' cards — without looking at either." },
+    desc: "May swap two OTHER players' cards without looking at either." },
   tanner: { name: "Tanner", color: "#8a6d3b", team: "tanner",
     desc: "Hates their job: wins only by being killed, and a tanner death denies the werewolves their win." },
   drunk: { name: "Drunk", color: "#7a8aa0", team: "village",
-    desc: "Swaps their card with a center card — blindly, never seeing the new one." },
+    desc: "Swaps their card with a center card without looking at it." },
   hunter: { name: "Hunter", color: "#7d5a3c", team: "village",
     desc: "If the hunter is killed, the player they voted for dies too." },
   mason: { name: "Mason", color: "#3f8f8f", team: "village",
@@ -626,8 +626,7 @@ export default function WhereWolf({ myId, authUser, onExit }) {
             <CreateModal title="New Game" onClose={() => setShowCreateModal(false)}>
               <div className="cm-info">
                 <span className="cm-info-line">3–10 players, one device each</span>
-                <span className="cm-info-line">Friends join from the lobby or your room code</span>
-                <span className="cm-info-line">You'll pick the roles together in the waiting room once everyone's in</span>
+                <span className="cm-info-line">Roles are picked in the waiting room</span>
               </div>
               <div className="cm-footer">
                 <button type="button" className="cm-create"

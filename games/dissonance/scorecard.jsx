@@ -178,8 +178,7 @@ export default function DissonanceScorecard({ catalog, onClose }) {
 		<RulesModal title="Scorecard — Dissonance classic" icon={SCORECARD_GLYPH}
 			closeLabel="Done" onClose={onClose}>
 			<p className="rl-lead">
-				For a game played with real cards. Enter each round and it keeps the
-				score — first past <b>{target}</b> wins the match.
+				First past <b>{target}</b> wins the match.
 			</p>
 
 			<div className="dsc-players">

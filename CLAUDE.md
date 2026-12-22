@@ -63,6 +63,21 @@ If the command needs anything else first (a server stopped, a port free), say th
 
 ---
 
+## UI text — a label is a label
+
+**Say the thing and stop** (owner, 2026-12-22: "stop adding this AI sounding text when it isn't
+needed"). A heading is `Genres`, not `Genres — a show must have every one you pick`.
+
+- No dash-and-explanation, subtitle, tooltip or hint that restates a control or says what one
+  tap would show.
+- No taglines, atmosphere or reassurance ("Watch the board reshape", "Your seat is safe"), and no
+  selling ("a real challenge").
+- An empty state says what is empty: `No open games.`
+- Keep text that carries something the reader cannot see: a rule, a cost, a consequence, a
+  data source or its limits, how to recover from an error. One short sentence.
+
+---
+
 ## Tech stack
 
 | Layer | Tech |

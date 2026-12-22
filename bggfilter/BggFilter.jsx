@@ -226,7 +226,7 @@ export default function BggFilter({ onExit }) {
 				<LobbyHeader page title="BGG Filter" onBack={onExit}
 					user={<span className="lby-head-note">{meta ? updatedOn(meta.collected) : ""}</span>} />
 
-				<div className="bgf-wrap"><PageIntro>Every ranked board game with 100 or more ratings. Filter by complexity, year and player count.</PageIntro></div>
+				<div className="bgf-wrap"><PageIntro>Every ranked board game with 100 or more ratings.</PageIntro></div>
 
 				<div className="bgf-wrap">
 					{err && <div className="bgf-loading">Couldn’t load the game data ({err}).</div>}
@@ -259,8 +259,7 @@ export default function BggFilter({ onExit }) {
 									)}
 								</div>
 
-								<p className="bgf-mhead">Player-count fit —{" "}
-									<em>the share of poll voters who rate that count Best, or Best or Recommended</em></p>
+								<p className="bgf-mhead">Player count</p>
 								<div className="bgf-matrix">
 									{COUNTS.map((k) => (
 										<div className="bgf-mcell" key={k}>
@@ -273,8 +272,8 @@ export default function BggFilter({ onExit }) {
 
 								<p className="bgf-effect">
 									{pool.length
-										? <><b>{fmt(pool.length)}</b> of {fmt(games.length)} games match these filters — <b>{fmt(solid)}</b> with a poll of 100+ votes behind them.</>
-										: <>No game matches these filters. Loosen one.</>}
+										? <><b>{fmt(pool.length)}</b> of {fmt(games.length)} games match these filters, <b>{fmt(solid)}</b> with 100+ poll votes.</>
+										: <>No matches.</>}
 								</p>
 							</section>
 
@@ -314,7 +313,7 @@ export default function BggFilter({ onExit }) {
 									<tbody>
 										{!view.length && (
 											<tr><td className="bgf-empty" colSpan={11}>
-												<b>Nothing matches these filters.</b>Loosen one — the player-count minimums bite hardest.
+												<b>No matches.</b>
 											</td></tr>
 										)}
 										{view.slice(0, limit).map((g, i) => (
@@ -358,19 +357,12 @@ export default function BggFilter({ onExit }) {
 										Recommended, independently. <b>Best</b> is the share of people who expressed an
 										opinion about that count and called it the best; <b>Best or Recommended</b> adds
 										those who said it merely works.</p>
-									<p>The two filters stack: asking for 60% Best and 90% Best-or-Recommended finds games
-										genuinely at their peak there that almost nobody thinks are bad there.</p>
+									
 								</div>
 								<div>
 									<h3>Watch the poll size</h3>
-									<p>Far fewer people answer the poll than rate the game, and a thin poll produces loud
-										percentages — 100% off 40 voters is much weaker than 97% off 1,500. A count with
-										fewer than 100 votes behind it is printed in amber; hover any bar for its vote
-										count.</p>
-									<p>A 60% bar also means different things at different counts, and the middle one is the
-										harsh one: votes at three spread onto its neighbours, while two and four sit at the
-										ends of the usual range and collect concentrated ones. Asking 80% Best finds
-										hundreds of games at two or four players, and a few dozen at three.</p>
+									<p>Far fewer people answer the poll than rate the game. A count with fewer than 100 votes is printed in amber. Hover a bar for its vote count.</p>
+									<p>High Best shares are rarer at three players than at two or four.</p>
 								</div>
 								<div>
 									<h3>Scope</h3>
@@ -390,7 +382,7 @@ export default function BggFilter({ onExit }) {
 											known; a US store’s price leaves out shipping when the store doesn’t say. Click
 											a price for every seller.</p>
 										<p>Many older and rarer games have no price: no tracked store has an English copy
-											in stock. They sort last, and the price filter leaves them out once it is set.</p>
+											in stock. The price filter leaves them out once it is set.</p>
 									</div>
 								)}
 							</section>

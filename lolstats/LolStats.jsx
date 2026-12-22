@@ -132,7 +132,7 @@ function SeedsTab() {
 
 			<section className="lol-sec">
 				<h2 className="lol-h2">Win rate by seed</h2>
-				<p className="lol-sub">One cell per region and seed. Pick a cell to list the teams behind it.</p>
+				<p className="lol-sub">Pick a cell to list its teams.</p>
 				<div className="lol-frame">
 					<table className="lol-heat">
 						<thead><tr><th />{[1, 2, 3, 4].map((s) => <th key={s} scope="col">Seed {s}</th>)}<th scope="col">All seeds</th></tr></thead>
@@ -175,7 +175,6 @@ function SeedsTab() {
 
 			<section className="lol-sec">
 				<h2 className="lol-h2">Seed against each region</h2>
-				<p className="lol-sub">Read across a row: how that seed did against teams from each region.</p>
 				<div className="lol-frame">
 					<table className="lol-heat">
 						<thead><tr><th />{regions.map((r) => <th key={r} scope="col"><span className="lol-dim">vs</span> {r}</th>)}<th scope="col">Overall</th></tr></thead>
@@ -195,7 +194,7 @@ function SeedsTab() {
 
 			<section className="lol-sec">
 				<h2 className="lol-h2">Region against region</h2>
-				<p className="lol-sub">All seeds pooled. Each row is that region’s win rate against the column’s region, so the grid mirrors itself.</p>
+				<p className="lol-sub">All seeds pooled.</p>
 				<div className="lol-frame">
 					<table className="lol-heat">
 						<thead><tr><th />{regions.map((r) => <th key={r} scope="col"><span className="lol-dim">vs</span> {r}</th>)}<th scope="col">Overall</th></tr></thead>
@@ -215,7 +214,7 @@ function SeedsTab() {
 				<div className="lol-legend" aria-hidden="true">
 					<span className="lol-ramp"><span>20%</span><span className="lol-ramp-bar"
 						style={{ background: `linear-gradient(90deg, ${heat(0.2).background}, ${heat(0.5).background}, ${heat(0.8).background})` }} /><span>80%+</span></span>
-					<span><span className="lol-dash" /> fewer than 10 games (or 4 series): an anecdote, not a rate</span>
+					<span><span className="lol-dash" /> fewer than 10 games (or 4 series)</span>
 				</div>
 			</section>
 

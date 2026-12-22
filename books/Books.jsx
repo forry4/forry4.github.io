@@ -121,7 +121,7 @@ function BookSearch({ onPick, placeholder }) {
 			} catch (e) {
 				if (e.name === "AbortError" && !timedOut) { superseded = true; return; }  // newer keystroke owns it
 				setResults([]);
-				setError(timedOut ? "Open Library is slow right now — try again."
+				setError(timedOut ? "Open Library is slow right now. Try again."
 					: "Couldn't reach Open Library — check your connection and try again.");
 			} finally {
 				clearTimeout(guard);
@@ -452,13 +452,13 @@ export default function Books({ authUser, onExit }) {
 
 	const rankEditView = () => (
 		<div className="bk-list">
-			<BookSearch onPick={addFromSearch} placeholder="Search a book to add (title, author)…" />
+			<BookSearch onPick={addFromSearch} placeholder="Search title or author…" />
 			{RATINGS.map(r => {
 				const group = byRating(r);
 				return (
 					<section key={r} className="bk-tier">
 						<div className="bk-tier-head"><Stars value={r} /></div>
-						{!group.length && <div className="bk-tier-empty">— drag a book here or set a book to {r}★ —</div>}
+						{!group.length && <div className="bk-tier-empty">Drag a book here</div>}
 						<div className="bk-cards">
 							{group.map((b, i) => (
 								<div key={b.id} className={"bk-edit-row" + (dragOverId === b.id ? " bk-dragover" : "")}
@@ -593,11 +593,7 @@ export default function Books({ authUser, onExit }) {
 				<div className="bk-section-head">
 					<div>
 						<div className="bk-section-title">Suggestions</div>
-						<div className="bk-section-sub">
-							{suggInfo.is_owner
-								? "Books readers think you should read."
-								: "Recommend up to " + maxSugg + " books for me to read."}
-						</div>
+						{!suggInfo.is_owner && <div className="bk-section-sub">{"Recommend up to " + maxSugg + " books."}</div>}
 					</div>
 					<div className="bk-headright">{controls}</div>
 				</div>

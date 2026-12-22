@@ -654,7 +654,7 @@ export default function Notes({ authUser, onExit }) {
 									title="Sort notes inside folders">{sort === "title" ? "A–Z" : "Last edited"}</button>
 							</div>
 							{!folders.length && !notesIn(null).length
-								? <div className="nt-side-note">No notes yet. Make a folder for a topic — say, one per game — and add notes to it.</div>
+								? <div className="nt-side-note">No notes yet.</div>
 								: branch(null, 0)}
 						</section>
 					)}

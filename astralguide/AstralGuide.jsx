@@ -622,15 +622,15 @@ function StartTab({ ctx }) {
 	const counts = { auras: "aura", gambits: "gambit", imprints: "imprint", spells: "spell", echoes: "echo", prowess: "prowess", bosses: "boss" };
 	const n = (t) => ctx.model.list.filter((e) => e.type === t).length;
 	const quick = [
-		["auras", "Auras", `${n("aura")} passives, by element, rarity and trigger`],
-		["gambits", "Gambits", `${n("gambit")} gambit families, every rarity`],
-		["imprints", "Imprints", "What each casts or summons, with spell stats"],
-		["spells", "Spells", "Mana, damage and hits for all " + n("spell")],
-		["synergy", "Synergies", "Pick an effect: what makes it, what pays it off"],
+		["auras", "Auras", `${n("aura")} passives`],
+		["gambits", "Gambits", `${n("gambit")} families`],
+		["imprints", "Imprints", "Casts, summons and spell stats"],
+		["spells", "Spells", "Mana, damage and hits"],
+		["synergy", "Synergies", "What makes and uses each effect"],
 		["tiers", "Tier lists", "Echoes, imprints, auras and summons"],
-		["runs", "Winning runs", `${RUNS.length} Destiny 54–100 wins, build by build`],
-		["charts", "Charts", "Crit damage and life/armor calculators"],
-		["bosses", "Bosses", "Every Zodiac and Star Guardian's attacks"],
+		["runs", "Winning runs", `${RUNS.length} Destiny 54–100 wins`],
+		["charts", "Charts", "Crit and armor calculators"],
+		["bosses", "Bosses", "Zodiacs and Star Guardians"],
 	];
 	return (<>
 		<PageIntro className="aag-hero">Every aura, gambit, imprint, spell, echo and boss from the community wiki. Tap anything highlighted to open it.</PageIntro>
@@ -651,7 +651,7 @@ function StartTab({ ctx }) {
 				<div className="aag-stile"><b>+20%</b><span>spell damage per spell level (the run screen shows X as 200%)</span></div>
 			</div>
 		</Section>
-		<Section title="Stat priority" sub="The wiki's recommended order for stones and drinks, for a newer player.">
+		<Section title="Stat priority" sub="The wiki's order for stones and drinks.">
 			<ol className="aag-prio">{ED.STAT_PRIORITY.map((p) => <li key={p.stat}><b>{p.stat}</b> <span>{p.why}</span></li>)}</ol>
 		</Section>
 		<Section title="Best starting auras" sub={`Editor's picks. ${ED.TIER_NOTES.starting}`}>
@@ -706,7 +706,7 @@ function AurasTab({ ctx, f, set }) {
 			<Chips label="Rarity" options={RARITIES} value={f.rar} onChange={(v) => set({ rar: v })} colorBy="r" />
 			<Chips label="Trigger" options={AURA_TRIGGERS} value={f.trig} onChange={(v) => set({ trig: v })} />
 			{fxOpen ? <Chips label="Effect" options={fx} value={f.fx} onChange={(v) => set({ fx: v })} />
-				: <button type="button" className="aag-fxtoggle" onClick={() => setFxOpen(true)}>+ Filter by effect (Burn, Embers, Missiles…)</button>}
+				: <button type="button" className="aag-fxtoggle" onClick={() => setFxOpen(true)}>+ Effect</button>}
 		</FilterBar>
 		<div className="aag-seg" role="group" aria-label="Show rarity">
 			<span className="aag-chips-lbl">Show</span>
@@ -856,7 +856,7 @@ function EchoesTab({ ctx, f, set }) {
 		<Section title="Echoes" sub="Garden characters who help for a moment, on a cooldown. Up to 5 at once. Echo effects trigger your auras where they can.">
 			{list.length ? <div className="aag-grid">{list.map((e) => <EchoCard key={e.key} e={e} ctx={ctx} />)}</div> : <Empty />}
 		</Section>
-		<Section title="Zodiac summons" sub="Impress a Zodiac in its challenge room (or convince one in the bar). Casting fills the gauge. Summon effects trigger your auras — pick the one that matches them.">
+		<Section title="Zodiac summons" sub="Impress a Zodiac in its challenge room (or convince one in the bar). Casting fills the gauge. Summon effects trigger your auras.">
 			{sl.length ? <div className="aag-grid">{sl.map((e) => <SummonCard key={e.key} e={e} ctx={ctx} />)}</div> : <Empty />}
 		</Section>
 	</>);
@@ -931,7 +931,7 @@ function SynergyTab({ ctx, focus }) {
 		)}
 		{e && <div className="aag-panel"><div className="aag-dhead"><span className="aag-dtype">Effect</span><h2 className="aag-dname">{e.name}</h2><ElementTag el={e.element} /></div>
 			<EffectBody e={e} ctx={ctx} /></div>}
-		<Section title="All build outlines" sub="Proven ones first: ★ is how many of the winning runs were built on it.">
+		<Section title="All build outlines" sub="★ is how many of the winning runs were built on it.">
 			<div className="aag-grid">
 				{[...ED.ARCHETYPES].sort((a, b) => (proven(b.name)?.n || 0) - (proven(a.name)?.n || 0)).map((a) => (
 					<button type="button" key={a.name} className="aag-pick" data-el={a.element}
@@ -980,9 +980,9 @@ function TiersTab({ ctx }) {
 	];
 	const cur = lists.find((l) => l[0] === which);
 	return (<>
-		<p className="aag-sub">Editor's picks: no community tier list for Astral Ascent exists to cite. Auras, imprints and summons are weighted by
+		<p className="aag-sub">Editor's picks. Auras, imprints and summons are weighted by
 			{" "}{RUNS.length} winning Destiny 54–100 runs (★ counts them; see <button type="button" className="aag-link" onClick={() => ctx.go("runs")}>Winning runs</button>);
-			the rest are judged from the wiki's own descriptions. Tap any entry for its full text.</p>
+			the rest are judged from the wiki's descriptions.</p>
 		<div className="aag-seg aag-seg-big" role="tablist" aria-label="Tier list">
 			{lists.map(([id, label]) => <button type="button" key={id} role="tab" aria-selected={which === id} aria-pressed={which === id} onClick={() => setWhich(id)}>{label}</button>)}
 		</div>
@@ -1143,9 +1143,7 @@ function RunsTab({ ctx, f, set, focusRun }) {
 		return s ? <><b>{fmt(s.median)}{unit}</b> <span className="aag-muted">{fmt(s.min)}–{fmt(s.max)}</span></> : "—";
 	};
 	return (<>
-		<p className="aag-sub">{all.length} winning runs at Destiny {Math.min(...all.map((r) => r.dl))}–100, transcribed from the end-of-run
-			screens the site's owner shared. They are one player's wins, so they show what has worked, not everything that can.
-			The tier lists' ★ counts come from here. † marks a name the wiki doesn't have yet.</p>
+		<p className="aag-sub">{all.length} winning runs at Destiny {Math.min(...all.map((r) => r.dl))}–100, all from one player. † marks a name the wiki doesn't have yet.</p>
 		<Section title="What the wins have in common">
 			<div className="aag-cols2">{RUN_FINDINGS.map(([h, t]) => <div key={h} className="aag-note"><b>{h}</b><p>{t}</p></div>)}</div>
 		</Section>

@@ -57,7 +57,7 @@ function Lobby({ myId, authUser, openGames, activeGames, history, onRefresh, ref
           {!openGames.length && <LobbyNoOpen />}
           <div className="lby-list">{openGames.map((g) => <div className="lby-card" key={g.id}>
             <div className="lby-card-info"><LobbyOpenTitle game={g} myId={myId} defaultMaxPlayers={4} />
-              <div className="lby-card-meta">{g.id} · standard base game</div></div>
+              <div className="lby-card-meta">{g.id}</div></div>
             <div className="lby-card-actions"><LobbyOpenActions state={seatStateOf(g, myId)}
               onReturn={() => onJoin(g.id)} onJoin={() => onJoin(g.id)}
               onLeave={() => onLeave(g.id)} onCancel={() => onCancel(g.id)} /></div>
@@ -173,7 +173,7 @@ export default function BlackCastle({ myId, authUser, onExit }) {
   const showWaiting = screen === "game" && roomData && !roomData.game;
   return <>
     {screen === "lobby" && <Lobby {...{ myId, authUser, openGames, activeGames, history, onRefresh: refresh, refreshing, onCreate: () => setShowCreate(true), onJoin: joinRoom, onReview: (rid) => { review.fromHistory(rid); openRoom(rid); }, onLeave: leaveSeat, onCancel: cancelGame, onExit, onRules: () => setShowRules(true) }} />}
-    {screen === "game" && !roomData && <div className="app blackcastle"><style>{styles}</style><LobbyHeader title="Black Castle" onBack={exit} /><div className="bc-waiting fg-table"><Icon name="castle" size={48} /><h1>{toast ? "The gate is closed." : "Opening the castle…"}</h1><p role="status">{toast || "Connecting to your table. This may take a moment."}</p><button type="button" className="btn btn-gold bc-primary" onClick={exit}>Back to lobby</button></div></div>}
+    {screen === "game" && !roomData && <div className="app blackcastle"><style>{styles}</style><LobbyHeader title="Black Castle" onBack={exit} /><div className="bc-waiting fg-table"><Icon name="castle" size={48} /><h1>{toast ? "Couldn't open the table" : "Opening the castle…"}</h1><p role="status">{toast || "Connecting…"}</p><button type="button" className="btn btn-gold bc-primary" onClick={exit}>Back to lobby</button></div></div>}
     {showWaiting && <div className="app blackcastle" style={{ "--lby-accent": GAME_ACCENTS.blackcastle }}><style>{styles}</style>
       {/* `WaitingRoom` in shared/lobby.jsx. This was the one waiting room in the
           product with NO way out at all — the way back was the browser's own Back
@@ -184,7 +184,6 @@ export default function BlackCastle({ myId, authUser, onExit }) {
         game="blackcastle" roomId={roomData.room_id}
         players={roomData.players} hostId={roomData.host} myId={myId}
         min={2} max={roomData.max_players || 4}
-        note="Lanterns are being lit. The host deals once at least two seats are taken."
         user={authUser}
         onLeave={exit}
         onRules={() => setShowRules(true)}

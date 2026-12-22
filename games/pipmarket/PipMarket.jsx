@@ -487,7 +487,7 @@ function GameView({ room, review, myId, connected, onMove, onExit, onRules, onAb
 
   const turnName = game.names?.[game.turn] || "A player";
   const status = (() => {
-    if (!connected) return ["Reconnecting", "Your seat is safe."];
+    if (!connected) return ["Reconnecting", ""];
     if (game.phase === "over") return ["Game over", (game.winners || []).length > 1 ? "A shared win." : `${game.names?.[game.winners?.[0]] || "A player"} wins.`];
     if (myTurn && auction && rerolling) {
       return rerollCol == null ? ["Reroll which column?", "Pick a column: that price's column is rerolled in every stall."]
@@ -499,8 +499,8 @@ function GameView({ room, review, myId, connected, onMove, onExit, onRules, onAb
       return ["Place it?", candidates.length > 1 ? "Tap the cell again to turn the pair." : "Confirm to buy."];
     }
     if (myTurn && scoring) return ["Score a line", chosenLine ? `${chosenLine.count} × ${chosenLine.face} for ${chosenLine.points}.` : "Pick a lit die or a line below. You score while you have a line."];
-    if (scoring) return [`${turnName} is scoring`, "Lines come off one at a time."];
-    return [`${turnName}'s turn`, bots.has(game.turn) ? "The bot is shopping." : "Waiting on their pick."];
+    if (scoring) return [`${turnName} is scoring`, ""];
+    return [`${turnName}'s turn`, ""];
   })();
 
   const finalRows = game.phase === "over" ? [...order].sort((a, b) => (game.final?.[b] ?? 0) - (game.final?.[a] ?? 0)) : [];
@@ -543,7 +543,7 @@ function GameView({ room, review, myId, connected, onMove, onExit, onRules, onAb
 
       <aside className="pm-side">
         <div className={`fg-panel pm-actions${myTurn ? " yours fg-lit" : ""}`} aria-live="polite">
-          <div className="pm-status"><b>{status[0]}</b><span>{status[1]}</span></div>
+          <div className="pm-status"><b>{status[0]}</b><span>{status[1] || "\u00a0"}</span></div>
           {myTurn && auction && rerolling && <div className="pm-buttons">
             <button type="button" className="btn btn-gold pm-btn primary" disabled={rerollCol == null || busy}
               onClick={() => send({ type: "reroll", col: rerollCol })}>
@@ -807,7 +807,7 @@ export default function PipMarket({ myId, authUser, onExit }) {
     return <div className="app pipmarket" style={ACCENT}><style>{styles}</style>
       <WaitingRoom game="pipmarket" roomId={roomData.room_id} players={roomData.players}
         hostId={roomData.host} myId={myId} min={2} max={roomData.max_players || 4}
-        note={`${seated} of ${roomData.max_players || 4} seats taken${botCount ? ` · ${botCount} bot${botCount > 1 ? "s" : ""} seated` : ""}. Empty seats are left out when the host starts.`}
+        note={`${seated} of ${roomData.max_players || 4} seats taken${botCount ? ` · ${botCount} bot${botCount > 1 ? "s" : ""} seated` : ""}`}
         user={authUser} onLeave={leaveToLobby} onRules={() => setShowRules(true)}
         onStart={() => send({ action: "start" })} canStart={connected} blockedLabel="Reconnecting…" />
       {rulesModal}{toastNode}</div>;

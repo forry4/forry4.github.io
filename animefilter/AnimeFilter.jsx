@@ -292,7 +292,7 @@ export default function AnimeFilter({ authUser, onExit }) {
 										<Seg label="English dub" options={DUB} value={d.dub} onPick={(k) => set({ dub: k })} />
 									</div>
 									<div>
-										<p className="anf-mhead">Format — <em>of the first season</em></p>
+										<p className="anf-mhead">Format</p>
 										<Seg label="Format" options={FORMAT} value={d.fmt} onPick={(k) => set({ fmt: k })} />
 									</div>
 									<div>
@@ -307,7 +307,7 @@ export default function AnimeFilter({ authUser, onExit }) {
 									</div>
 								</div>
 
-								<p className="anf-mhead">Sites in the score — <em>switch one off to see the list without it</em></p>
+								<p className="anf-mhead">Sites</p>
 								<div className="anf-chips">
 									{SITES.map((s) => (
 										<button type="button" key={s.k} className="anf-chip xt-chip" aria-pressed={siteOn(s.k)}
@@ -315,7 +315,7 @@ export default function AnimeFilter({ authUser, onExit }) {
 									))}
 								</div>
 
-								<p className="anf-mhead">Genres — <em>a show must have every one you pick</em></p>
+								<p className="anf-mhead">Genres</p>
 								<div className="anf-chips">
 									{genres.map((g) => (
 										<button type="button" key={g} className="anf-chip xt-chip" aria-pressed={picked.genres.includes(g)}
@@ -326,7 +326,7 @@ export default function AnimeFilter({ authUser, onExit }) {
 								</div>
 
 								<details className="anf-more-tags" open={picked.tags.length > 0 || undefined}>
-									<summary>Tags{picked.tags.length ? ` · ${picked.tags.length} picked` : ""} — <em>AniList’s, the strongest few per show</em></summary>
+									<summary>Tags{picked.tags.length ? ` · ${picked.tags.length} picked` : ""}</summary>
 									<div className="anf-chips">
 										{tags.map((t) => (
 											<button type="button" key={t} className="anf-chip xt-chip" aria-pressed={picked.tags.includes(t)}
@@ -340,7 +340,7 @@ export default function AnimeFilter({ authUser, onExit }) {
 								<p className="anf-effect">
 									{pool.length
 										? <><b>{fmt(pool.length)}</b> of {fmt(rows.length)} {view === "seasons" ? "seasons and films" : "shows"} match these filters.</>
-										: <>Nothing matches these filters. Loosen one.</>}
+										: <>No matches.</>}
 								</p>
 							</section>
 
@@ -353,7 +353,7 @@ export default function AnimeFilter({ authUser, onExit }) {
 										Saved<span className="anf-num">{fmt(nSaved)}</span>
 									</button>
 								</div>
-								<Seg label="Rows" options={[["shows", "Shows · seasons averaged"], ["seasons", "Each season"]]}
+								<Seg label="Rows" options={[["shows", "Shows"], ["seasons", "Each season"]]}
 									value={view} onPick={(k) => { setView(k); setLimit(PAGE); }} />
 								<label className="anf-search">
 									<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -379,7 +379,7 @@ export default function AnimeFilter({ authUser, onExit }) {
 											<th className="anf-mark" aria-label="Saved" />
 											<th className="anf-pos">#</th>
 											{th("n", "Title")}
-											{th("s", "Score", "The three sites combined, on MyAnimeList's scale")}
+											{th("s", "Score", "On MyAnimeList's scale")}
 											{SITES.map((s) => <Fragment key={s.k}>{th(s.k, s.short)}</Fragment>)}
 											{th("y", view === "seasons" ? "Aired" : "First aired")}
 											{view === "shows" && th("seasons", "Seasons")}
@@ -391,9 +391,9 @@ export default function AnimeFilter({ authUser, onExit }) {
 											<tr><td className="anf-empty" colSpan={view === "shows" ? 10 : 9}>
 												{show === "saved"
 													? (nSaved
-														? <><b>No saved show matches that title.</b>Clear the title filter to see them all.</>
-														: <><b>No saved shows yet.</b>Tap the ☆ beside a show to keep it here for later.</>)
-													: <><b>Nothing matches these filters.</b>Drop a genre or tag, or widen the years.</>}
+														? <><b>No saved show matches that title.</b></>
+														: <><b>No saved shows yet.</b>Tap ☆ to save one.</>)
+													: <><b>No matches.</b></>}
 											</td></tr>
 										)}
 										{list.slice(0, limit).map((r, i) => {
@@ -404,8 +404,8 @@ export default function AnimeFilter({ authUser, onExit }) {
 													<tr className={isOpen ? "anf-open" : undefined}>
 														<td className="anf-mark">
 															<button type="button" className="anf-save" aria-pressed={on}
-																aria-label={on ? `Remove ${r.show.n} from saved` : `Save ${r.show.n} for later`}
-																title={on ? "Saved — tap to remove" : "Save for later"}
+																aria-label={on ? `Remove ${r.show.n} from saved` : `Save ${r.show.n}`}
+																title={on ? "Remove from saved" : "Save"}
 																onClick={() => toggleSaved(r.show.id)}>{on ? "★" : "☆"}</button>
 														</td>
 														<td className="anf-pos anf-num">{i + 1}</td>
@@ -466,10 +466,7 @@ export default function AnimeFilter({ authUser, onExit }) {
 							<section className="anf-notes">
 								<div>
 									<h3>The score</h3>
-									<p>Each site scores on its own curve — Kitsu’s bunches tightly, MAL’s stretches
-										out at the top — so each site’s score is measured against that site’s own spread
-										(how far above its average a show sits), the sites are averaged, and the result is
-										written on MyAnimeList’s scale. Switch a site off and the list re-ranks without it.</p>
+									<p>Each site’s score is measured by how far above that site’s own average a show sits. The sites are averaged and the result is put on MyAnimeList’s scale.</p>
 									<p>A season’s score on a site counts once it has {fmt(data.floors.m)}+ members on
 										MAL, {fmt(data.floors.a)}+ list adds on AniList, or {fmt(data.floors.k)}+ ratings
 										on Kitsu.</p>
@@ -477,13 +474,10 @@ export default function AnimeFilter({ authUser, onExit }) {
 								<div>
 									<h3>Seasons averaged</h3>
 									<p>Seasons and films joined by sequel links on AniList are one show, and on each
-										site the show scores the plain average of its seasons — each counts once, whatever
-										its length. The show is named after its first season, and dated by it.</p>
+										site the show scores the plain average of its seasons, whatever their length. Its name, date and format come from the first season.</p>
 									{c && (
 										<p>Ranked season by season, MAL’s top 100 holds only <b>{c.mal_top100_shows}</b>{" "}
-											different shows — {c.most_spots} alone takes {c.most_spots_n} places. Here{" "}
-											{c.multi_season} of the {data.top} are multi-season shows, each in one row. Pick{" "}
-											<b>Each season</b> to see them split out again.</p>
+											different shows, and {c.most_spots} takes {c.most_spots_n} places. Here {c.multi_season} of the {data.top} are multi-season shows, each in one row.</p>
 									)}
 								</div>
 								<div>
@@ -500,9 +494,7 @@ export default function AnimeFilter({ authUser, onExit }) {
 										MyAnimeList (counting their most-watched season), rated on at least two of the three
 										sites. TV, web series and films; specials and OVAs are left out. English titles
 										where one exists.</p>
-									<p>Your filters are remembered in this browser. Tap <b>☆</b> beside a show
-										to keep it, and <b>Saved</b> above the list to see them all — the filters don’t hide a
-										saved show. Signed in, your saved shows follow your account to any device.</p>
+									<p>The filters don’t hide a saved show. Signed in, saved shows follow your account.</p>
 								</div>
 							</section>
 						</>

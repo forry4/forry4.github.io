@@ -2215,7 +2215,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 		if (!authUser?.is_admin || (!aiCardValues && aiPositionEval == null)) return null;
 		return (
 			<button className="btn btn-gold ai-vals-toggle"
-				title="Show/hide the per-card AI value overlay (computed for whoever's turn it is)"
+				title="Show or hide AI card values"
 				onClick={() => setShowAiVals(v => {
 					const n = !v;
 					try { localStorage.setItem("spender_show_ai_vals", n ? "1" : "0"); } catch {}
@@ -2318,8 +2318,8 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 						<CreateModal title="New Game" onClose={() => setShowCreateModal(false)}>
 							<CmRow label="Opponent">
 								<CmSeg value={createOpp} onChange={setCreateOpp} options={[
-									{ value: "friend", label: "VS Friend", title: "An open game friends join from Open Games (or your room code)" },
-									{ value: "ai", label: "VS AI", title: "Starts instantly against one of the AI opponents" },
+									{ value: "friend", label: "VS Friend" },
+									{ value: "ai", label: "VS AI" },
 								]} />
 							</CmRow>
 							{createOpp === "ai" ? (
@@ -2338,7 +2338,6 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 								<CmRow label="Players">
 									<CmSeg value={createSeats} onChange={setCreateSeats}
 										options={[2, 3, 4].map(n => ({ value: n, label: String(n) }))} />
-									<span className="cm-hint">Friends join from Open Games — or send your room code.</span>
 								</CmRow>
 							)}
 							<CmRow label="Length">

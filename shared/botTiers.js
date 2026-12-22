@@ -26,9 +26,9 @@ export const SPENDER_AI_PERSONAS = { H2: "Henry", H3: "Herald", S: "Steve", N: "
 // "normal", which the picker has never shown — so this list, not that tuple, is
 // what a remembered last-played tier is validated against.
 export const COC_AI_TIER_OPTIONS = [
-  { value: "easy", label: "Easy", title: "A capable search opponent — a solid game without neural-net strength" },
-  { value: "hard", label: "Hard", title: "The first-generation neural net, searched in your browser — a real challenge" },
-  { value: "expert", label: "Expert", title: "The strongest neural net, searched in your browser" },
+  { value: "easy", label: "Easy", title: "Search, no neural net" },
+  { value: "hard", label: "Hard", title: "First-generation neural net" },
+  { value: "expert", label: "Expert", title: "Strongest neural net" },
 ];
 
 // ─── Spender Duel ────────────────────────────────────────────────
@@ -37,7 +37,7 @@ export const COC_AI_TIER_OPTIONS = [
 export const DUEL_BOT_TIERS = [
   { id: "easy", name: "Easy", desc: "Plays legally, barely plans" },
   { id: "normal", name: "Normal", desc: "Thinks a little, makes mistakes" },
-  { id: "hard", name: "Hard", desc: "Searches properly — a real fight" },
+  { id: "hard", name: "Hard", desc: "Searches properly" },
   { id: "expert", name: "Expert", desc: "Hard, retrained to punish impatience" },
 ];
 
@@ -56,8 +56,8 @@ export const DUEL_BOT_TIERS = [
 // `overflow:hidden` track — a label too wide for its half of the track is
 // CLIPPED, not wrapped. The full name rides along as the button's title.
 export const DONTMINION_BOTS = [
-  { id: "easy", name: "Random", title: "Random legal moves — barely plays" },
-  { id: "bmplus", name: "Money+", title: "Big Money+ — reads the board for a terminal, knows how the game ends" },
+  { id: "easy", name: "Random", title: "Random legal moves" },
+  { id: "bmplus", name: "Money+", title: "Big Money+" },
 ];
 
 // ─── Dissonance ──────────────────────────────────────────────────
@@ -67,7 +67,7 @@ export const DISSONANCE_BOT_TIERS = [
   // The ladder moved up a rung on 2026-08-14: the auction tree was Expert's
   // defining feature and is now Hard's, and Expert is the tree with an opponent
   // model that does not assume it can see your cards.
-  { id: "hard", name: "Hard", desc: "Solves the hand exactly and searches the auction, in your browser" },
+  { id: "hard", name: "Hard", desc: "Solves the hand exactly and searches the auction" },
   { id: "expert", name: "Expert", desc: "Hard, and reads the bidding without assuming it can see your hand" },
 ];
 
@@ -78,10 +78,10 @@ export const DISSONANCE_BOT_TIERS = [
 // picking Expert was stored and then rejected on the next open, and the modal
 // silently came back on Hard.
 export const ORBIT_AI_TIER_OPTIONS = [
-  { value: "easy", label: "Easy", title: "Public-information ranker" },
-  { value: "normal", label: "Normal", title: "Effect-aware ranker with a validated server fallback" },
-  { value: "hard", label: "Hard", title: "Searches its main action in your browser, resampling the hidden hand every simulation" },
-  { value: "expert", label: "Expert", title: "Searches its main action against one coherent hidden world; the strongest tier" },
+  { value: "easy", label: "Easy", title: "Ranks moves from public information" },
+  { value: "normal", label: "Normal", title: "Weighs card effects" },
+  { value: "hard", label: "Hard", title: "Searches its main action" },
+  { value: "expert", label: "Expert", title: "Strongest search" },
 ];
 
 // ─── Black Castle ────────────────────────────────────────────────
@@ -91,13 +91,13 @@ export const BLACK_CASTLE_AI_TIER_OPTIONS = [
 
 // ─── Pinch ───────────────────────────────────────────────────────
 export const PINCH_AI_TIER_OPTIONS = [
-  { value: "easy", label: "Easy", title: "Uniformly random legal actions" },
+  { value: "easy", label: "Easy", title: "Random legal moves" },
 ];
 
 // ─── Pip Market ──────────────────────────────────────────────────
 // One bot: the line-and-space heuristic measured in the design simulation.
 export const PIPMARKET_AI_TIER_OPTIONS = [
-  { value: "normal", label: "Normal", title: "Values finished lines, growing lines and the room to grow them" },
+  { value: "normal", label: "Normal", title: "Values finished and growing lines" },
 ];
 
 // ─── The words, per game ───────────────────────────────────────────────────

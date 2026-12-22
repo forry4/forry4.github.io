@@ -523,7 +523,7 @@ export function LobbyActiveHd({ count }) {
 }
 
 export function LobbyNoOpen() {
-	return <LobbyEmpty>No open games — create one.</LobbyEmpty>;
+	return <LobbyEmpty>No open games.</LobbyEmpty>;
 }
 
 // A guest's finished games are not kept, so theirs says how to keep them. `user.guest`, not

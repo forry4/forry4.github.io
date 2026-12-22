@@ -1750,14 +1750,10 @@ export default function RagTag({ myId, authUser, onExit }) {
           <CreateModal title="New Fight" onClose={() => setShowCreateModal(false)}>
             <CmRow label="Opponent">
               <CmSeg value={createOpp} onChange={setCreateOpp} options={[
-                { value: "friend", label: "VS Friend", title: "One friend joins from the lobby or your room code" },
-                { value: "ai", label: "VS Bot", title: "Starts instantly against the bot" },
+                { value: "friend", label: "VS Friend" },
+                { value: "ai", label: "VS Bot" },
               ]} />
             </CmRow>
-            <span className="cm-hint">
-              Two fighters each, drafted. Both players reveal at the same time, and the
-              deck is never shuffled.
-            </span>
             <div className="cm-footer">
               <span className="cm-summary">
                 Creating: <b>{createOpp === "ai" ? "vs Bot" : "vs Friend"}</b>
@@ -1870,7 +1866,6 @@ export default function RagTag({ myId, authUser, onExit }) {
           game="ragtag" roomId={roomId}
           players={names} hostId={roomData?.host} myId={myId}
           min={2} max={2}
-          note="Two corners, twelve fighters, and a deck that is never shuffled."
           user={authUser}
           onLeave={leaveToLobby}
           onRules={() => setShowRules(true)}

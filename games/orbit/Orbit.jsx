@@ -1258,7 +1258,6 @@ export default function Orbit({ myId, authUser, onExit }) {
         game="orbit" roomId={roomId}
         players={names} hostId={roomData?.host} myId={myId}
         min={2} max={2}
-        note="One vs one, five planets, three factions."
         user={authUser}
         onLeave={leaveToLobby}
         onRules={() => setShowRules(true)}
@@ -1321,7 +1320,7 @@ export default function Orbit({ myId, authUser, onExit }) {
             discard" describes a click and leaves the reader to work out which of
             two marked states they are looking at; naming the fade means the
             picture and the sentence say the same thing. */}
-        <p>Tap the Agents you want to replace — they fade out. You draw back to four.</p>
+        <p>Tap the Agents you want to replace. You draw back to four.</p>
         <div className="or-hand">{sortedHand(me.hand).map((card) => <AgentCard card={card} key={card.id} discarding={mulligan.includes(card.id)} onInfo={setInfo}
           onClick={() => setMulligan((old) => old.includes(card.id) ? old.filter((id) => id !== card.id) : [...old, card.id])} />)}</div>
         <button type="button" className="btn btn-gold or-primary" onClick={() => sendMove({ action: "mulligan", card_ids: [...mulligan].sort((a, b) => a - b) })}>

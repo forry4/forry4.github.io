@@ -588,7 +588,7 @@ export default function SecretNames({ myId, authUser, onExit }) {
       <LobbyHeader title="SecretNames" onBack={exit} />
       <div className="sn-waiting">
         <h1>{toast ? "That table is not available." : "Opening a secure line…"}</h1>
-        <p role="status">{toast || "Connecting to the table. A cold server can take up to a minute."}</p>
+        <p role="status">{toast || "This can take up to a minute."}</p>
         <button type="button" className="btn btn-outline sn-btn" onClick={exit}>Back to lobby</button>
       </div>
     </div>}
@@ -604,7 +604,6 @@ export default function SecretNames({ myId, authUser, onExit }) {
         game="secretnames" roomId={roomData.room_id}
         players={roomData.players} hostId={roomData.host} myId={myId}
         min={2} max={2} user={authUser} connected={connected}
-        note="SecretNames is played by exactly two, on the same side. Send the link over — you will each get your own key card, and neither of you ever sees the other's."
         startLabel="Deal the board"
         onLeave={exit} onRules={() => setShowRules(true)}
         onStart={() => send({ action: "start" })} />
@@ -619,7 +618,7 @@ export default function SecretNames({ myId, authUser, onExit }) {
         <div className="sn-main">
           {!connected && <div className="fg-panel sn-console"><div className="sn-console-lead">
             <span className="fg-label sn-console-k">Reconnecting</span>
-            <span className="sn-console-v">The line dropped. Retrying — nothing has been lost.</span>
+            <span className="sn-console-v">Connection lost. Retrying…</span>
           </div></div>}
           {over && !review.on && <Result game={game} review={review} onExit={exit} onAgain={() => { exit(); setShowCreate(true); }} />}
           <MissionStrip game={game} mySeat={mySeat} />
@@ -657,8 +656,7 @@ export default function SecretNames({ myId, authUser, onExit }) {
             }))} />
         </CmRow>
         <div className="cm-footer">
-          <span className="cm-summary">You + one partner, 15 agents.
-            {turns === 9 ? " 9 turns is the standard game." : ` ${turns} turns is the easier setting.`}</span>
+          <span className="cm-summary">{turns} turns{turns === 9 ? " · standard" : " · easier"}</span>
           <button type="button" className="cm-create" onClick={createGame}>Open table</button>
         </div>
       </CreateModal>

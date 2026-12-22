@@ -363,7 +363,7 @@ export default function SteamFilter({ authUser, onExit }) {
 								</div>
 								{cats.length > 0 && (
 									<>
-										<p className="stf-mhead">Categories — <em>a game must carry every one you pick</em></p>
+										<p className="stf-mhead">Categories</p>
 										<div className="stf-chips">
 											{cats.map((c) => {
 												const on = picked.includes(c.id);
@@ -386,7 +386,7 @@ export default function SteamFilter({ authUser, onExit }) {
 								)}
 								{prices && [["steamSale", "Steam sale"], ["switchSale", "Switch sale"]].map(([key, title]) => (
 									<div key={key}>
-										<p className="stf-mhead">{title} — <em>tap again to clear</em></p>
+										<p className="stf-mhead">{title}</p>
 										<div className="stf-seg" role="group" aria-label={title}>
 											{SALE.map(([k, label]) => (
 												<button type="button" className="xt-chip" key={k} aria-pressed={d[key] === k}
@@ -402,9 +402,9 @@ export default function SteamFilter({ authUser, onExit }) {
 										? <>The Steam list hasn’t been harvested yet.</>
 										: pool.length
 											? <><b>{fmt(pool.length)}</b> of {fmt(games.length)} games match these filters.</>
-											: <>No game matches these filters. Loosen one.</>}
+											: <>No matches.</>}
 									{games.length > 0 && nHidden > 0 && (
-										<> {fmt(nHidden)} you’re not interested in {nHidden === 1 ? "is" : "are"} left out.</>
+										<> {fmt(nHidden)} hidden.</>
 									)}
 								</p>
 							</section>
@@ -440,7 +440,7 @@ export default function SteamFilter({ authUser, onExit }) {
 							</div>
 							{undo && (
 								<div className="stf-undo" role="status">
-									<span><b>{undo.n}</b> is hidden — find it under Not interested.</span>
+									<span><b>{undo.n}</b> hidden.</span>
 									<button type="button" className="btn btn-ghost btn-sm" onClick={() => {
 										mark(undo.id, undo.was || "hidden");   // back to saved, or off "hidden"
 										setUndo(null);
@@ -469,14 +469,14 @@ export default function SteamFilter({ authUser, onExit }) {
 											<tr><td className="stf-empty" colSpan={10}>
 												{show === "saved"
 													? (nSaved
-														? <><b>No saved game matches that title.</b>Clear the title filter to see them all.</>
-														: <><b>No saved games yet.</b>Tap the ☆ beside a game to keep it here for later.</>)
+														? <><b>No saved game matches that title.</b></>
+														: <><b>No saved games yet.</b>Tap ☆ to save one.</>)
 													: show === "hidden"
 													? (nHidden
-														? <><b>No hidden game matches that title.</b>Clear the title filter to see them all.</>
-														: <><b>Nothing hidden.</b>Tap the crossed-out eye beside a game you know you won’t like, and it leaves the list.</>)
+														? <><b>No hidden game matches that title.</b></>
+														: <><b>Nothing hidden.</b>Tap the crossed-out eye to hide a game.</>)
 													: games.length
-													? <><b>Nothing matches these filters.</b>Drop a category, loosen the review minimum or widen the years.</>
+													? <><b>No matches.</b></>
 													: <><b>No data yet.</b>The Steam list hasn’t been harvested.</>}
 											</td></tr>
 										)}
@@ -485,12 +485,12 @@ export default function SteamFilter({ authUser, onExit }) {
 												<td className="stf-pos stf-num">{i + 1}</td>
 												<td className="stf-marks">
 													<button type="button" className="stf-save" aria-pressed={g.id in saved}
-														aria-label={g.id in saved ? `Remove ${g.n} from saved` : `Save ${g.n} for later`}
-														title={g.id in saved ? "Saved — tap to remove" : "Save for later"}
+														aria-label={g.id in saved ? `Remove ${g.n} from saved` : `Save ${g.n}`}
+														title={g.id in saved ? "Remove from saved" : "Save for later"}
 														onClick={() => mark(g.id, "saved")}>{g.id in saved ? "★" : "☆"}</button>
 													<button type="button" className="stf-hide" aria-pressed={g.id in hidden}
 														aria-label={g.id in hidden ? `Show ${g.n} again` : `Not interested in ${g.n}`}
-														title={g.id in hidden ? "Not interested — tap to show it again" : "Not interested — hide it"}
+														title={g.id in hidden ? "Show again" : "Not interested"}
 														onClick={() => hide(g)}><EyeOff /></button>
 												</td>
 												<td className="stf-game">
@@ -559,9 +559,7 @@ export default function SteamFilter({ authUser, onExit }) {
 											the cheapest eShop listing of the same title today — a Switch 2 version or
 											Nintendo Switch 2 Edition counts, and the badge reads <b>Switch 2</b> when one
 											is sold.</p>
-										<p>A sale shows its discount and its dates, in your time zone, and drops back
-											to the regular price once it ends. Sort a store’s column for the cheapest
-											first.</p>
+										<p>Sale dates are in your time zone.</p>
 										<p><b>Steam sale</b> and <b>Switch sale</b> are separate filters: <b>On sale</b>
 											keeps any game on sale in that store, a window keeps the sales that began in
 											it, and setting both keeps games that pass both. The eShop
@@ -574,22 +572,16 @@ export default function SteamFilter({ authUser, onExit }) {
 								)}
 								<div>
 									<h3>Saved and not interested</h3>
-									<p>Tap <b>☆</b> beside a game to keep it, and <b>Saved</b> above the list to see
-										them all — the filters don’t hide a saved game. Tap the <b>crossed-out eye</b> on a
-										game you know you won’t like and it leaves the list for good; <b>Not
-										interested</b> lists those, to bring one back.</p>
+									<p>The filters don’t hide a saved game. The <b>crossed-out eye</b> moves a game to <b>Not interested</b>.</p>
 									<p>{member
-										? "Both lists are kept with your account, so they follow you to any device you sign in on."
-										: "As a guest they stay in this browser; sign in and they move to your account."}</p>
+										? "Both lists are kept with your account."
+										: "Guest lists stay in this browser. Sign in to move them to your account."}</p>
 								</div>
 								<div>
 									<h3>Scope</h3>
 									<p><b>{fmt(games.length)}</b> games, each {minPct}%+ positive across{" "}
-										{fmt(floor)}+ English reviews. Games under that line were never collected,
-										so the review filter can only tighten it.</p>
-									<p>The year filters stop at {YMIN}, where they mean <em>any year</em>, and at{" "}
-										{YMAX}, where they mean <em>up to now</em>. Your filters are remembered in
-										this browser.</p>
+										{fmt(floor)}+ English reviews.</p>
+									
 								</div>
 							</section>
 						</>

@@ -169,11 +169,11 @@ const CLIENT_AI_MIN_MS = 600;
 // `game.options` / `game.declare`; nothing about the price table is hardcoded
 // here, so the two can never disagree about what a bid costs.
 const MODES = [
-  { id: "classic", label: "Classic", title: "Bid a level and a denomination — the shipped auction" },
+  { id: "classic", label: "Classic", title: "Bid a level and a denomination" },
   { id: "skat", label: "Skat", title: "Bid a number, then declare the game that satisfies it" },
-  { id: "minor", label: "Minor", title: "Even tricks pay only +1 — a harsher, quieter game to 25" },
-  { id: "dummy", label: "Dummy", title: "A third hand, face up — the declarer plays it, and it plays second in every trick" },
-  { id: "quartet", label: "Quartet", title: "Four hands, two players — you play the hand opposite you too, and keep three cards back" },
+  { id: "minor", label: "Minor", title: "Even tricks pay only +1, first to 25" },
+  { id: "dummy", label: "Dummy", title: "A third hand, face up, played by the declarer" },
+  { id: "quartet", label: "Quartet", title: "Four hands, two each. Keep three cards back" },
 ];
 const MODE_LABEL = { classic: "Classic", skat: "Skat", minor: "Minor", dummy: "Dummy", quartet: "Quartet" };
 // Classic and Dummy are public modes. The newer Skat, Minor, and Quartet
@@ -2325,26 +2325,24 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
           <CreateModal title="New Game" onClose={() => setShowCreate(false)}>
             <CmRow label="Opponent">
               <CmSeg value={createOpp} onChange={setCreateOpp} options={[
-                { value: "friend", label: "VS Friend", title: "Head-to-head — one friend joins from the lobby (or your room code)" },
-                { value: "ai", label: "VS AI", title: "Starts instantly against the bot" },
+                { value: "friend", label: "VS Friend" },
+                { value: "ai", label: "VS AI" },
               ]} />
             </CmRow>
-            {createOpp === "ai" ? (
+            {createOpp === "ai" && (
               <CmRow label="AI Difficulty">
                 <CmSeg value={createDiff} onChange={setCreateDiff}
                   options={BOT_TIERS.map((t) => ({ value: t.id, label: t.name, title: t.desc }))} />
               </CmRow>
-            ) : (
-              <span className="cm-hint">Dissonance is head-to-head — one friend joins from the lobby.</span>
             )}
             <CmRow label="Mode">
               <CmSeg value={newMode} onChange={setNewMode}
                 options={modeOptions.map((m) => ({ value: m.id, label: m.label, title: m.title }))} />
               <span className="cm-hint">
                 {newMode === "skat"
-                  ? "Bid a number; name the game only after you win it. Then Hand, Sharp, Open — and their Kontra."
+                  ? "Bid a number, then name the game if you win it."
                   : newMode === "minor"
-                    ? "Classic's auction, but even tricks pay only +1 — contracts run 1–6, every one is a fight, and the match plays to 25."
+                    ? "Even tricks pay only +1. Contracts run 1–6, first to 25."
                     : "Bid a level and a denomination, ranked ♣ < ♦ < ♥ < ♠ < NT."}
               </span>
             </CmRow>
@@ -2383,7 +2381,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
           game="dissonance" roomId={roomId}
           players={players} hostId={roomData?.host} myId={myId}
           min={2} max={2}
-          note={`${MODE_LABEL[roomData?.mode] || MODE_LABEL.classic} — two players, one deck.`}
+          note={MODE_LABEL[roomData?.mode] || MODE_LABEL.classic}
           user={authUser}
           onLeave={leaveToLobby}
           onRules={() => setShowRules(true)}
@@ -2824,7 +2822,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
                       rather than taken on trust from the sentence above. */}
                   <div className="muted" style={{ fontSize: "0.78rem" }}>
                     {commitLead === null
-                      ? "Pick one — the seats will number themselves 1-4 in play order."
+                      ? "Pick which hand leads."
                       : <>Play goes <b>1 → 2 → 3 → 4</b> round the table, and your
                         side takes seats <b>1</b> and <b>3</b>.</>}
                   </div>
@@ -2882,8 +2880,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
               {game.swap ? (
                 <>
                   <div className="muted" style={{ fontSize: "0.85rem" }}>
-                    You won the auction. Three of the six talon cards — take
-                    one into hand and discard, or stand pat.
+                    You won the auction. Take one talon card and discard, or stand pat.
                   </div>
                   <div className="dis-hand" style={{ justifyContent: "center" }}>
                     {game.swap.shown.map((c) => (
@@ -2922,10 +2919,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
                 !game.talon.looked ? (
                   <>
                     <div className="muted dis-hint">
-                      You bought the declaration at <b>{game.auction.value}</b>. Look at
-                      three of the six talon cards and you may take one into
-                      hand — or decline to look at all and play <b>Hand</b>, worth
-                      +1 to your multiplier.
+                      You bought the declaration at <b>{game.auction.value}</b>. Look at three of the six talon cards and you may take one, or play <b>Hand</b> without looking for +1 to your multiplier.
                     </div>
                     <div className="dis-actrow">
                       <button className="btn btn-gold dis-gobtn" onClick={() => doMove({ kind: "look" })}>
@@ -2940,8 +2934,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
                 ) : (
                   <>
                     <div className="muted dis-hint">
-                      Take one into hand and discard, or stand pat. Either way you
-                      have looked, so Hand is gone.
+                      Take one and discard, or stand pat.
                     </div>
                     <div className="dis-hand" style={{ justifyContent: "center" }}>
                       {game.talon.shown.map((c) => (
@@ -3006,8 +2999,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
                     {row && (
                       <>
                         <div className="muted" style={{ fontSize: "0.8rem" }}>
-                          At least level {row.min_level} to reach {d.bid}. Higher is
-                          voluntary — it pays more and promises more.
+                          At least level {row.min_level} to reach {d.bid}. Higher pays more.
                         </div>
                         <div className="dis-bidgrid">
                           {Array.from({ length: d.max_level - row.min_level + 1 },
@@ -3109,8 +3101,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
               {myKontra ? (
                 <>
                   <div className="muted dis-hint">
-                    You know the game at last. <b>Kontra</b> doubles it whichever
-                    way it falls.
+                    <b>Kontra</b> doubles the round, win or lose.
                   </div>
                   <div className="dis-actrow">
                     <button className="btn dis-kontrabtn"
