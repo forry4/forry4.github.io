@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import halcyonArtDev from '../halcyon/artDevPlugin.js'
+import sharePages from './sharePages.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.join(here, '..')
@@ -89,6 +90,7 @@ export default defineConfig({
     react(),
     // Halcyon's art gallery saves a finished picture through the dev server (never a build).
     halcyonArtDev(),
+    sharePages(),
     (() => {
       const build = process.env.GITHUB_SHA || 'dev'
       let appId = null

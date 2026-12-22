@@ -491,9 +491,15 @@ on the page.
   worked since `shared/router.js` landed and every game already ENTERS a room from one; `InviteLink`
   puts that URL on the screen as the primary control and keeps the code under it for what a link
   cannot do (read aloud across a table, typed into the lobby's Join field).
+- **The link is `/join/<game>?room=<CODE>`, not the room URL**, because GitHub Pages serves only
+  files with a 200 and a chat app's preview may drop a 404. The build writes a page per route
+  and per invite with its own title and picture (`webapp/sharePages.js`, pictures from
+  `npm run share-images`), and `shared/router.js` turns the link into the room URL at load. Old
+  room URLs still work. Names come from `shared/pageNames.js`, which also titles the tab: a new
+  route needs a row there, and `webapp/test/unit/sharePages.test.mjs` fails without one.
 - **`inviteUrl` takes the path segment from the catalogue's `screen`, never the catalogue id** —
   they differ for exactly one game (`wherewolf` → `/werewolf`), which is what makes a hand-built URL
-  right eight times and a 404 the ninth. It goes through `buildPath`, which also owns `VITE_BASE`.
+  right eight times and a 404 the ninth. It goes through `buildInvitePath`, which also owns `VITE_BASE`.
 - **The copy confirms on the button and a FAILED copy says so.** `navigator.clipboard` is undefined
   outside a secure context and rejects when the document is unfocused, and from the outside that is
   indistinguishable from success — so there is an `execCommand` floor under it and a live region

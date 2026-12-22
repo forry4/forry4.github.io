@@ -25,6 +25,7 @@ import { GemToken, CardView, GEM_COLORS, GEM_LABELS, GEM_HEX,
 	splendorPanelCss, splendorCardCss, splendorCardExtraCss, splendorPillCss,
 	splendorLogCss } from "../../shared/splendor.jsx";
 import { parsePath, buildPath, pushPath, replacePath, subscribe } from "../../shared/router.js";
+import { pageTitle } from "../../shared/pageNames.js";
 import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
 // The home card and Spender's own lobby must be the same colour; see shared/accents.js.
 import { GAME_ACCENTS } from "../../shared/accents.js";
@@ -297,7 +298,12 @@ const css = baseCss + lobbyCss + _cssText
      17vh scales the board with the window; clamp floors/caps it. Defined on .game so
      BOTH the board (.game-main) and the sidebar inherit the same anchor. */
   .game{
-    --card-h:clamp(150px, 23vh, 330px);
+    /* AND BY THE WIDTH: five cards, the bank and the gaps come to 4.65 card heights, and
+       the cards shrink to fit their row while everything drawn from --card-h does not. Read
+       from the height alone, a window under ~1200px wide put the gems over the players and
+       the costs below their cards. 4.04, not 4.65: a card's text still fits at 1.15x. */
+    --side-w:clamp(520px, 40vw, 720px);
+    --card-h:min(clamp(150px, 23vh, 330px), calc((100vw - var(--side-w)) / 4.04));
     --card-w:calc(var(--card-h) * 0.72);
     /* Nobles get their OWN capped anchor so they don't bloat (and wrap) when --card-h
        grows to fill a tall screen — they stay ~prod-sized (120px) on big screens. */
@@ -306,7 +312,7 @@ const css = baseCss + lobbyCss + _cssText
        nobles/actions row and the cards, between card levels, between cards, sidebar
        columns) so all spacing is identical at any resolution. */
     --gap:calc(var(--card-h) * 0.05);
-    grid-template-columns:minmax(0,1fr) clamp(520px, 40vw, 720px);
+    grid-template-columns:minmax(0,1fr) var(--side-w);
     grid-template-rows:minmax(0,1fr);flex:none;height:calc(100vh - 49px);overflow:hidden;
     max-width:2050px;margin-inline:auto;width:100%;
     gap:var(--gap);padding:var(--gap)}
@@ -501,6 +507,14 @@ const css = baseCss + lobbyCss + _cssText
   .level-row .card-cost{gap:calc(var(--card-h) * 0.027)}
   .level-row .deck-pile{font-size:calc(var(--card-h) * 0.068);gap:calc(var(--card-h) * 0.032)}
   .level-row .deck-remaining{font-size:calc(var(--card-h) * 0.147)}
+}
+/* A tablet on its side, or half a big screen: 520px of players and log leaves the board
+   under half the window, so the log goes UNDER the players and the board gets the width. */
+@media(min-width:901px) and (max-width:1250px){
+  .game{--side-w:clamp(272px, 30vw, 350px)}
+  .game-sidebar{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) clamp(84px, 20vh, 220px);row-gap:var(--gap)}
+  .game-sidebar:has(.players-area[data-n="3"],.players-area[data-n="4"]){grid-template-rows:minmax(0,1fr) 84px}
+  .game-sidebar>.log-panel{grid-column:1;grid-row:2;min-height:0}
 }
 
 @media(max-width:600px){
@@ -1089,7 +1103,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 	// tab shows someone's waiting. Never fires for vs-AI or puzzle games (no human is
 	// waiting there). Cleared the moment you return (visibilitychange → visible). No Notifications API.
 	useEffect(() => {
-		const BASE_TITLE = "Forrest Games";
+		const BASE_TITLE = pageTitle(parsePath().game);
 		const icon = document.querySelector('link[rel~="icon"][type="image/svg+xml"]');
 		const baseIcon = icon ? icon.href : null;
 		const alertIcon = baseIcon ? baseIcon.replace("favicon.svg", "favicon-alert.svg") : null;

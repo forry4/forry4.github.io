@@ -275,6 +275,9 @@ otherwise it is online. Its internal screens are `spenderScreen`: opening, brows
 - Desktop is **proportional off one anchor** — `--card-h:clamp(104px,17vh,205px)` on `.game`, every
   desktop dimension a `calc()` ratio of it (replaced 5 stepped max-height breakpoints). Base styles are
   the phone/compact foundation; the desktop look is added in `@media(min-width:901px)`.
+  `--card-h` is the smaller of a share of the window's HEIGHT and what its WIDTH leaves beside
+  the sidebar (`--side-w`); 901-1250px puts the log under the players. `spenderMoments`
+  measures nine window sizes.
 - **CSS-grid "staircase"**: a later DOM element placed in an earlier column makes sparse auto-flow drop it
   to a new row → diagonal staircase. Fix: pin every grid child to an explicit `grid-row`. (`grid-row:1/-1`
   needs an explicit `grid-template-rows` or `-1` collapses to line 1.)

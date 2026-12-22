@@ -5,11 +5,11 @@
  * with a shared/router.js mode.
  */
 import { GAME_CATALOG } from "../shared/catalog.js";
+import { PAGE_NAMES, SITE_NAME } from "../shared/pageNames.js";
 // The emblems live in their own module: a game's LOBBY hero draws the same mark,
 // and it must come from one source rather than a second hand-drawn copy.
 import { GAME_EMBLEM } from "../shared/emblems.jsx";
 
-const SITE_NAME = "Forrest Games";
 
 // THE CATALOGUE MOVED to shared/catalog.js. It is no longer only the menu's list:
 // every lobby's identity band draws the same name, player range and emblem from it,
@@ -145,21 +145,21 @@ export { SITE_NAME, GAMES, GAME_EMBLEM, HERO_RULE };
 
 // The side features, in menu order: `mode` is the screen each opens.
 const EXTRAS = [
-	{ id: "puzzles", label: "Spender Puzzles", mode: "puzzles" },
-	{ id: "boxpuzzles", label: "Box Puzzles", mode: "boxpuzzles" },
-	{ id: "books", label: "Books", mode: "books" },
-	{ id: "bridge", label: "Bridge", mode: "bridge" },
-	{ id: "bgg", label: "BGG Filter", mode: "bggfilter" },
-	{ id: "steam", label: "Steam Filter", mode: "steamfilter" },
-	{ id: "astral", label: "Astral Ascent", mode: "astral" },
-	{ id: "lolstats", label: "LoL Stats", mode: "lolstats" },
-	{ id: "animefilter", label: "Anime Filter", mode: "animefilter" },
+	{ id: "puzzles", label: PAGE_NAMES.puzzles, mode: "puzzles" },
+	{ id: "boxpuzzles", label: PAGE_NAMES.boxpuzzles, mode: "boxpuzzles" },
+	{ id: "books", label: PAGE_NAMES.books, mode: "books" },
+	{ id: "bridge", label: PAGE_NAMES.bridge, mode: "bridge" },
+	{ id: "bgg", label: PAGE_NAMES.bggfilter, mode: "bggfilter" },
+	{ id: "steam", label: PAGE_NAMES.steamfilter, mode: "steamfilter" },
+	{ id: "astral", label: PAGE_NAMES.astral, mode: "astral" },
+	{ id: "lolstats", label: PAGE_NAMES.lolstats, mode: "lolstats" },
+	{ id: "animefilter", label: PAGE_NAMES.animefilter, mode: "animefilter" },
 	// A private notebook per account. Shown to guests too: the page offers them
 	// Log in, which is how they find out it exists (notes/api.py refuses them).
-	{ id: "notes", label: "Notes", mode: "notes" },
+	{ id: "notes", label: PAGE_NAMES.notes, mode: "notes" },
 	// The one door to everything that works with no connection: vs-AI games, the
 	// Read section, and the downloads that keep them.
-	{ id: "offline", label: "Offline", mode: "offline" },
+	{ id: "offline", label: PAGE_NAMES.offline, mode: "offline" },
 ];
 
 export default function HomeScreen({ authUser, css, onOpen, onSiteHealth, siteAlerts = 0, siteHealth = null, onProfile, onLogin, onLogout }) {

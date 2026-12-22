@@ -398,9 +398,9 @@ export async function bossRushCoop(log) {
 		await host.getByRole("button", { name: "Co-op", exact: true }).first().click();
 		await host.getByRole("button", { name: "Open a co-op room" }).click();
 		await host.waitForURL(/\/bossrush\/[A-Z]{6}$/);
-		const invite = (await host.locator(".wr-panel").getByText(/\/bossrush\/[A-Z]{6}/).first().innerText()).match(/\/bossrush\/[A-Z]{6}/)?.[0];
-		if (!invite || !host.url().endsWith(invite)) throw new Error(`The invite link ${invite} is not the room's URL ${host.url()}`);
-		await guest.goto(host.url());
+		const invite = (await host.locator(".wr-panel").getByText(/\/join\/bossrush\?room=[A-Z]{6}/).first().innerText()).match(/\/join\/bossrush\?room=[A-Z]{6}/)?.[0];
+		if (!invite || !host.url().endsWith(`/bossrush/${invite.slice(-6)}`)) throw new Error(`The invite link ${invite} is not the room's URL ${host.url()}`);
+		await guest.goto(new URL(invite, host.url()).href);
 		await guest.locator(".wr-panel").waitFor();
 		await host.getByRole("button", { name: /^Ninja/ }).click();
 		await guest.getByRole("button", { name: /^Paladin/ }).click();

@@ -26,6 +26,24 @@ function base() {
   return b.endsWith("/") ? b.slice(0, -1) : b;
 }
 
+// AN INVITE LINK is /join/<mode>?room=<ROOMID>, because a room URL cannot be a file on
+// GitHub Pages and so has no preview (webapp/sharePages.js). It becomes the room URL here,
+// when this module loads, which is before any screen reads the address bar.
+export function buildInvitePath(game, room) {
+  return `${base()}/join/${game}?room=${encodeURIComponent(room)}`;
+}
+export function roomPathOfInvite(pathname, search) {
+  const b = base();
+  const seg = (b && pathname.startsWith(b) ? pathname.slice(b.length) : pathname).split("/").filter(Boolean);
+  if (seg[0] !== "join" || !MODES.includes((seg[1] || "").toLowerCase())) return null;
+  const room = new URLSearchParams(search).get("room") || "";
+  return buildPath(seg[1].toLowerCase(), ROOM_RE.test(room) ? room.toUpperCase() : null);
+}
+if (typeof window !== "undefined" && window.location) {
+  const to = roomPathOfInvite(window.location.pathname || "", window.location.search || "");
+  if (to) try { window.history.replaceState(null, "", to); } catch { /* e.g. file:// harness */ }
+}
+
 export function parsePath(pathname) {
   let p = pathname != null ? pathname : window.location.pathname;
   const b = base();

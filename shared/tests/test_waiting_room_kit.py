@@ -166,13 +166,13 @@ def test_no_game_rolls_its_own_copy_to_clipboard():
 def test_the_invite_link_is_built_from_the_router():
     """A URL assembled by hand is a URL that is wrong for one game.
 
-    `buildPath` owns the path grammar AND the VITE_BASE sub-path, and the
+    `buildInvitePath` owns the path grammar AND the VITE_BASE sub-path, and the
     catalogue id is NOT the path segment for Where Wolf (`wherewolf` vs
     `werewolf`) — so a game concatenating its own would deep-link to a 404 on
     exactly one of the nine.
     """
     kit = KIT.read_text(encoding="utf-8")
-    assert "buildPath" in kit and "inviteUrl" in kit, \
+    assert "buildInvitePath" in kit and "inviteUrl" in kit, \
         "the kit no longer builds the invite URL through the router"
     assert re.search(r"GAME_INFO\[game\]\?\.screen", kit), (
         "inviteUrl no longer reads the catalogue's `screen` for the path segment, "

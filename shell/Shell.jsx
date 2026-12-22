@@ -25,6 +25,7 @@ import SiteHealth, { useUnackedAlerts } from "../shared/SiteHealth.jsx";
 import { clearNotesOffline } from "../notes/offlineStore.js";
 import { loadOfflineGame } from "../games/spender/offline.js";
 import AuthScreen from "./AuthScreen.jsx";
+import { pageTitle } from "../shared/pageNames.js";
 import HomeScreen, { SITE_NAME, HERO_RULE } from "./HomeScreen.jsx";
 import OfflineHub, { useOfflineDownloads, FRESH_OFFLINE_SETUP } from "./OfflineHub.jsx";
 import _cssText from "./Shell.css?inline";
@@ -133,6 +134,9 @@ export default function Shell() {
 	const [screenName, setScreen] = useState("loading");
 	const screenRef = useRef(screenName);
 	screenRef.current = screenName;
+
+	// The tab says which page it is. Spender's turn alert flashes this same title.
+	useEffect(() => { document.title = pageTitle(screenName); }, [screenName]);
 
 	// The owner's Site health panel: its unread-alert count badges the Home tile, and
 	// is re-read each time Home shows so it is never an hour stale.

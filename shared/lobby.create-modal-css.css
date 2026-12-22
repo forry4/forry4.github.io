@@ -3,6 +3,7 @@
 .cm-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .cm-title{font-family:'Cinzel','Cinzel Fallback',serif;font-size:1.02rem;font-weight:700;letter-spacing:.05em;color:var(--text,#e8dfce)}
 .cm-x{background:transparent;border:1px solid transparent;color:var(--text-muted,#6a604e);font-size:1.05rem;line-height:1;padding:4px 7px;border-radius:6px;cursor:pointer;transition:background .18s,color .18s,border-color .18s,transform .18s}
+@media(max-width:600px){.cm-x{min-width:40px;min-height:40px;margin:-6px -8px -6px 0}}
 .cm-x:hover{border-color:var(--border,#3a3226);background:rgba(255,255,255,.06);color:var(--text,#e8dfce);transform:translateY(-1px)}
 .cm-row{display:flex;flex-direction:column;gap:7px;min-width:0}
 .cm-label{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.64rem;letter-spacing:.13em;text-transform:uppercase;color:var(--text-dim,#b8ab90)}

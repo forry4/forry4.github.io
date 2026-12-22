@@ -915,7 +915,7 @@ export async function gameKit(log) {
 			await g.addInitScript((gid) => localStorage.setItem("spender_user",
 				JSON.stringify({ id: gid, name: gid.replace(/-/g, ""), guest: true })), `kit-guest-${id}-${i}`);
 			const gp = await g.newPage();
-			await gp.goto(`http://localhost:${PORT}${route}/${code}`, { waitUntil: "load" });
+			await gp.goto(`http://localhost:${PORT}/join${route}?room=${code}`, { waitUntil: "load" });
 			guests.push(g);
 		}
 		const full = await page.waitForFunction((n) =>
@@ -1240,7 +1240,7 @@ export async function waitingRoomKit(log) {
 		// shared/catalog.js and `/werewolf` in the URL, and an invite link built
 		// from the wrong one of those is a 404 in exactly one game.
 		check(`${room.id}'s invite link names its own route and room`,
-			shown.endsWith(`/${room.route}/${code}`),
+			shown.endsWith(`/join/${room.route}?room=${code}`),
 			`shown ${JSON.stringify(shown)} code ${JSON.stringify(code)}`);
 
 		const back = (await page.locator(".lby-back").first().innerText().catch(() => "")).trim();

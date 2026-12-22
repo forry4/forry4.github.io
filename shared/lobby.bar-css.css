@@ -87,12 +87,13 @@
 	   every phone the Back button sat 4px left of the wordmark, the identity band and
 	   every card below them. Four pixels is not a lot; being the only element on the
 	   screen that does not share the page's left edge is. */
-	.lby-header{padding-left:14px;padding-right:14px;gap:7px}
+	/* The buttons are 40px here, a thumb's height, so the bar pads less and stays its height. */
+	.lby-header{padding:calc(env(safe-area-inset-top,0px) + 7px) 14px 7px;gap:7px}
 	/* the 3-part header (Back | title | user) overflows on phones with a long game title
 	   (Castles of Crimson) — the title is nowrap+non-shrinking and pushed into the username.
 	   Shrink the title + Back so all three fit; shorter titles just render a touch smaller. */
 	.lby-title{font-size:clamp(.82rem,3.2vw,1.1rem);letter-spacing:.03em}
-	.lby-back,.lby-headbtn,.lby-login{padding:5px 9px;font-size:.66rem;gap:4px}
+	.lby-back,.lby-headbtn,.lby-login{padding:5px 9px;min-height:40px;font-size:.66rem;gap:4px}
 	.lby-head-name{max-width:104px;font-size:.72rem}
 	.lby-bar-game .lby-title{font-size:clamp(.9rem,3.6vw,1.1rem)}
 	.lby-head-note{font-size:.74rem}

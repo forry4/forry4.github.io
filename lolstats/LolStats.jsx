@@ -35,8 +35,8 @@ const rec = (w, l) => `${w}–${l}`;
 const monthDay = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).replace(" ", " ");
 
 // Win-rate fill: red below 50%, blue above, the card ground at 50%; full strength at
-// 20% and 80%. The poles are the dataviz palette's dark-mode blue and red.
-const WIN = [57, 135, 229], LOSS = [230, 103, 103], MID = [44, 40, 32];
+// 20% and 80%. The poles are dark enough for the cream text to clear 4.5:1 on both.
+const WIN = [38, 102, 186], LOSS = [180, 68, 68], MID = [44, 40, 32];
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 const lum = (c) => {
 	const f = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });

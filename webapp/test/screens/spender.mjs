@@ -210,12 +210,12 @@ export async function spenderWaitingRoom(log) {
 	//   3. pasting it into a fresh tab lands in the room.
 	const shown = (await host.locator(".wr-invite-url").innerText().catch(() => ""))
 		.replace(/[\u2066\u2069]/g, "").trim();
-	check("the invite control shows this room's own URL", shown.endsWith(`/spender/${code}`),
+	check("the invite control shows this room's own URL", shown.endsWith(`/join/spender?room=${code}`),
 		`shown ${JSON.stringify(shown)} for code ${code}`);
 
 	await host.locator(".wr-invite-btn").click({ timeout: 10_000 }).catch(() => {});
 	const copied = await host.evaluate(() => navigator.clipboard.readText()).catch((e) => `ERR ${e}`);
-	check("clicking the invite control copies the link", copied === `http://localhost:${PORT}/spender/${code}`,
+	check("clicking the invite control copies the link", copied === `http://localhost:${PORT}/join/spender?room=${code}`,
 		`clipboard ${JSON.stringify(String(copied).slice(0, 120))}`);
 	check("the copy says so on the button itself",
 		await host.locator(".wr-invite-btn.ok").count().catch(() => 0) === 1);
@@ -251,7 +251,7 @@ export async function spenderWaitingRoom(log) {
 			? copied : `http://localhost:${PORT}/spender/${code}`, { waitUntil: "networkidle" });
 		const landed = await deep.waitForSelector(".wr-panel, .game", { timeout: 30_000 })
 			.then(() => true).catch(() => false);
-		check("the copied link enters the room it names", landed,
+		check("the copied link enters the room it names", landed && deep.url().endsWith(`/spender/${code}`),
 			`url ${new URL(deep.url()).pathname}`);
 		await deep.close();
 
@@ -422,6 +422,25 @@ export async function spenderMoments(log) {
 
 	await page.goto(`http://localhost:${PORT}/spender/${set.room}`);
 	check("the game opens on its board", await sees(page.locator(".gem-stack")));
+	check("the tab names the page", await page.title() === "Spender · Forrest Games", await page.title());
+	// EVERY WINDOW SHAPE. The board was sized from the window's height alone, so between
+	// 901 and ~1200px wide the gems lay over the players and the costs hung off the cards.
+	const broken = [];
+	for (const [width, height] of [[905, 700], [905, 1080], [1024, 768], [1180, 820], [1250, 1080], [1251, 1080], [1280, 720], [1440, 1080], [1920, 1080]]) {
+		await page.setViewportSize({ width, height });
+		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+		const m = await page.evaluate(() => {
+			const box = (e) => e.getBoundingClientRect(), all = (q) => [...document.querySelectorAll(q)].map(box);
+			const gems = all(".bank-gems .gem-token"), costs = [...document.querySelectorAll(".level-row .card .card-cost")];
+			return { gems: gems.length, costs: costs.length,
+				gap: Math.min(...all(".player-panel").map((r) => r.left)) - Math.max(...gems.map((r) => r.right)),
+				spill: Math.max(...costs.map((e) => box(e).bottom - box(e.closest(".card")).bottom)),
+				log: box(document.querySelector(".log-panel")).height };
+		});
+		if (!(m.gems === 6 && m.costs > 5 && m.gap > 0 && m.spill <= 0 && m.log > 40)) broken.push(`${width}x${height} ${JSON.stringify(m)}`);
+	}
+	check("the gems clear the players and every cost stays on its card, at nine window sizes", broken.length === 0, broken.join(" "));
+	await page.setViewportSize({ width: 1280, height: 900 });
 
 	// ── Too many gems ──
 	const take = async () => {

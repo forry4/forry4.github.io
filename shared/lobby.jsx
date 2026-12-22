@@ -30,7 +30,7 @@ import _rulesModalCssText from "./lobby.rules-modal-css.css?inline";
 import _waitingRoomCssText from "./lobby.waiting-room-css.css?inline";
 import { GAME_EMBLEM } from "./emblems.jsx";
 import { GAME_INFO } from "./catalog.js";
-import { buildPath, navigateTo } from "./router.js";
+import { buildInvitePath, navigateTo } from "./router.js";
 import { isBackendAwake, subscribeBackend } from "./backend.js";
 
 // Is the server up yet (shared/backend.js)? The site no longer waits for it before
@@ -1088,12 +1088,13 @@ function GameMenuChrome({ items, align, label }) {
 // link, and `waitingRoomKit` beside it holds three games' rendered chrome together.
 export const waitingRoomCss = _waitingRoomCssText;
 
-// The absolute URL of a room. `buildPath` already owns the path grammar (and the
+// The link a host sends: /join/<game>?room=…, which has a preview and lands on the room
+// (shared/router.js). `buildInvitePath` already owns the path grammar (and the
 // VITE_BASE sub-path), so this is only the origin in front of it — which is the
 // whole difference between something a player can send and something they cannot.
 export function inviteUrl(game, roomId) {
 	const route = GAME_INFO[game]?.screen || game;   // catalogue id ≠ path for wherewolf
-	try { return window.location.origin + buildPath(route, roomId); } catch { return ""; }
+	try { return window.location.origin + buildInvitePath(route, roomId); } catch { return ""; }
 }
 
 // CLIPBOARD, WITH THE OLD PATH UNDERNEATH IT. `navigator.clipboard` is undefined
