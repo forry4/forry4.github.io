@@ -1426,20 +1426,20 @@ git push                      # deploy-pages.yml builds + publishes (~4 min)
 ```
 
 - **Pre-push gate (opt-in, once per clone): `git config core.hooksPath .githooks`.**
-  `.githooks/pre-push` gates a push that updates `main` with the checks that push can
-  plausibly break — **targeted, not exhaustive**: `vite build`, pytest on `core/tests` +
-  `shared/tests` (they read the whole tree as text) + each touched package's tests (the FULL
-  suite when `core/*.py`/`app.py`/`pytest.ini`/requirements change), then only the `screens`
-  blocks for the touched games. **`webapp/test/affected.mjs` owns that map**, and `screens.mjs`
-  calls its `assertAffectedMap` on every run, so a renamed block or a new game with no entry
-  fails CI rather than quietly going unguarded. A one-game push is ~35s (build included);
-  `shared/`/`webapp/` changes run the kit-wide set (~80s of blocks); a focused run keeps each
-  block in its own lane. `FULL_LOCAL_GATES=1` is the full rehearsal (~6.5 min on the dev box),
-  `QUICK_GATES=1` the old build-only check, `GATES_DRY_RUN=1` prints the plan, `--no-verify` /
-  `SKIP_GATES=1` skip it. **Why targeted and not build-only:** the hook was cut to a bare build
-  on 2026-09-04 and Pages red runs went from 4.9% to ~11.5% (reliability log, 2026-10-07); a
-  full run costs minutes, a targeted one seconds. `dissonanceBeat` is left out of the targeted
-  set — it measures elapsed time and reads short on a busy dev box; CI still runs it. Caveat:
+  `.githooks/pre-push` gates a push that updates `main` with `vite build`, the frontend unit
+  tests, and pytest on `core/tests` + `shared/tests` (they read the whole tree as text) + each
+  touched package's tests (the FULL suite when `core/*.py`/`app.py`/`pytest.ini`/requirements
+  change): about a minute. **The browser blocks run on GitHub only (the owner's call,
+  2026-12-22)**: they gate the publish there on five machines, and running them here first
+  doubled the time to live. So **run the `screens` blocks for what you changed while you work**
+  (`npm run screens -- --only=a,b`); `GATES_DRY_RUN=1` names them, from the map in
+  `webapp/test/affected.mjs`, which `screens.mjs` checks on every run (`assertAffectedMap`) so
+  a renamed block or a new game with no entry fails CI. And **watch the Pages run after a
+  push**: a red one leaves the site on the old build while a backend change may already be live.
+  `LOCAL_SCREENS=1` adds the touched games' blocks to the push, `FULL_LOCAL_GATES=1` is the
+  full rehearsal (~6.5 min), `QUICK_GATES=1` build only, `--no-verify` / `SKIP_GATES=1` skip it.
+  **Do not cut it further**: with a bare build (2026-09-04) Pages red runs went from 4.9% to
+  ~11.5% (reliability log, 2026-10-07). Caveat:
   `core.hooksPath` redirects ALL hooks to `.githooks/`, so personal hooks in `.git/hooks` stop
   firing — move them in if you have any.
 - **Every workflow pins `ubuntu-24.04`, never `ubuntu-latest`.** The label moves to Ubuntu 26

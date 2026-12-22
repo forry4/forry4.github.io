@@ -10,6 +10,21 @@ than re-argued.
 
 ---
 
+## 2026-12-22 — a card that spilled at a third of a pixel, and where the browser gate runs
+
+- **`dmCardFace` went red on a push that touched no Dontminion file** ("over":["Gardens"]).
+  `FitBodyText` skipped a refit for any change under half a pixel, and 0.3px can wrap one more
+  line. A new check narrows every box in 0.3px steps: five cards spilled before the fix, none
+  after. It passed locally the same hour, on the same commit: the deal and the fonts differ.
+- **`gameReview` failed and `ragtagFight` hung on a full local run** and passed alone: together
+  the blocks opened over 60 sockets a minute from one address, and the throttle closes a socket
+  without a message. The harness lifts `WS_CONNECTS_PER_MIN` for its own server.
+- **The browser blocks left the pre-push hook.** Measured: 445s of local gates (39 blocks)
+  before a ~3 minute Pages run that repeats them; 202s for an 11-block push. If Pages red runs
+  climb again, `LOCAL_SCREENS=1` is the old behavior.
+
+---
+
 ## 2026-11-26 — `bossRushPlay` walked the hero through the Tidewarden
 
 `bossRushPlay` failed about one local run in three all day, at a 30s `waitFor` for

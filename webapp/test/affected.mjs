@@ -1,10 +1,10 @@
-// WHAT A PUSH NEEDS CHECKED LOCALLY — the pre-push hook's targeted gate.
+// WHAT A CHANGE NEEDS CHECKED — the pre-push hook's Python scope, and the screens blocks
+// to run while working (the hook runs those only with LOCAL_SCREENS=1; GitHub always does).
 //
 // The full local rehearsal (pytest + smoke + every screens block) is ~6.5 minutes on
 // the dev box, so on 2026-09-04 the hook was cut to a bare `vite build`. Pages red runs
 // went from 4.9% to ~11.5% in the weeks after (docs/deploy-reliability-log.md,
-// 2026-10-07). This is the middle ground: the checks a change can plausibly break,
-// which for a one-game change is seconds, while GitHub Actions still runs everything.
+// 2026-10-07). This is the middle ground: the checks a change can plausibly break.
 //
 //   node test/affected.mjs <git range>...     prints PYTEST_ARGS=… / SCREENS_BLOCKS=… for the hook
 //   node test/affected.mjs --ci <live> <sha>  prints the blocks CI must run; empty = all of them

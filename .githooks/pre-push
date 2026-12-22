@@ -1,15 +1,13 @@
 #!/bin/sh
 # Pre-push gate for pushes that move main: the checks a change can plausibly break.
 #
-# DEFAULT (targeted): `vite build`, then pytest on core/ + shared/ + every touched
-# package (the full suite if the shared platform changed), then only the screens
-# blocks for the touched games — webapp/test/affected.mjs decides which. A one-game
-# change is seconds to a minute or two; GitHub Actions still runs everything.
+# DEFAULT: `vite build`, the frontend unit tests, then pytest on core/ + shared/ + every
+# touched package (the full suite if the shared platform changed). About a minute.
+# The browser blocks (`screens`) run on GitHub, on five machines, and gate the publish:
+# running them here first made a deploy take twice as long (2026-12-22). Run the blocks
+# for what you changed WHILE you work; GATES_DRY_RUN=1 names them.
 #
-# Why not build-only: from 2026-09-04 to 2026-10-07 the hook only compiled, and Pages
-# red runs went from 4.9% to ~11.5% (docs/deploy-reliability-log.md, 2026-10-07).
-# Why not everything: the full local rehearsal is ~6.5 minutes on the dev box.
-#
+# LOCAL_SCREENS=1     also run the touched games' screens blocks before pushing
 # FULL_LOCAL_GATES=1  the full rehearsal (whole suite + smoke + every screens block)
 # QUICK_GATES=1       the old build-only check
 # ACTIVATION is opt-in, once per clone: git config core.hooksPath .githooks
@@ -87,12 +85,13 @@ if [ -z "$PY" ]; then
 fi
 
 # A process already listening on 8000 makes the browser gate fail only after it
-# has spent minutes running. Refuse immediately and name the fix. (Unconditional:
-# a backend-only change can still schedule screens blocks.)
-"$PY" -c "import socket,sys; s=socket.socket(); s.settimeout(.15); busy=s.connect_ex(('127.0.0.1',8000)) == 0; s.close(); sys.exit(1 if busy else 0)"
-if [ $? -ne 0 ]; then
-    say "port 8000 is already in use — stop the local API before the browser gate."
-    exit 1
+# has spent minutes running. Refuse immediately and name the fix.
+if [ "$FULL_LOCAL_GATES" = "1" ] || [ "$LOCAL_SCREENS" = "1" ]; then
+    "$PY" -c "import socket,sys; s=socket.socket(); s.settimeout(.15); busy=s.connect_ex(('127.0.0.1',8000)) == 0; s.close(); sys.exit(1 if busy else 0)"
+    if [ $? -ne 0 ]; then
+        say "port 8000 is already in use — stop the local API before the browser gate."
+        exit 1
+    fi
 fi
 
 if [ "$FULL_LOCAL_GATES" != "1" ]; then
@@ -106,11 +105,11 @@ if [ "$FULL_LOCAL_GATES" != "1" ]; then
     say "Python: $PYTEST_SCOPE…"
     # shellcheck disable=SC2086  # a space-separated path list, word-split on purpose
     "$PY" -m pytest -q $PYTEST_ARGS || exit $?
-    if [ -n "$SCREENS_BLOCKS" ]; then
+    if [ "$LOCAL_SCREENS" = "1" ] && [ -n "$SCREENS_BLOCKS" ]; then
         say "screens: $SCREENS_BLOCKS…"
         ( cd webapp && SCREENS_REUSE_BUILD=1 node test/screens.mjs --only="$SCREENS_BLOCKS" ) || exit $?
     fi
-    say "targeted gates green — GitHub Actions runs the rest. Pushing."
+    say "local gates green — GitHub Actions runs the browser gate before publishing. Pushing."
     exit 0
 fi
 
