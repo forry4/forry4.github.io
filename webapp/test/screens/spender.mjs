@@ -338,9 +338,23 @@ export async function offlineSpender(log) {
 		const colours = (await page.evaluate(() =>
 			[...document.querySelectorAll(".gem-stack:not(.disabled)")]
 				.map((e) => e.dataset.color).filter((c) => c && c !== "gold"))).slice(0, 3);
+		// THE NOBLES ALONE SET THEIR ROW'S HEIGHT. Whatever the box beside them holds (the seal,
+		// Take, the owner's own controls, a waiting line) must not resize the cards: it did,
+		// and an ordinary guest's board barely showed it, so stand in for the tallest with a block.
+		const cards = () => page.evaluate(() => [".levels", ".level-panel .level-row"].map((q) => {
+			const r = document.querySelector(q)?.getBoundingClientRect();
+			return r ? [r.top, r.width, r.height].map((v) => v.toFixed(1)).join("/") : "missing";
+		}).join(" "));
+		const idle = await cards();
 		for (const c of colours) {
 			await page.locator(`.gem-stack[data-color="${c}"]`).click({ timeout: 10_000 }).catch(() => {});
 		}
+		const picked = await cards();
+		await page.evaluate(() => document.querySelector(".actions-panel-in").insertAdjacentHTML("beforeend", '<i id="tall" style="flex:none;width:9px;height:400px"></i>'));
+		const crowded = await cards();
+		await page.evaluate(() => document.getElementById("tall").remove());
+		check("picking gems does not resize the board, whatever is beside the nobles",
+			!idle.includes("missing") && picked === idle && crowded === idle, JSON.stringify({ idle, picked, crowded }));
 		const moved = await page.locator("button:visible", { hasText: /^Take/ }).first()
 			.click({ timeout: 10_000 }).then(() => true).catch(() => false);
 		check("a take-gems move applies through the local engine", moved);

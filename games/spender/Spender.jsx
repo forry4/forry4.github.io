@@ -360,10 +360,27 @@ const css = baseCss + lobbyCss + _cssText
   /* With the goal a seal, the actions box has nothing to frame: it loses its panel, like
      the bank and the card rows, which already sit straight on the table. The seal hugs
      the nobles (left); the controls that replace it are centered in the column. */
-  .game-main>.actions-panel{background:none;border-color:transparent;box-shadow:none;justify-content:center}
-  .actions-panel .actions-panel-top{align-items:flex-start}
+  /* A SIZE CONTAINER, SO NOTHING IN IT CAN SET THE ROW'S HEIGHT. The nobles do. The seal,
+     the admin's Vals button and the waiting line used to add up to more than the nobles,
+     so picking a gem (seal out, Take in) resized every card on the board. */
+  .game-main>.actions-panel{background:none;border:0;box-shadow:none;padding:0;container-type:size}
+  .actions-panel-in{position:absolute;inset:0;display:flex;align-items:center;gap:calc(var(--card-h) * 0.08)}
+  .actions-panel .actions-panel-top{flex:0 0 auto;max-width:100%}
   .actions-panel.acting .actions-panel-top{display:none}
-  .actions-panel.acting .actions-panel-btns{justify-content:center}
+  .actions-panel.acting .actions-panel-btns{flex:1 1 auto;justify-content:center}
+  .actions-panel-btns:empty{display:none}
+  .actions-panel-tools{position:absolute;right:0;bottom:0;display:flex}
+  /* Four or five nobles on a small screen leave a column too thin for the seal and the
+     waiting line side by side: stack them, with a seal small enough to leave it room. */
+  @container (max-width:235px){
+    .actions-panel-in{flex-direction:column;justify-content:center;gap:calc(var(--card-h) * 0.03)}
+    .actions-panel-in.tools{padding-bottom:calc(var(--card-h) * 0.15)}
+    .actions-panel .goal-plaque{--noble-w:calc(var(--card-h) * 0.38);border-left:0}
+    .actions-panel.acting .actions-panel-btns{flex:0 0 auto}
+    /* no room for both: the owner's readout is there because they turned it on */
+    .actions-panel-in:has(.ai-pos-eval-row) .actions-panel-top{display:none}
+    .actions-panel .action-hint{text-align:center;line-height:1.1}
+  }
   .nobles-row{gap:calc(var(--noble-w) * 0.12);flex-wrap:nowrap}
   /* Point value pinned at the TOP (justify-content:flex-start, so it never shifts with
      the number of requirements); requirements fill the rest and sit centered on the LEFT
@@ -386,7 +403,7 @@ const css = baseCss + lobbyCss + _cssText
      overflow-wrap:anywhere breaks a long unbroken name so it can never force the column
      wider (keeps the width guarantee); a 2-3 line wrap stays within the nobles' height, so
      it still doesn't grow the actions row that shrank the card board in 3-4p lobbies. */
-  .actions-panel .action-hint{flex:0 0 auto;font-size:calc(var(--card-h) * 0.082);white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;color:var(--text-dim);font-style:italic}
+  .actions-panel .action-hint{flex:0 1 auto;font-size:calc(var(--card-h) * 0.082);white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;color:var(--text-dim);font-style:italic}
   .actions-panel-top{display:flex;flex-direction:column;gap:calc(var(--card-h) * 0.022);align-items:stretch}
   .actions-panel .target-label{align-self:stretch}
   /* min-width:0 + max-width:100% keep the buttons WITHIN this 1fr column: the actions
@@ -395,7 +412,7 @@ const css = baseCss + lobbyCss + _cssText
   .actions-panel-btns{display:flex;flex-wrap:wrap;gap:calc(var(--card-h) * 0.054);align-items:center;justify-content:flex-end;flex-shrink:0;min-width:0}
   .actions-panel-btns .btn{padding:calc(var(--card-h) * 0.076) calc(var(--card-h) * 0.08);font-size:calc(var(--card-h) * 0.097);max-width:100%}
   /* The admin "Vals" toggle is compact (much less wide than the Take/Buy buttons). */
-  .actions-panel-btns .ai-vals-toggle,.board-actions-btns .ai-vals-toggle{padding:calc(var(--card-h) * 0.045) calc(var(--card-h) * 0.05);font-size:calc(var(--card-h) * 0.062)}
+  .actions-panel-tools .ai-vals-toggle,.board-actions-btns .ai-vals-toggle{padding:calc(var(--card-h) * 0.045) calc(var(--card-h) * 0.05);font-size:calc(var(--card-h) * 0.062)}
 
   /* Vertical gem bank, gems clustered toward the vertical center. */
   .bank-gems{flex-direction:column;align-items:center;flex:1;justify-content:center;gap:calc(var(--card-h) * 0.097)}
@@ -2692,11 +2709,12 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 						    belong with the things you are playing for, so at rest this column shows a
 						    seal in the nobles' own gold; selecting gems or a card swaps it for Take /
 						    Buy, which is the only time those exist. The row's height is the nobles',
-						    so the swap moves nothing. */}
+						    so the swap moves nothing — held by containment in the sheet. */}
 						{(() => {
-							const acting = !aiThinking && renderActionButtons();
+							const acting = !aiThinking && renderActionButtons(), tools = renderAiValsToggle();
 							return (
 								<div className={`panel actions-panel${acting ? " acting" : ""}`}>
+									<div className={`actions-panel-in${tools ? " tools" : ""}`}>
 									{game.phase !== "over" && (
 										<div className="actions-panel-top">
 											<div className="goal-plaque" title={`First to ${game.win_points || 15} points wins`}>
@@ -2707,13 +2725,14 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 										</div>
 									)}
 									{renderAiEval()}
+									{tools && <div className="actions-panel-tools">{tools}</div>}
 									<div className="actions-panel-btns">
-										{renderAiValsToggle()}
 										{aiThinking
 											? <span className="ai-thinking"><span className="think-dot"/><span className="think-dot"/><span className="think-dot"/> thinking…</span>
 											: acting}
 									</div>
-									<span className="action-hint">{game.phase === "over" ? "Final board & game log" : getHint()}</span>
+									<span className="action-hint">{game.phase === "over" ? "Final board & game log" : aiThinking ? "" : getHint()}</span>
+									</div>
 								</div>
 							);
 						})()}
