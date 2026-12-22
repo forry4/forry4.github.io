@@ -1,4 +1,5 @@
 import { useGameSocket } from "../../shared/useGameSocket.js";
+import { useReview, ReviewHeader, ResultActions } from "../../shared/review.jsx";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
@@ -1419,6 +1420,9 @@ export default function RagTag({ myId, authUser, onExit }) {
           session_token: authUser?.session_token || null });
   }, [connect, myId, authUser]);
 
+  const review = useReview(roomData?.status === "over", roomId);
+  const reviewGame = (rid) => { review.fromHistory(rid); resumeGame(rid); };
+
   const cancelGame = useCallback((gid) => {
     const headers = authUser?.session_token ? { Authorization: `Bearer ${authUser.session_token}` } : {};
     const roomToken = readRoomToken(`ragtag_token_${gid}_${myId}`);
@@ -1831,20 +1835,13 @@ export default function RagTag({ myId, authUser, onExit }) {
                       </span>
                       <span className="hist-scores"> vs {g.you_are_p1 ? g.player2_name : g.player1_name}</span>
                     </div>
-                  {/* HOW LONG THE FIGHT RAN sits IN the meta line, not in the slot
-                      where the other six put a Review button. Rag Tag has no post-game
-                      review; parking a non-interactive figure in the button's exact
-                      geometry gave every row a target that does nothing, and moving it
-                      to the right edge alone left ~250px of empty card between the
-                      timestamp and it, repeated down eleven rows. On the meta line it
-                      is what it is — a fact about the fight, beside the other two —
-                      and the row simply has no right-hand slot to look empty. */}
                     <div className="lby-card-meta">
                       {(g.your_team || []).map((f) => catalog?.fighters?.[f]?.name || f).join(" + ")}
                       {g.rounds != null ? ` · ${g.rounds} round${g.rounds === 1 ? "" : "s"}` : ""}
                       {" · "}{timeAgo(g.updated_at)}
                     </div>
                   </div>
+                  <div className="lby-card-actions"><LobbyAction kind="secondary" onClick={() => reviewGame(g.id)}>Review</LobbyAction></div>
                 </div>
               ))}
               {historyMore}
@@ -1932,19 +1929,20 @@ export default function RagTag({ myId, authUser, onExit }) {
   return (
     <div className="app ragtag rt-arena fg-table">
       <style>{ragtagStyles}</style>
-      <LobbyHeader
+      {review.on ? <ReviewHeader title="Rag Tag" review={review} onExit={leaveToLobby} /> : <LobbyHeader
         title="Rag Tag"
         /* Same wording, same order, same icons as every other game: return /
            rules / abandon — and abandon ASKS. Rag Tag was the odd one out: no
            icons, no confirmation, and one stray click ended the fight. */
         menu={<GameMenu onLeave={leaveToLobby} onRules={() => setShowRules(true)}
           onAbandon={over ? null : () => setConfirmAbandon(true)} />}
-      />
+      />}
       <div className="rt-wrap">
         {!connected && <div className="rt-waitline rt-warn">Reconnecting…</div>}
 
         <div className={`rt-layout${fightOn || pastRounds.length > 0 ? "" : " rt-layout-solo"}`}>
           <div className="rt-main">
+            {review.on && !teamsKnown && <div className="rt-waitline rt-unfought">The game ended before the fight began.</div>}
             {teamsKnown && <TeamSide
               label={names[game?.seats?.[theirSeat]] || "Opponent"}
               team={theirTeam}
@@ -2300,7 +2298,7 @@ export default function RagTag({ myId, authUser, onExit }) {
               </div>
             )}
 
-            {over && atEnd && (
+            {over && atEnd && !review.on && (
               <div className={`fg-panel fg-lit rt-over rt-over-${game.winner === "draw" ? "draw" : game.winner === mySeat ? "win" : "lose"}`}>
                 <span className="rt-over-crest"><Icon name="win" /></span>
                 <h2>
@@ -2308,9 +2306,7 @@ export default function RagTag({ myId, authUser, onExit }) {
                     : game.winner === mySeat ? "You win" : "You lose"}
                 </h2>
                 <p>{game.log?.[game.log.length - 1] || ""} · {game.round} rounds</p>
-                <div className="rt-over-actions">
-                  <LobbyAction onClick={leaveToLobby}>Back to lobby</LobbyAction>
-                </div>
+                <ResultActions review={review} onExit={leaveToLobby} />
               </div>
             )}
             {/* Two different waits, and telling somebody to step to a turn they are

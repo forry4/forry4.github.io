@@ -8,6 +8,7 @@
  * Leaving any of them is `onExit`, which unmounts this: no mode cleans up for another.
  */
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useReview, ReviewHeader, ReviewSteps, ResultActions } from "../../shared/review.jsx";
 import { useGameSocket } from "../../shared/useGameSocket.js";
 import { useAutoReconnect } from "../../shared/useAutoReconnect.js";
 import { fetchGameHistory } from "../../shared/lobbyHistory.js";
@@ -274,9 +275,6 @@ const css = baseCss + lobbyCss + _cssText
 /* ─── Game nav bar ──────────────────────────────────────────────────────── */
 .game-nav{position:fixed;top:0;left:0;right:0;z-index:50}
 .game-nav-spacer{height:calc(env(safe-area-inset-top,0px) + 49px);flex-shrink:0}
-.replay-nav{display:flex;align-items:center;gap:6px}
-.replay-where{min-width:58px;text-align:center;font-size:.86rem;color:var(--text-dim);white-space:nowrap;font-variant-numeric:tabular-nums}
-@media(max-width:600px){.game-nav:has(.replay-nav) .lby-title{display:none}.game-nav:has(.replay-nav) .lby-head-left{flex:0 0 auto}.game-nav .replay-nav{flex-wrap:nowrap}}
 
 /* ── Desktop (wide) game layout ──────────────────────────────────────────────
    game-main becomes a 2-column grid: a big-card board on the left and the gem
@@ -359,14 +357,13 @@ const css = baseCss + lobbyCss + _cssText
     background:linear-gradient(180deg,#fbe7a6 0%,#d9b252 55%,#a8812e 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 2px 2px rgba(0,0,0,.55))}
   /* With the goal a seal, the actions box has nothing to frame: it loses its panel, like
      the bank and the card rows, which already sit straight on the table. The seal hugs
-     the nobles (left); the controls that replace it are centered in the column. */
+     the nobles (left) and STAYS there; Take / Buy are centered in the room beside it. */
   /* A SIZE CONTAINER, SO NOTHING IN IT CAN SET THE ROW'S HEIGHT. The nobles do. The seal,
      the admin's Vals button and the waiting line used to add up to more than the nobles,
-     so picking a gem (seal out, Take in) resized every card on the board. */
+     so picking a gem resized every card on the board. */
   .game-main>.actions-panel{background:none;border:0;box-shadow:none;padding:0;container-type:size}
   .actions-panel-in{position:absolute;inset:0;display:flex;align-items:center;gap:calc(var(--card-h) * 0.08)}
   .actions-panel .actions-panel-top{flex:0 0 auto;max-width:100%}
-  .actions-panel.acting .actions-panel-top{display:none}
   .actions-panel.acting .actions-panel-btns{flex:1 1 auto;justify-content:center}
   .actions-panel-btns:empty{display:none}
   .actions-panel-tools{position:absolute;right:0;bottom:0;display:flex}
@@ -377,9 +374,16 @@ const css = baseCss + lobbyCss + _cssText
     .actions-panel-in.tools{padding-bottom:calc(var(--card-h) * 0.15)}
     .actions-panel .goal-plaque{--noble-w:calc(var(--card-h) * 0.38);border-left:0}
     .actions-panel.acting .actions-panel-btns{flex:0 0 auto}
+    .actions-panel.acting .goal-plaque{--noble-w:calc(var(--card-h) * 0.36);padding-block:0}
+    .actions-panel.acting .goal-plaque-cap{font-size:max(8.5px,calc(var(--noble-w) * 0.105));letter-spacing:.08em}
     /* no room for both: the owner's readout is there because they turned it on */
     .actions-panel-in:has(.ai-pos-eval-row) .actions-panel-top{display:none}
     .actions-panel .action-hint{text-align:center;line-height:1.1}
+  }
+  /* The two-player table on a small laptop: room for the seal and Take side by side. */
+  @container (min-width:185px) and (max-width:235px){
+    .actions-panel.acting .actions-panel-in{flex-direction:row;gap:calc(var(--card-h) * 0.04)}
+    .actions-panel.acting .goal-plaque{--noble-w:calc(var(--card-h) * 0.6);padding-inline:4px}
   }
   .nobles-row{gap:calc(var(--noble-w) * 0.12);flex-wrap:nowrap}
   /* Point value pinned at the TOP (justify-content:flex-start, so it never shifts with
@@ -665,7 +669,6 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 	// deliberate no-auto-resume-on-mount design.
 	const [deepRoom, setDeepRoom] = useState(() => (online ? parsePath().room : null));
 	// ── Game review / replay (read-only rewind of a finished game) ──
-	const [reviewing, setReviewing] = useState(false);            // viewing a finished game's board + log
 	const [replaySnapshots, setReplaySnapshots] = useState(null); // [{turn,mover,move,game}], or null = no turn-by-turn
 	const [replayTurn, setReplayTurn] = useState(null);           // which past turn drives the board; null = final
 	// ── Puzzle mode (scripted endgame: find the unique winning line vs S) ──
@@ -689,6 +692,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 
 	// ── Derived game state (must be before useEffect hooks that use `game`) ──
 	const liveGame = roomData?.game;
+	const review = useReview(!puzzle && liveGame?.phase === "over", roomId), reviewing = review.on;
 	// In review you can rewind to any past turn: that snapshot drives the BOARD, while the
 	// move log + card catalog stay sourced from the final game so every turn stays clickable.
 	const reviewBoardGame = (replayTurn != null && replaySnapshots && replaySnapshots[replayTurn])
@@ -713,10 +717,6 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 	// can't clear an unmet requirement — the server keeps these set until resolved.
 	const needsDiscard = !reviewing && game?.pending_discard_pid === myId;
 	const needsNobleChoice = !reviewing && game?.pending_noble_pid === myId;
-	// Show the finished-game chrome (Back-to-Results / no Abandon) whenever we're looking at
-	// a finished game — based on the LIVE game's phase, so a rewound snapshot's "playing"
-	// phase never leaks live-game controls into review.
-	const reviewChrome = reviewing || liveGame?.phase === "over";
 	// Turn-by-turn navigation is available once snapshots loaded (a game predating the
 	// setup snapshot has none — review still shows the final board).
 	const replayNav = reviewing && Array.isArray(replaySnapshots) && replaySnapshots.length > 1;
@@ -1389,6 +1389,13 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 	}, [game]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// ── Move log helpers ──────────────────────────────────────────────────────
+	// The move that made the board under review: the turn's own, not the noble or discard after it.
+	function replayMove() {
+		const i = moveTurns.findIndex((t, k) => t + 1 === replayIdx && ["take_gems", "buy", "reserve"].includes(liveGame.moves[k].type));
+		if (!replayNav || replayIdx === 0 || i < 0) return null;
+		const { name, action } = formatLogMove(liveGame.moves[i]);
+		return <>{name} {action}</>;
+	}
 	function formatLogMove(mv) {
 		const isMe = mv.pid === myId;
 		const name = isMe ? "You" : displayName(roomData?.players?.[mv.pid] || mv.pid.slice(0, 6));
@@ -1502,17 +1509,16 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 	// ── Read-only review of a finished game (rewind any turn; no moves possible) ──
 	// Fetches the final board + a per-turn snapshot list. Entered from a History card
 	// (no WebSocket) or from the in-game post-game screen (live socket left untouched).
-	const enterReview = async (gameId) => {
-		const haveLive = !!(roomData?.game) && roomId === gameId;   // already on this finished game
+	const enterReview = async (gameId, haveLive = false) => {
 		try {
 			const headers = authUser?.session_token ? { Authorization: `Bearer ${authUser.session_token}` } : {};
-			const res = await fetch(`${HTTP_BASE}/games/${gameId}/review`, { headers });
+			const res = await fetch(`${HTTP_BASE}/games/${gameId}/review?player_id=${encodeURIComponent(myId)}`, { headers });
 			const data = await res.json();
+			if (haveLive && roomIdRef.current !== gameId) return;   // left for another table meanwhile
 			if (!data.ok) {
-				if (haveLive) { setReplaySnapshots(null); setReplayTurn(null); setReviewing(true); return; }
-				setToast(data.message || "Couldn't load that game"); return;
+				if (!haveLive) setToast(data.message || "Couldn't load that game");
+				return;
 			}
-			const snaps = Array.isArray(data.snapshots) ? data.snapshots : null;
 			if (!haveLive) {
 				// History entry: no socket — synthesize the room state from the fetched final board.
 				disconnect();   // ensure no stray socket can overwrite the synthetic review state
@@ -1526,22 +1532,26 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 				});
 				setResultReady(true);
 				setSpenderScreen("game");
+				review.fromHistory(gameId);
 			}
-			setReplaySnapshots(snaps);
+			setReplaySnapshots(Array.isArray(data.snapshots) ? data.snapshots : null);
 			setReplayTurn(null);
-			setReviewing(true);
 		} catch {
-			if (haveLive) { setReplaySnapshots(null); setReplayTurn(null); setReviewing(true); return; }
-			setToast("Couldn't reach the server");
+			if (!haveLive) setToast("Couldn't reach the server");
 		}
 	};
+	// The review of the game on screen opens on its final board at once, and the turns follow.
+	// An offline save has no server copy to step through.
+	useEffect(() => {
+		if (!reviewing) { setReplaySnapshots(null); setReplayTurn(null); }
+		else if (!offline && !replaySnapshots) enterReview(roomId, true);
+	}, [reviewing]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// Jump the review board to a turn (0-based; the last snapshot is the final position).
 	const goToTurn = (idx) => {
 		if (!replaySnapshots) return;
 		setReplayTurn(Math.max(0, Math.min(replaySnapshots.length - 1, idx)));
 	};
-	const goToFinal = () => setReplayTurn(null);
 
 	// ── Puzzle mode ────────────────────────────────────────────────────────
 	// A puzzle is a fully-scripted line: the player reproduces the hero moves; a
@@ -1682,7 +1692,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 			if (!puz || !Array.isArray(puz.steps) || !puz.steps.length) { setToast("Couldn't load that puzzle"); return; }
 			const heroPid = (puz.position.order || [])[puz.hero_seat];
 			disconnect();
-			setReviewing(false); setReplaySnapshots(null); setReplayTurn(null);
+			setReplaySnapshots(null); setReplayTurn(null);
 			setPuzzle(puz); setPuzHeroPid(heroPid); markSeen(id);
 			setPuzStep(0); setPuzAttempts(1); setPuzFeedback(""); setPuzWrong(false); setPuzSolved(false);
 			setPuzHintOpen(false); setPuzAnswerOpen(false); setPuzFailed(false); setPuzHideOverlay(false); setPuzFailMove(null);
@@ -1785,7 +1795,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 	};
 
 	const enterOfflineGame = async (rec) => {
-		setReviewing(false); setReplaySnapshots(null); setReplayTurn(null);
+		setReplaySnapshots(null); setReplayTurn(null);
 		setResultReady(rec.status === "over");     // re-opening a finished save shows the result immediately
 		// reset the animation baselines so the resumed board doesn't spuriously animate
 		prevBankRef.current = null; prevPlayersRef.current = null; prevBoardRef.current = null; prevMovesLenRef.current = 0;
@@ -1844,7 +1854,6 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 		setSelectedGems([]);
 		setSelectedCard(null);
 		setConfirmAbandon(false);
-		setReviewing(false);
 		setReplaySnapshots(null);
 		setReplayTurn(null);
 	};
@@ -2160,18 +2169,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 	// Review's turn controls, in the header: the one place that is on screen at every size
 	// (they used to be in `.action-bar`, which every layout hides). Snapshots cover N turns
 	// plus the final position, so snapshot idx N is the end; the log marks the turn shown.
-	function renderReplayNav() {
-		if (!replayNav) return <span style={{ width: 64 }} />;     // a game from before replays
-		const turns = replaySnapshots.length - 1, idx = replayIdx;
-		return (
-			<div className="replay-nav" role="group" aria-label="Turns">
-				<button className="btn btn-ghost btn-sm" aria-label="Previous turn" disabled={idx <= 0} onClick={() => goToTurn(idx - 1)}>◀</button>
-				<span className="replay-where" aria-live="polite">{idx <= 0 ? "Start" : idx >= turns ? "Final" : `${idx} / ${turns}`}</span>
-				<button className="btn btn-ghost btn-sm" aria-label="Next turn" disabled={idx >= turns} onClick={() => goToTurn(idx + 1)}>▶</button>
-				<button className="btn btn-ghost btn-sm" disabled={idx >= turns} onClick={goToFinal}>Latest</button>
-			</div>
-		);
-	}
+
 
 	// The Take/Buy/✕ controls. Rendered in the desktop action bar AND (on mobile)
 	// inline with the gem bank — shared so the logic lives in one place.
@@ -2523,25 +2521,13 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 								);
 							})}
 						</div>
-						<div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
-							{/* Review needs the server's per-turn snapshots — a local save has none.
-							    "View board" drops the overlay so the final position is inspectable. */}
-							{offline
-								? <button className="btn btn-gold" onClick={() => setResultReady(false)}>View board</button>
-								: <button className="btn btn-gold" onClick={() => enterReview(roomId)}>Review game</button>}
-							{offline
-								? <button className="btn btn-outline" onClick={onExit}>Back to Offline</button>
-								: <button className="btn btn-outline" onClick={() => {
-									try { localStorage.removeItem("spender_roomId"); } catch {}
-									setReviewing(false);
-									setReplaySnapshots(null); setReplayTurn(null);
-									pushPath(buildPath("spender"));   // leave the finished room's URL
-									setSpenderScreen("browser"); setRoomData(null); setRoomId(""); disconnect();
-									fetchGames(authUser);
-								}}>
-									Back to lobby
-								</button>}
-						</div>
+						<ResultActions review={review} offline={!!offline} onExit={offline ? onExit : () => {
+							try { localStorage.removeItem("spender_roomId"); } catch {}
+							setReplaySnapshots(null); setReplayTurn(null);
+							pushPath(buildPath("spender"));   // leave the finished room's URL
+							setSpenderScreen("browser"); setRoomData(null); setRoomId(""); disconnect();
+							fetchGames(authUser);
+						}} />
 					</div>
 				</div>
 			</>
@@ -2553,14 +2539,17 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 		<>
 			<style>{css}</style>
 			<div className="app game-screen fg-table">
-				<LobbyHeader className={`game-nav${puzzles ? " puzzle-nav" : ""}`}
-					title={puzzles ? "Spender Puzzles" : reviewChrome ? "Spender — Review" : "Spender"}
-					compact onBack={puzzles ? onExit : () => { setReplayTurn(null); setReviewing(false); setResultReady(true); }}
-					menu={puzzles || reviewChrome ? null
+				{reviewing
+					? <ReviewHeader className="game-nav" title="Spender" review={review} onExit={goToMenu}
+						steps={replayNav && <ReviewSteps index={replayIdx} last={replaySnapshots.length - 1} onGo={goToTurn} detail={replayMove()} />} />
+					: <LobbyHeader className={`game-nav${puzzles ? " puzzle-nav" : ""}`}
+					title={puzzles ? "Spender Puzzles" : "Spender"}
+					compact onBack={onExit}
+					menu={puzzles ? null
 						: <GameMenu offline={!!offline} deletes={!!offline}
 								onLeave={offline ? onExit : goToMenu}
 								onRules={() => setShowRules(true)}
-								onAbandon={() => setConfirmAbandon(true)} />}
+								onAbandon={liveGame?.phase === "over" ? null : () => setConfirmAbandon(true)} />}
 					user={puzzles
 						? <div className="puzzle-nav-aids">
 								<button className="btn btn-ghost btn-sm" onClick={() => setPuzHintOpen(true)} disabled={puzSolved}>💡 Hint</button>
@@ -2569,9 +2558,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 									<button className="btn btn-ghost btn-sm" onClick={prevPuzzle} disabled={!puzHistory.length} title="Back to the previous puzzle">◀ Prev</button>
 									<button className="btn btn-ghost btn-sm" onClick={nextPuzzle} title="Skip to next puzzle">Next ▸</button>
 							</div>
-						: reviewChrome
-						? renderReplayNav()
-						: null} />
+						: null} />}
 				<div className="game-nav-spacer" />
 				<div className="game">
 					<div className="game-main"
@@ -2586,7 +2573,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 								<span className="ai-variant-badge">{aiPersona(roomData.ai_variant)}</span>
 							)}
 							{game.phase === "over"
-								? <span className="action-hint">Final board &amp; game log</span>
+								? <span className="action-hint">{replayMove() || "Final board & game log"}</span>
 								: aiThinking
 									? <span className="ai-thinking"><span className="think-dot"/><span className="think-dot"/><span className="think-dot"/> thinking…</span>
 									: <><span className="target-label" style={{ marginRight: 6 }}>Target: {game.win_points || 15}</span><span className="action-hint">{getHint()}</span></>
@@ -2704,12 +2691,12 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 						{/* Column layout (desktop): Target pinned to the TOP, hint to the BOTTOM,
 						    buttons centered between them — so a NARROW box (4-player games widen the
 						    nobles row, shrinking this column) never squishes the hint beside the buttons. */}
-						{/* THE GOAL IS A SEAL BESIDE THE NOBLES, AND IT GIVES WAY TO THE CONTROLS. This was
+						{/* THE GOAL IS A SEAL BESIDE THE NOBLES, AND IT STAYS WHILE YOU PICK. This was
 						    the words "Target: 15" alone in a 300px box. The points you are playing to
-						    belong with the things you are playing for, so at rest this column shows a
-						    seal in the nobles' own gold; selecting gems or a card swaps it for Take /
-						    Buy, which is the only time those exist. The row's height is the nobles',
-						    so the swap moves nothing — held by containment in the sheet. */}
+						    belong with the things you are playing for, so this column shows a
+						    seal in the nobles' own gold; selecting gems or a card adds Take / Buy beside it
+						    (under it in a thin column), never in its place. The row's height is the nobles',
+						    so that moves nothing — held by containment in the sheet. */}
 						{(() => {
 							const acting = !aiThinking && renderActionButtons(), tools = renderAiValsToggle();
 							return (

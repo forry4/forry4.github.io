@@ -3014,13 +3014,15 @@ def _build_review_snapshots(game: dict, viewer_pid: str, ai_variant: str | None 
 
 
 @router.get("/games/{game_id}/review")
-async def get_game_review(game_id: str, token: str | None = Depends(bearer_token)):
+async def get_game_review(game_id: str, token: str | None = Depends(bearer_token),
+                          player_id: str | None = None):
     """A participant's read-only review of one of their games: the final board (redacted
     from their perspective) plus a per-turn snapshot list so the client can rewind to any
-    turn. Session-gated AND restricted to a player who was in the game. Snapshots are null
+    turn. Restricted to a player who was in the game: by account, or for a guest by the
+    player id they played under, which is public and so opens FINISHED games only. Snapshots are null
     for games created before the `setup` snapshot (no turn-by-turn, final board only)."""
-    user = await asyncio.to_thread(get_user_by_session, token)
-    if not user:
+    user = await asyncio.to_thread(get_user_by_session, token) if token else None
+    if not user and not player_id:
         return {"ok": False, "message": "unauthenticated"}
     room_id = normalize_room(game_id)
     payload = None
@@ -3046,8 +3048,8 @@ async def get_game_review(game_id: str, token: str | None = Depends(bearer_token
                    "ai_variant": state.get("ai_variant"),
                    "status": row["status"]}
     game = payload["game"]
-    viewer = user["id"]
-    if viewer not in (game.get("order") or []):
+    viewer = user["id"] if user else player_id
+    if viewer not in (game.get("order") or []) or (not user and game.get("phase") != "over"):
         return {"ok": False, "message": "you were not a player in this game"}
     # ON A THREAD. The replay rebuilds one board per turn and, for an AI game, runs
     # the static values overlay on each: 30-250ms of pure CPU for one finished game

@@ -354,9 +354,6 @@
 .log-entry.future{opacity:.35}
 
 /* review / replay */
-.duel-replaybar{display:flex;align-items:center;gap:10px;justify-content:center;flex-wrap:wrap;background:var(--surface,#1b1712);border:1px solid #6b5836;border-radius:10px;padding:8px 12px;margin:0 0 12px}
-.duel-replay-label{font-size:.92rem;opacity:.85;min-width:260px;text-align:center}
-.duel-review-badge{font-size:.78rem;padding:2px 9px;border-radius:999px;background:#3a2c45;color:#d9c8f0;border:1px solid #6b5a80}
 
 /* modals */
 .duel-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:150}

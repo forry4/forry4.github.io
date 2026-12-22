@@ -60,3 +60,13 @@ def test_deck_field_is_sorted_not_live_order():
         assert v["deck"] != g["deck"]           # never the raw (position-tied) order
     # And the center stays redacted for a plain villager (deck must not reconstruct it).
     assert all(c is None for c in engine.player_view(g, "b")["center"])
+
+
+def test_dealt_roles_are_public_only_once_the_game_is_over():
+    g = night(engine.STEP_WOLVES, {"a": "werewolf", "b": "villager"})
+    for phase in (engine.DEALING, engine.NIGHT, engine.DAY):
+        g["phase"] = phase
+        assert not any("dealt_role" in pd for pd in engine.player_view(g, "b")["players"].values()), phase
+    g["phase"] = engine.OVER
+    seats = engine.player_view(g, "b")["players"]
+    assert {p: pd["dealt_role"] for p, pd in seats.items()} == {p: pd["dealt_role"] for p, pd in g["players"].items()}

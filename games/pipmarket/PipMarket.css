@@ -225,7 +225,6 @@ button.pm-die{cursor:pointer}
 .pm-final tbody th i{display:inline-block;width:9px;height:9px;margin-right:8px;border-radius:50%;background:var(--seat)}
 .pm-final tr.win td b,.pm-final tr.win th{color:#ffd98a}
 .pm-final td b{font:700 17px 'Cinzel','Cinzel Fallback',serif;color:#fff0ea}
-.pm-result-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:22px}
 
 .pm-connecting{display:flex;flex-direction:column}
 .pm-connecting-in{flex:1;display:grid;place-items:center;align-content:center;gap:16px;padding:28px;text-align:center}

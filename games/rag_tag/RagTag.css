@@ -1564,7 +1564,7 @@
 .ragtag .rt-over-crest .rt-i { width: 1.5rem; height: 1.5rem; }
 .ragtag .rt-over h2 { font-size: clamp(1.25rem, 1rem + 1.1vw, 1.8rem); margin-bottom: 0.2rem; position: relative; z-index: 1; }
 .ragtag .rt-over p { color: var(--rt-dim); font-size: var(--rt-fs-sm); position: relative; z-index: 1; }
-.ragtag .rt-over-actions { margin-top: 0.9rem; position: relative; z-index: 1; }
+.ragtag .rt-over .rv-actions { position: relative; z-index: 1; }
 .ragtag .rt-over-win { --g-lit: var(--rt-hp); }
 .ragtag .rt-over-win h2 { color: var(--rt-hp); }
 .ragtag .rt-over-lose { --g-lit: var(--rt-hit); }

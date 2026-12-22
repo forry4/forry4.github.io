@@ -1,4 +1,5 @@
 import { useSeatSocket } from "../../shared/useGameSocket.js";
+import { useReview, ReviewHeader, ResultActions } from "../../shared/review.jsx";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { baseCss } from "../../shared/theme.js";
@@ -344,7 +345,7 @@ function moneyBadge(line) {
 }
 
 // ── the table ───────────────────────────────────────────────────────────────
-function GameView({ room, myId, connected, onMove, onExit, onRules, onAbandon, errorNonce }) {
+function GameView({ room, review, myId, connected, onMove, onExit, onRules, onAbandon, errorNonce }) {
   const game = room.game;
   const rootRef = useRef(null);
   const layerRef = useRef(null);
@@ -369,7 +370,6 @@ function GameView({ room, myId, connected, onMove, onExit, onRules, onAbandon, e
   const [busy, setBusy] = useState(false);
   const [popups, setPopups] = useState([]);
   const [banner, setBanner] = useState(null);
-  const [showResult, setShowResult] = useState(true);
   const lastSeq = useRef(game.event_seq);
 
   useEffect(() => { setPicked(null); setPreview(null); setLineIdx(null); setRerolling(false); setRerollCol(null); setBusy(false); }, [game.event_seq]);
@@ -507,9 +507,9 @@ function GameView({ room, myId, connected, onMove, onExit, onRules, onAbandon, e
 
   return <div ref={rootRef} className="app pipmarket pm-game fg-table" style={ACCENT}>
     <style>{styles}</style>
-    <LobbyHeader title="Pip Market" menu={<GameMenu onLeave={onExit} onRules={onRules}
+    {review.on ? <ReviewHeader title="Pip Market" review={review} onExit={onExit} /> : <LobbyHeader title="Pip Market" menu={<GameMenu onLeave={onExit} onRules={onRules}
       onAbandon={game.phase === "over" || !seated ? null : onAbandon} />}
-      user={<span className={`pm-live${connected ? "" : " lost"}`}><i />{connected ? "Live" : "Reconnecting…"}</span>} />
+      user={<span className={`pm-live${connected ? "" : " lost"}`}><i />{connected ? "Live" : "Reconnecting…"}</span>} />}
     <main className={`pm-table rivals-${rivals.length}`}>
       <section className="pm-market-zone" aria-label="The market">
         <div className="pm-zone-head">
@@ -577,7 +577,6 @@ function GameView({ room, myId, connected, onMove, onExit, onRules, onAbandon, e
               <button type="button" className="btn btn-gold pm-btn primary" disabled={!chosenLine || busy} onClick={scoreLine}>Score line</button>
             </div>
           </>}
-          {game.phase === "over" && !showResult && <div className="pm-buttons"><button type="button" className="btn btn-gold pm-btn primary" onClick={() => setShowResult(true)}>Results</button></div>}
         </div>
         <div className="fg-panel pm-cup">
           <div className="pm-side-head"><span className="fg-label pm-side-title">The cup</span><small>{game.cup?.length ? "rerolled when the round ends" : "scored dice land here"}</small></div>
@@ -596,7 +595,7 @@ function GameView({ room, myId, connected, onMove, onExit, onRules, onAbandon, e
         <b>{p.big}</b>{p.small && <small>{p.small}</small>}</span>)}
     </div>
     {banner && <div key={banner.id} className="pm-banner" role="status"><div><span>{banner.text}</span><h2>{banner.title}</h2><small>{banner.sub}</small></div></div>}
-    {game.phase === "over" && showResult && <div className="pm-result" role="dialog" aria-modal="true" aria-label="Final scores">
+    {game.phase === "over" && !review.on && <div className="pm-result" role="dialog" aria-modal="true" aria-label="Final scores">
       <div className="fg-panel pm-result-card">
         <span className="fg-label pm-result-kicker">{game.conceded ? "Table closed" : "Final tally"}</span>
         <h2>{(game.winners || []).length > 1 ? "A shared win" : `${game.names?.[game.winners?.[0]] || "A player"} wins`}</h2>
@@ -607,10 +606,7 @@ function GameView({ room, myId, connected, onMove, onExit, onRules, onAbandon, e
             <td>{game.points?.[pid]}</td><td>{game.money?.[pid]}</td><td><b>{game.final?.[pid]}</b></td>
           </tr>)}</tbody>
         </table>
-        <div className="pm-result-actions">
-          <button type="button" className="btn btn-outline pm-btn" onClick={() => setShowResult(false)}>View the table</button>
-          <button type="button" className="btn btn-gold pm-btn primary" onClick={onExit}>Back to lobby</button>
-        </div>
+        <ResultActions review={review} onExit={onExit} />
       </div>
     </div>}
   </div>;
@@ -628,7 +624,7 @@ function historyTitle(game) {
 }
 
 function Lobby({ myId, authUser, openGames, myGames, history, refreshing, onRefresh,
-  onCreate, onJoin, onLeave, onCancel, onExit, onRules }) {
+  onCreate, onJoin, onReview, onLeave, onCancel, onExit, onRules }) {
   const active = notWaiting(myGames);
   const [tab, setTab] = useState("open");
   const [shownHistory, sentinel] = useProgressiveList(history);
@@ -666,7 +662,7 @@ function Lobby({ myId, authUser, openGames, myGames, history, refreshing, onRefr
           <div className="lby-list">{shownHistory.map((game) => <div className="lby-card lby-card-hist" key={game.id}>
             <div className="lby-card-info"><div className="lby-card-title">{historyTitle(game)}</div>
               <div className="lby-card-meta">{(game.standings || []).map((s) => s.name).join(", ")}<LobbyBotTier tier={game.ai_difficulty} labels={PM_AI_LABELS} /></div></div>
-            <div className="lby-card-actions"><LobbyAction kind="secondary" onClick={() => onJoin(game.id)}>Review</LobbyAction></div>
+            <div className="lby-card-actions"><LobbyAction kind="secondary" onClick={() => onReview(game.id)}>Review</LobbyAction></div>
           </div>)}{sentinel}</div>
         </section>
       </div>
@@ -747,6 +743,7 @@ export default function PipMarket({ myId, authUser, onExit }) {
     if (route.room !== currentRoom()) openRoom(route.room);
   }), [currentRoom, leaveToLobby, openRoom, screen]);
 
+  const review = useReview(roomData?.status === "over", roomId);
   useFinishedGameSync(roomData?.status === "over", roomData?.room_id, (rid) => {
     dropLobbyGame("pipmarket", myId, "mine", rid, setMyGames);
     fetchGames();
@@ -783,6 +780,7 @@ export default function PipMarket({ myId, authUser, onExit }) {
 
   if (screen === "lobby") return <><Lobby {...{ myId, authUser, openGames, myGames, history, refreshing,
     onRefresh: fetchGames, onCreate: () => setShowCreate(true), onJoin: (id) => openRoom(id),
+    onReview: (id) => { review.fromHistory(id); openRoom(id); },
     onLeave: leaveSeat, onCancel: cancelGame, onExit, onRules: () => setShowRules(true) }} />
     {showCreate && <div className="pipmarket pm-overlay" style={ACCENT}><CreateModal title="New Pip Market game" onClose={() => setShowCreate(false)}>
       <CmRow label="Players"><CmSeg value={createSeats} onChange={(v) => { setCreateSeats(v); setCreateBots((b) => Math.min(b, v - 1)); }}
@@ -815,7 +813,7 @@ export default function PipMarket({ myId, authUser, onExit }) {
       {rulesModal}{toastNode}</div>;
   }
 
-  return <><GameView room={roomData} myId={myId} connected={connected} errorNonce={errorNonce}
+  return <><GameView room={roomData} review={review} myId={myId} connected={connected} errorNonce={errorNonce}
     onMove={(move) => send({ action: "move", move })} onExit={leaveToLobby}
     onRules={() => setShowRules(true)} onAbandon={() => send({ action: "abandon" })} />
     {rulesModal}{toastNode}</>;

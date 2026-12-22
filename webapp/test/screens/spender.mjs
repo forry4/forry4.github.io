@@ -350,6 +350,12 @@ export async function offlineSpender(log) {
 			await page.locator(`.gem-stack[data-color="${c}"]`).click({ timeout: 10_000 }).catch(() => {});
 		}
 		const picked = await cards();
+		// The "Play to 15" sign stays while Take is up: it used to give way to it.
+		const sign = await page.evaluate(() => {
+			const seal = document.querySelector(".goal-plaque").getBoundingClientRect(), take = document.querySelector(".actions-panel-btns .btn")?.getBoundingClientRect();
+			return { seal: seal.width, take: take?.width || 0, apart: !!take && (seal.right <= take.left || seal.bottom <= take.top) };
+		});
+		check("Take sits beside the Play to sign, not in its place", sign.seal > 0 && sign.take > 0 && sign.apart, JSON.stringify(sign));
 		await page.evaluate(() => document.querySelector(".actions-panel-in").insertAdjacentHTML("beforeend", '<i id="tall" style="flex:none;width:9px;height:400px"></i>'));
 		const crowded = await cards();
 		await page.evaluate(() => document.getElementById("tall").remove());
@@ -462,17 +468,17 @@ export async function spenderMoments(log) {
 	check("the chosen noble wins the game", await sees(review) && await page.locator(".score-row.winner").count() === 1);
 	check("...with you as the winner", (await page.locator(".score-row.winner").innerText().catch(() => "")).includes(set.user.name));
 	await review.click().catch(() => {});
-	const nav = page.locator(".replay-nav:visible");
+	const nav = page.locator(".rv-steps:visible");
 	const button = (name) => nav.getByRole("button", { name });
-	const says = async () => (await nav.locator(".replay-where").textContent().catch(() => "")).trim();
+	const says = async () => (await nav.locator(".rv-where").textContent().catch(() => "")).trim();
 	const cards = () => page.evaluate(() => [...document.querySelectorAll(".level-row [data-pos]")].map((e) => e.textContent).join("|"));
 	check("Review opens on the final position, with its turn buttons on screen", await sees(nav) && await says() === "Final", await says());
 	const end = await cards();
 	await button("Previous turn").click().catch(() => {});
-	const [, at, turns] = (await says()).match(/^(\d+) \/ (\d+)$/) || [];
+	const [, at, turns] = (await says()).match(/^Turn (\d+) \/ (\d+)$/) || [];
 	check("Previous steps back one turn of the whole game", Number(at) === Number(turns) - 1 && Number(turns) > 40, await says());
 	for (let i = 0; i < 12; i++) await button("Previous turn").click().catch(() => {});
-	check("the board rewinds with it", (await cards()) !== end && await says() === `${at - 12} / ${turns}`, await says());
+	check("the board rewinds with it", (await cards()) !== end && await says() === `Turn ${at - 12} / ${turns}`, await says());
 	await page.setViewportSize({ width: 375, height: 740 });
 	const fit = await page.evaluate(() => {
 		const bar = document.querySelector(".game-nav"), parts = [...bar.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
@@ -481,8 +487,8 @@ export async function spenderMoments(log) {
 	});
 	check("the turn buttons fit a phone", fit.n === 4 && fit.right <= 375 && fit.spill <= 0 && !fit.overlap, JSON.stringify(fit));
 	await page.setViewportSize({ width: 1280, height: 900 });
-	await button("Latest").click().catch(() => {});
-	check("Latest returns to the final board", await says() === "Final" && (await cards()) === end, await says());
+	await button("Final").click().catch(() => {});
+	check("Final returns to the final board", await says() === "Final" && (await cards()) === end, await says());
 	await page.locator(".game-nav .lby-back").click().catch(() => {});
 	check("Back returns to the score", await sees(page.locator(".score-row.winner")));
 	check("no page errors through the end of a game", errors.length === 0, errors.join(" | ").slice(0, 300));

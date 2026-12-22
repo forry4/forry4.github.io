@@ -663,6 +663,18 @@ was green — and the page still shared nothing with its eight siblings but its 
   `.cm-create` at (0,1,0) — stripped the Cinzel off every shared control in that game,
   and no scan of `.lby-*` selectors can see it. Only a rendered page can.
 
+**REVIEWING A FINISHED GAME IS SHARED — `shared/review.jsx` (2026-12-21).** Every result screen
+ends in `ResultActions` (Review game, Back to lobby), every History row has a Review button, and
+both open the finished board under one bar, `ReviewHeader` ("<Game> — Review"; Back is the result,
+or the lobby when you came from History, which adds a Results button). `useReview(over, roomId)`
+holds the state, keyed by room, so leaving a table ends its review. **A new game wires three things**:
+hide its result while `review.on`, swap its header for `ReviewHeader`, and pass
+`review.fromHistory(id)` before it opens the room. Spender and Duel also STEP through the game, with
+one set of controls (`ReviewSteps`: ◀ ▶, Final, and the arrow, Home and End keys). Guests may use
+Spender's review route by player id, for finished games only; Where Wolf? ships `dealt_role` at OVER
+only. Gates: `shared/tests/test_review_kit.py` and `gameReview` in `screens.mjs`, which concedes and
+reviews a real game in each.
+
 **THE LOBBY IS ONE SHARED LAYOUT — `shared/lobby.jsx` + its CSS, used by every table game.**
 The column grid (`.lby-cols`), the card list (`.lby-list`), the rows (`.lby-card*`), the section
 headers (`LobbySectionHd`), the empty states (`.lby-empty`), the turn pills (`TurnBadge`) and the

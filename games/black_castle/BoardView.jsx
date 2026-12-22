@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ReviewHeader, ResultActions } from "../../shared/review.jsx";
 import { LobbyHeader, GameMenu, RulesModal } from "../../shared/lobby.jsx";
 import { GAME_ACCENTS } from "../../shared/accents.js";
 import { Icon, effectItems, rewardText } from "./presentation.jsx";
@@ -379,13 +380,13 @@ function Influence({ game, names }) {
   return <section className="bc-influence fg-panel bc-panel"><SectionHead icon="influence" title="Passage of time" note="Influence decides next round’s order" /><div className="bc-influence-list">{(game.turn_order || []).map((pid, i) => <div key={pid}><span className={`bc-order bc-${game.players[pid]?.color}`}>{i + 1}</span><strong>{names[pid]}</strong><div className="bc-influence-track" aria-hidden="true"><i style={{ width: `${100 * (game.players[pid]?.influence || 0) / 15}%` }} />{[6, 10, 11].map(gate => <span key={gate} style={{ left: `${gate / 15 * 100}%` }} />)}</div><b>{game.players[pid]?.influence || 0}<small>/15</small></b></div>)}</div><p>Crossing 6 / 10 / 11 costs 1 / 2 / 3 seals respectively.</p></section>;
 }
 
-function Results({ game, names, onExit }) {
+function Results({ game, names, review, onExit }) {
   const scored = Object.keys(game.scores || {}).length > 0;
   const ranked = [...game.turn_order].sort((a, b) => (game.scores?.[b] || 0) - (game.scores?.[a] || 0));
-  return <section className="bc-result"><Icon name="points" /><span className="fg-label bc-kicker">{scored ? "THE FINAL BELL" : "TABLE CLOSED"}</span><h2>{scored ? `${names[game.winner]} wins the castle.` : "This game ended early."}</h2><p>{scored ? "Three rounds. Nine turns. A legacy written in lantern light." : "A player left the castle before final scoring."}</p>{scored && <ol>{ranked.map((pid, i) => <li key={pid}><span><small>{i + 1}.</small> {names[pid]}</span><b>{game.scores[pid]}<small> points</small></b></li>)}</ol>}<button className="btn btn-gold bc-primary" onClick={onExit}>Back to lobby <Icon name="arrow" /></button></section>;
+  return <section className="bc-result"><Icon name="points" /><span className="fg-label bc-kicker">{scored ? "THE FINAL BELL" : "TABLE CLOSED"}</span><h2>{scored ? `${names[game.winner]} wins the castle.` : "This game ended early."}</h2><p>{scored ? "Three rounds. Nine turns. A legacy written in lantern light." : "A player left the castle before final scoring."}</p>{scored && <ol>{ranked.map((pid, i) => <li key={pid}><span><small>{i + 1}.</small> {names[pid]}</span><b>{game.scores[pid]}<small> points</small></b></li>)}</ol>}<ResultActions review={review} onExit={onExit} /></section>;
 }
 
-export default function BoardView({ roomData, myId, sendMove, onExit, onRules, onAbandon, connected, styles }) {
+export default function BoardView({ roomData, review, myId, sendMove, onExit, onRules, onAbandon, connected, styles }) {
   const game = roomData.game;
   const names = roomData.players || {};
   const [selected, setSelected] = useState(null);
@@ -399,12 +400,12 @@ export default function BoardView({ roomData, myId, sendMove, onExit, onRules, o
   const choose = space => { setSelected(space); if (space) requestAnimationFrame(() => { const el = document.querySelector(".bc-placement-preview"); el?.focus({ preventScroll: true }); el?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "nearest" }); }); };
   const roundTurn = Math.min(3, Math.floor((game.turn_in_round || 0) / Object.keys(game.players).length) + 1);
   return <div className="app blackcastle bc-play fg-table" style={{ "--lby-accent": GAME_ACCENTS.blackcastle }}><style>{styles}</style>
-    <LobbyHeader title="Black Castle" menu={<GameMenu onLeave={onExit} onRules={onRules} onAbandon={game.phase === "over" ? null : onAbandon} />} user={<span className={`bc-connection${connected ? "" : " lost"}`}><i />{connected ? "Live table" : "Reconnecting…"}</span>} />
+    {review.on ? <ReviewHeader title="Black Castle" review={review} onExit={onExit} /> : <LobbyHeader title="Black Castle" menu={<GameMenu onLeave={onExit} onRules={onRules} onAbandon={game.phase === "over" ? null : onAbandon} />} user={<span className={`bc-connection${connected ? "" : " lost"}`}><i />{connected ? "Live table" : "Reconnecting…"}</span>} />}
     <main className="bc-game-shell"><header className="bc-game-hero"><div><span className="bc-hero-kicker">HIMEJI · THE AGE OF THE CLANS</span><h1>The Black Castle<span>.</span></h1><p>{game.phase === "draft" ? "A quiet ambition. A lasting legacy." : game.phase === "over" ? (Object.keys(game.scores || {}).length ? "The final bell has sounded." : "This table has closed.") : `${turn ? "Your turn" : `${names[game.turn_pid] || "Opponent"}’s turn`} · Turn ${roundTurn} of 3 this round`}</p></div><div className="bc-round-mark"><span>{game.phase === "draft" ? "OPENING DRAFT" : "ROUND"}</span><div>{[1, 2, 3].map(n => <b key={n} className={n === game.round ? "current" : n < game.round ? "complete" : ""}>{n}</b>)}</div><small>{Object.keys(game.players).length} clans at the table</small></div></header>
       <div className="bc-players">{Object.entries(game.players).map(([pid, player]) => <PlayerPanel key={pid} {...{ pid, player, game }} name={names[pid] || pid} active={game.phase === "draft" ? game.draft_queue?.[0] === pid : game.turn_pid === pid} mine={pid === myId} onInspect={() => setInspect(pid)} />)}</div>
       <p className="bc-player-scroll-hint" aria-hidden="true">Swipe to see every clan <Icon name="arrow" /></p>
       {game.phase === "draft" ? <Draft {...{ game, names, busy, connected }} sendMove={act} /> : <>
-        {game.phase === "over" && <Results {...{ game, names, onExit }} />}
+        {game.phase === "over" && !review.on && <Results {...{ game, names, review, onExit }} />}
         <div className={`bc-workspace${game.phase === "over" ? " finished" : ""}`}><aside className="bc-rail">{game.phase !== "over" && <DecisionPanel {...{ game, names, myId, selected, busy, connected }} sendMove={act} onSelect={choose} />}<Domain {...{ game, names, selected, busy }} pid={myId} onSelect={choose} /></aside>
           <div className="bc-board"><Bridges {...{ game, busy }} sendMove={act} /><nav className="bc-board-nav" aria-label="Board areas">{[["bc-castle", "Castle"], ["bc-grounds", "Gates & well"], ["bc-gardens", "Gardens"], ["bc-yards", "Training yards"], ["bc-domain", "Your domain"]].map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}</nav><Castle {...{ game, names, selected, busy }} onSelect={choose} sendMove={act} /><Grounds {...{ game, names, selected, busy }} sendMove={act} onSelect={choose} /><Influence {...{ game, names }} /><details className="bc-log fg-panel bc-panel" open><summary className="fg-label bc-log-title">Castle chronicle <span>{game.log?.length || 0} events</span></summary><div>{(game.log || []).slice(-20).reverse().map(entry => <p key={entry.seq} className="fg-log-row bc-log-row"><b>{entry.turn ? `T${entry.turn}` : "•"}</b><span>{entry.message}</span></p>)}</div></details></div>
         </div>

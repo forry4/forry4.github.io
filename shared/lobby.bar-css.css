@@ -67,7 +67,22 @@
 .lby-navtab[aria-selected="true"],.lby-navtab[aria-current="page"]{color:var(--gold-light,var(--lby-accent));border-bottom-color:var(--lby-accent,var(--gold))}
 .lby-navtab small{font-family:'Crimson Pro','Crimson Fallback',Georgia,serif;font-size:.8rem;font-weight:400;color:var(--text-dim)}
 
+/* REVIEWING A FINISHED GAME (review.jsx): the result's buttons, and the bar over its board. */
+.rv-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin-top:16px}
+.rv-steps{display:flex;align-items:center;gap:6px}
+.rv-where{min-width:78px;text-align:center;font-family:'Crimson Pro','Crimson Fallback',Georgia,serif;font-size:.86rem;color:var(--text-soft);white-space:nowrap;font-variant-numeric:tabular-nums}
+.rv-detail,.rv-caption{font-family:'Crimson Pro','Crimson Fallback',Georgia,serif;font-size:.86rem;color:var(--text-soft)}
+.rv-detail{max-width:19vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:6px}
+.rv-caption{display:none;margin:0;padding:8px 14px 0;text-align:center}
+@media(max-width:1100px){.rv-detail{display:none}.rv-caption{display:block}}
+
 @media(max-width:600px){
+	/* the steps need the title's room, and its Results button's: Back is still there */
+	.rv-stepped .lby-title,.rv-stepped .rv-results{display:none}
+	/* "Castles of Crimson — Review" beside Back: the buttons keep their room, the title gives. */
+	.rv-head .lby-head-left,.rv-head .lby-head-right{flex:1 0 auto}
+	.lby-bar-game.rv-head .lby-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:.86rem;letter-spacing:.02em}
+	.rv-steps .btn-sm{padding:7px 11px}
 	/* 14px — THE SAME GUTTER `.lby-page-in` USES AT THIS WIDTH. It was 10, so on
 	   every phone the Back button sat 4px left of the wordmark, the identity band and
 	   every card below them. Four pixels is not a lot; being the only element on the

@@ -1,4 +1,5 @@
 import { useGameSocket } from "../../shared/useGameSocket.js";
+import { useReview, ReviewHeader, ResultActions } from "../../shared/review.jsx";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -774,7 +775,7 @@ function DecisionPanel({ game, catalog, sendMove, onInfo }) {
 
 
 function Lobby({ authUser, myId, onExit, openGames, myGames, history, historyShown,
-  historyMore, refreshing, fetchGames, joinGame, resumeGame, cancelGame, leaveSeat,
+  historyMore, refreshing, fetchGames, joinGame, resumeGame, reviewGame, cancelGame, leaveSeat,
   showCreate, setShowCreate, createOpp, setCreateOpp,
   createDifficulty, setCreateDifficulty, createGame, lobbyTab, setLobbyTab,
   showRules, setShowRules, toast }) {
@@ -825,6 +826,7 @@ function Lobby({ authUser, myId, onExit, openGames, myGames, history, historySho
             <div className="lby-card-info"><div className="lby-card-title"><span className={`hist-result ${g.outcome}`}>{g.outcome === "won" ? "Won" : g.outcome === "draw" ? "Draw" : "Lost"}</span>
               <span className="hist-scores"> vs {g.you_are_p1 ? g.player2_name : g.player1_name}</span></div>
               <div className="lby-card-meta">{g.turns ? `${g.turns} turns · ` : ""}{timeAgo(g.updated_at)}<LobbyBotTier tier={g.ai_difficulty} labels={ORBIT_AI_LABELS} /></div></div>
+            <div className="lby-card-actions"><LobbyAction kind="secondary" onClick={() => reviewGame(g.id)}>Review</LobbyAction></div>
           </div>)}{historyMore}</div>
         </div>
       </div>
@@ -1165,6 +1167,9 @@ export default function Orbit({ myId, authUser, onExit }) {
       : { action: "join", name: authUser?.name || "Player", session_token: authUser?.session_token || null });
   }, [connect, myId, authUser]);
 
+  const review = useReview(roomData?.status === "over", roomId);
+  const reviewGame = (rid) => { review.fromHistory(rid); resumeGame(rid); };
+
   const cancelGame = useCallback((gid) => {
     const headers = authUser?.session_token ? { Authorization: `Bearer ${authUser.session_token}` } : {};
     const roomToken = readRoomToken(`orbit_token_${gid}_${myId}`);
@@ -1240,7 +1245,7 @@ export default function Orbit({ myId, authUser, onExit }) {
   if (connecting && screen === "lobby") return <div className="app orbit" style={{ "--lby-accent": GAME_ACCENTS.orbit }}><style>{styles}</style><LobbyLoading label="Connecting…" /></div>;
   if (screen === "lobby") return <Lobby {...{
     authUser, myId, onExit, openGames, myGames, history, historyShown, historyMore,
-    refreshing, fetchGames, joinGame, resumeGame, cancelGame, leaveSeat, showCreate, setShowCreate,
+    refreshing, fetchGames, joinGame, resumeGame, reviewGame, cancelGame, leaveSeat, showCreate, setShowCreate,
     createOpp, setCreateOpp, createDifficulty, setCreateDifficulty,
     createGame, lobbyTab, setLobbyTab,
     showRules, setShowRules, toast,
@@ -1298,16 +1303,16 @@ export default function Orbit({ myId, authUser, onExit }) {
   );
   return <div className={`app orbit or-game fg-table${!over && game.phase !== "mulligan" ? " or-live" : ""}`} style={{ "--lby-accent": GAME_ACCENTS.orbit }}>
     <style>{styles}</style>
-    <LobbyHeader title="Orbit" user={<span className={`or-connection${connected ? "" : " lost"}`}>{connected ? (authUser?.name || "Connected") : "Reconnecting…"}</span>}
+    {review.on ? <ReviewHeader title="Orbit" review={review} onExit={leaveToLobby} /> : <LobbyHeader title="Orbit" user={<span className={`or-connection${connected ? "" : " lost"}`}>{connected ? (authUser?.name || "Connected") : "Reconnecting…"}</span>}
       menu={<GameMenu onLeave={leaveToLobby} onRules={() => setShowRules(true)}
-        onAbandon={over ? null : () => setConfirmAbandon(true)} />} />
+        onAbandon={over ? null : () => setConfirmAbandon(true)} />} />}
     <OrbitSky />
     <main className={`or-table${connected ? "" : " motion-paused"}${acting}`} ref={motionSurface}>
       {game.phase === "mulligan" && playerRails}
 
-      {over && <section className="fg-panel fg-lit or-result">
+      {over && !review.on && <section className="fg-panel fg-lit or-result">
         <h1>{winnerName ? `${winnerName} wins${victoryCondition(game) ? ` by ${victoryCondition(game)}` : ""}` : "The Agent supply was exhausted"}</h1>
-        <button type="button" className="btn btn-gold or-result-btn" onClick={leaveToLobby}>Back to lobby</button>
+        <ResultActions review={review} onExit={leaveToLobby} />
       </section>}
 
       {game.phase === "mulligan" && isMyTurn && <section className="fg-panel fg-lit or-mulligan">

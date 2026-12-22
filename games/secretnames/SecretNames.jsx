@@ -11,6 +11,7 @@
  * drawn from. It arrives per-socket from `engine.player_view`.
  */
 import { useSeatSocket } from "../../shared/useGameSocket.js";
+import { useReview, ReviewHeader, ResultActions } from "../../shared/review.jsx";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { baseCss } from "../../shared/theme.js";
@@ -291,7 +292,7 @@ const LOSS_TEXT = {
   abandoned: "A player left the mission.",
 };
 
-function Result({ game, onExit, onAgain }) {
+function Result({ game, review, onExit, onAgain }) {
   const won = game.phase === "won";
   const found = (game.found || []).length;
   const used = (game.turns_max || 9) - Math.max(0, game.turns_remaining || 0);
@@ -302,10 +303,9 @@ function Result({ game, onExit, onAgain }) {
         ? `You found every agent with ${Math.max(0, game.turns_remaining || 0)} token${game.turns_remaining === 1 ? "" : "s"} to spare.`
         : `${LOSS_TEXT[game.loss_reason] || "The mission ended."} ${found} of 15 agents found in ${used} turn${used === 1 ? "" : "s"}.`}
         {" Both key cards are now on the board — the top-left wedge is the first seat's side, the bottom-right the second's."}</p>
-      <div className="sn-result-actions">
-        <button type="button" className="btn btn-gold sn-btn sn-btn-go" onClick={onAgain}>New mission</button>
-        <button type="button" className="btn btn-outline sn-btn" onClick={onExit}>Back to lobby</button>
-      </div>
+      <ResultActions review={review} onExit={onExit}>
+        <button type="button" className="btn btn-gold sn-btn-go" onClick={onAgain}>New mission</button>
+      </ResultActions>
     </div>
   );
 }
@@ -348,7 +348,7 @@ function Rail({ game }) {
 }
 
 function Lobby({ myId, authUser, openGames, activeGames, history, onRefresh, refreshing,
-  onCreate, onJoin, onLeave, onCancel, onExit, onRules }) {
+  onCreate, onJoin, onReview, onLeave, onCancel, onExit, onRules }) {
   const active = notWaiting(activeGames);
   const [lobbyTab, setLobbyTab] = useState("open");
   const [visibleHistory, historySentinel] = useProgressiveList(history);
@@ -423,6 +423,7 @@ function Lobby({ myId, authUser, openGames, activeGames, history, onRefresh, ref
                 {" · "}{timeAgo(g.updated_at)}
               </div>
             </div>
+            <div className="lby-card-actions"><LobbyAction kind="secondary" onClick={() => onReview(g.id)}>Review</LobbyAction></div>
           </div>)}{historySentinel}</div>
         </section>
       </div>
@@ -535,6 +536,7 @@ export default function SecretNames({ myId, authUser, onExit }) {
     openRoom(roomCode(), { turns });
   }, [authUser, openRoom, turns]);
   const joinRoom = useCallback((rid) => { openRoom(rid); }, [openRoom]);
+  const review = useReview(roomData?.status === "over", roomId);
   const cancelGame = useCallback(async (gameId) => {
     try {
       const headers = authUser?.session_token ? { Authorization: `Bearer ${authUser.session_token}` } : {};
@@ -577,7 +579,7 @@ export default function SecretNames({ myId, authUser, onExit }) {
   return <>
     {screen === "lobby" && <Lobby {...{
       myId, authUser, openGames, activeGames, history, onRefresh: refresh, refreshing,
-      onCreate: () => setShowCreate(true), onJoin: joinRoom, onLeave: leaveSeat, onCancel: cancelGame,
+      onCreate: () => setShowCreate(true), onJoin: joinRoom, onReview: (rid) => { review.fromHistory(rid); openRoom(rid); }, onLeave: leaveSeat, onCancel: cancelGame,
       onExit, onRules: () => setShowRules(true),
     }} />}
 
@@ -610,16 +612,16 @@ export default function SecretNames({ myId, authUser, onExit }) {
 
     {game && <div className="app secretnames sn-game fg-table" style={ACCENT}>
       <style>{styles}</style>
-      <LobbyHeader title="SecretNames" user={<LobbyUser user={authUser} profile={false} />}
+      {review.on ? <ReviewHeader title="SecretNames" review={review} onExit={exit} /> : <LobbyHeader title="SecretNames" user={<LobbyUser user={authUser} profile={false} />}
         menu={<GameMenu onLeave={exit} onRules={() => setShowRules(true)}
-          onAbandon={over ? null : abandon} />} />
+          onAbandon={over ? null : abandon} />} />}
       <div className="sn-game-shell">
         <div className="sn-main">
           {!connected && <div className="fg-panel sn-console"><div className="sn-console-lead">
             <span className="fg-label sn-console-k">Reconnecting</span>
             <span className="sn-console-v">The line dropped. Retrying — nothing has been lost.</span>
           </div></div>}
-          {over && <Result game={game} onExit={exit} onAgain={() => { exit(); setShowCreate(true); }} />}
+          {over && !review.on && <Result game={game} review={review} onExit={exit} onAgain={() => { exit(); setShowCreate(true); }} />}
           <MissionStrip game={game} mySeat={mySeat} />
           <Board game={game} mySeat={mySeat} canPick={canPick && connected}
             onPick={(pos) => move({ type: "guess", pos })} />

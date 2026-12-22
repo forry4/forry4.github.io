@@ -1,4 +1,5 @@
 import { useSeatSocket } from "../../shared/useGameSocket.js";
+import { useReview } from "../../shared/review.jsx";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { useCallback, useEffect, useState } from "react";
 import { baseCss } from "../../shared/theme.js";
@@ -40,7 +41,7 @@ function deepRoom() {
   } catch { return null; }
 }
 
-function Lobby({ myId, authUser, openGames, activeGames, history, onRefresh, refreshing, onCreate, onJoin, onLeave, onCancel, onExit, onRules }) {
+function Lobby({ myId, authUser, openGames, activeGames, history, onRefresh, refreshing, onCreate, onJoin, onReview, onLeave, onCancel, onExit, onRules }) {
   const active = notWaiting(activeGames);
   const [lobbyTab, setLobbyTab] = useState("open");
   const [visibleHistory, historySentinel] = useProgressiveList(history);
@@ -68,7 +69,7 @@ function Lobby({ myId, authUser, openGames, activeGames, history, onRefresh, ref
         </section>
         <section className="lby-col-history"><LobbySectionHd title="History" note={`${history.length} finished`} />
           {!history.length && <LobbyNoHistory user={authUser} />}
-          <div className="lby-list">{visibleHistory.map((g) => <div className="lby-card lby-card-hist" key={g.id}><div className="lby-card-info"><div className="lby-card-title">{g.outcome || "Finished"} · {g.player1_name || "Clan"}</div><div className="lby-card-meta"><LobbyBotTier tier={g.ai_difficulty} labels={BLACK_CASTLE_AI_LABELS} /></div></div></div>)}{historySentinel}</div>
+          <div className="lby-list">{visibleHistory.map((g) => <div className="lby-card lby-card-hist" key={g.id}><div className="lby-card-info"><div className="lby-card-title">{g.outcome || "Finished"} · {g.player1_name || "Clan"}</div><div className="lby-card-meta"><LobbyBotTier tier={g.ai_difficulty} labels={BLACK_CASTLE_AI_LABELS} /></div></div><div className="lby-card-actions"><LobbyAction kind="secondary" onClick={() => onReview(g.id)}>Review</LobbyAction></div></div>)}{historySentinel}</div>
         </section>
       </div>
     </div></div>
@@ -143,6 +144,7 @@ export default function BlackCastle({ myId, authUser, onExit }) {
     openRoom(roomCode(), { max_players: maxPlayers, num_bots: Math.min(numBots, maxPlayers - 1), ai_difficulty: createDifficulty });
   }, [authUser, createDifficulty, maxPlayers, numBots, openRoom, rememberDifficulty]);
   const joinRoom = useCallback((rid) => { openRoom(rid); }, [openRoom]);
+  const review = useReview(roomData?.status === "over", roomId);
   const cancelGame = useCallback(async (id) => {
     try {
       const headers = authUser?.session_token ? { Authorization: `Bearer ${authUser.session_token}` } : {};
@@ -170,7 +172,7 @@ export default function BlackCastle({ myId, authUser, onExit }) {
   const start = useCallback(() => send({ action: "start" }), [send]);
   const showWaiting = screen === "game" && roomData && !roomData.game;
   return <>
-    {screen === "lobby" && <Lobby {...{ myId, authUser, openGames, activeGames, history, onRefresh: refresh, refreshing, onCreate: () => setShowCreate(true), onJoin: joinRoom, onLeave: leaveSeat, onCancel: cancelGame, onExit, onRules: () => setShowRules(true) }} />}
+    {screen === "lobby" && <Lobby {...{ myId, authUser, openGames, activeGames, history, onRefresh: refresh, refreshing, onCreate: () => setShowCreate(true), onJoin: joinRoom, onReview: (rid) => { review.fromHistory(rid); openRoom(rid); }, onLeave: leaveSeat, onCancel: cancelGame, onExit, onRules: () => setShowRules(true) }} />}
     {screen === "game" && !roomData && <div className="app blackcastle"><style>{styles}</style><LobbyHeader title="Black Castle" onBack={exit} /><div className="bc-waiting fg-table"><Icon name="castle" size={48} /><h1>{toast ? "The gate is closed." : "Opening the castle…"}</h1><p role="status">{toast || "Connecting to your table. This may take a moment."}</p><button type="button" className="btn btn-gold bc-primary" onClick={exit}>Back to lobby</button></div></div>}
     {showWaiting && <div className="app blackcastle" style={{ "--lby-accent": GAME_ACCENTS.blackcastle }}><style>{styles}</style>
       {/* `WaitingRoom` in shared/lobby.jsx. This was the one waiting room in the
@@ -190,7 +192,7 @@ export default function BlackCastle({ myId, authUser, onExit }) {
         canStart={connected}
         blockedLabel="Reconnecting…" />
     </div>}
-    {roomData?.game && <BoardView {...{ roomData, myId, sendMove, onExit: exit, onAbandon: abandon, onRules: () => setShowRules(true), connected, styles }} />}
+    {roomData?.game && <BoardView {...{ roomData, review, myId, sendMove, onExit: exit, onAbandon: abandon, onRules: () => setShowRules(true), connected, styles }} />}
     {showCreate && <div className="blackcastle bc-overlay-scope" style={{ "--lby-accent": GAME_ACCENTS.blackcastle }}>
       <CreateModal title="New Black Castle table" onClose={() => setShowCreate(false)}>
         <CmRow label="Seats"><CmSeg value={maxPlayers} onChange={(v) => { setMaxPlayers(v); setNumBots(Math.min(numBots, v - 1)); }} options={[2, 3, 4].map((v) => ({ value: v, label: `${v} seats` }))} /></CmRow>

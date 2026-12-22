@@ -1,4 +1,5 @@
 import { useGameSocket } from "../../shared/useGameSocket.js";
+import { useReview, ReviewHeader, ResultActions } from "../../shared/review.jsx";
 import { useBackendAwake, useOnBackendAwake } from "../../shared/lobby.jsx";
 import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
@@ -1045,7 +1046,6 @@ export default function Dontminion({ myId, authUser, onExit }) {
   // player knows. Everything else is opt-in through the picker.
   const [createExps, setCreateExps] = useState(["base"]);
   const [confirmAbandon, setConfirmAbandon] = useState(false);
-  const [gameOverDismissed, setGameOverDismissed] = useState(false);
   const [showTrash, setShowTrash] = useState(false);
   const [showKingdom, setShowKingdom] = useState(false);
   // The detail modal is not card-only. `info` is a DESCRIPTOR — {kind:"card"|
@@ -1083,6 +1083,7 @@ export default function Dontminion({ myId, authUser, onExit }) {
   const seats = game?.seats || {};
   const mySeat = seats[myId];
   const over = !!game?.over;
+  const review = useReview(over, roomId);
   const pv = game?.pending_view || null;
   const iAmActor = !!pv && !over && game?.pending_pid === myId && !!pv.constraint;
   const waitingOn = pv && !iAmActor ? pv.waiting_on : null;
@@ -1454,7 +1455,7 @@ export default function Dontminion({ myId, authUser, onExit }) {
   useEffect(() => {
     setPickIdx([]); setPickOpts([]); setOrderIdx([]); setPromptMin(false);
   }, [game?.turn, game?.turn_number, game?.pending_kind, game?.pending_pid, (game?.log || []).length]);
-  useEffect(() => { setGameOverDismissed(false); setDeckView(null); setMatView(null); }, [roomId]);
+  useEffect(() => { setDeckView(null); setMatView(null); }, [roomId]);
 
   // The engine auto-advances action->buy after moves and at turn hand-offs, but
   // deliberately not at game CREATION (test fixtures stage hands post-deal). The
@@ -1538,7 +1539,7 @@ export default function Dontminion({ myId, authUser, onExit }) {
       if (!d) { setToast("Couldn't reach the server — it may be waking up. Try again in a moment."); return; }
       if (!d.ok) { setToast(d.message || "Could not load review"); return; }
       setReviewOnly(true);
-      setGameOverDismissed(false);   // land on the results panel first
+      review.fromHistory(rid);
       setRoomData({
         game: d.game, players: d.players || {}, host: null, status: "over",
         vs_ai: false, ai_players: [],
@@ -2094,7 +2095,7 @@ export default function Dontminion({ myId, authUser, onExit }) {
   };
 
   const renderGameOver = () => {
-    if (!over || gameOverDismissed) return null;
+    if (!over || review.on) return null;
     const scores = game.scores || {};
     const ranked = [...seatOrder].sort((a, b) => (scores[b]?.vp ?? 0) - (scores[a]?.vp ?? 0));
     const winners = game.winners || [];
@@ -2161,10 +2162,7 @@ export default function Dontminion({ myId, authUser, onExit }) {
               ))}
             </tbody>
           </table>
-          <div className="dm-prompt-actions">
-            <button className="btn btn-gold" onClick={leaveToLobby}>Back to lobby</button>
-            <button className="btn btn-outline" onClick={() => setGameOverDismissed(true)}>View board</button>
-          </div>
+          <ResultActions review={review} onExit={leaveToLobby} />
         </div>
       </div>
     );
@@ -2461,13 +2459,13 @@ export default function Dontminion({ myId, authUser, onExit }) {
           the seat boxes (acting badge) and the resource bar's hint. The two side
           slots are equal-flex so the title centres on the PAGE, not merely in
           the gap left over by the menu. */}
-      <LobbyHeader className="dm-top" title="Dontminion" menu={<>
+      {review.on ? <ReviewHeader className="dm-top" title="Dontminion" review={review} onExit={leaveToLobby} /> : <LobbyHeader className="dm-top" title="Dontminion" menu={<>
           {/* Same wording, same order, same icons as every other game: Return /
               rules / abandon. This was the odd one out — "Back to lobby" with
               no icons and Rules below Abandon. */}
           <GameMenu onLeave={leaveToLobby} onRules={() => setShowRules(true)}
             onAbandon={over ? null : () => setConfirmAbandon(true)} />
-        </>} user={reconnecting && !connected && <span className="dm-reconn">reconnecting…</span>} />
+        </>} user={reconnecting && !connected && <span className="dm-reconn">reconnecting…</span>} />}
 
       <div className="dm-main">
         <div className="dm-side">

@@ -1,4 +1,5 @@
 import { useSeatSocket } from "../../shared/useGameSocket.js";
+import { useReview, ReviewHeader, ResultActions } from "../../shared/review.jsx";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { baseCss } from "../../shared/theme.js";
@@ -278,15 +279,15 @@ function logText(entry, names) {
   return "The position changes.";
 }
 
-function GameView({ room, myId, connected, onMove, onExit, onRules, onAbandon }) {
+function GameView({ room, review, myId, connected, onMove, onExit, onRules, onAbandon }) {
   const game = room.game;
   const [heading, detail] = phaseCopy(game, myId, connected);
   const other = game.order.find((pid) => pid !== myId) || game.order[1];
   const winTarget = game.mode === "blitz" ? 1 : 3;
   return <div className="app pinch pi-game fg-table" style={ACCENT}>
     <style>{styles}</style>
-    <LobbyHeader title="Pinch" menu={<GameMenu onLeave={onExit} onRules={onRules}
-      onAbandon={game.phase === "over" ? null : onAbandon} />} user={<span className={`pi-live-dot${connected ? "" : " lost"}`}><i />{connected ? "Live" : "Reconnecting…"}</span>} />
+    {review.on ? <ReviewHeader title="Pinch" review={review} onExit={onExit} /> : <LobbyHeader title="Pinch" menu={<GameMenu onLeave={onExit} onRules={onRules}
+      onAbandon={game.phase === "over" ? null : onAbandon} />} user={<span className={`pi-live-dot${connected ? "" : " lost"}`}><i />{connected ? "Live" : "Reconnecting…"}</span>} />}
     <main className="pi-live-grid">
       <div className="pi-opponent"><PlayerRail game={game} pid={other} myId={myId} /></div>
       <div className="pi-self"><PlayerRail game={game} pid={myId} myId={myId} /></div>
@@ -304,18 +305,18 @@ function GameView({ room, myId, connected, onMove, onExit, onRules, onAbandon })
         </details>
       </aside>
     </main>
-    {game.phase === "over" && <div className="pi-result" role="dialog" aria-modal="true">
+    {game.phase === "over" && !review.on && <div className="pi-result" role="dialog" aria-modal="true">
       <div className="fg-panel pi-result-card"><span className="fg-label pi-result-kicker">{game.result === "concession" ? "TABLE CLOSED" : game.winner ? "FINAL RING" : "EVEN POSITION"}</span>
         <h2>{game.winner ? `${game.players?.[game.winner] || "Player"} wins` : "Draw"}</h2>
         <p>{Object.entries(game.removed || {}).map(([pid, score]) => `${game.players?.[pid] || pid} ${score}`).join(" · ")}</p>
-        <button type="button" className="btn btn-gold pi-primary" onClick={onExit}>Back to lobby</button>
+        <ResultActions review={review} onExit={onExit} />
       </div>
     </div>}
   </div>;
 }
 
 function Lobby({ myId, authUser, openGames, myGames, history, refreshing, onRefresh,
-  onCreate, onJoin, onLeave, onCancel, onExit, onRules }) {
+  onCreate, onJoin, onReview, onLeave, onCancel, onExit, onRules }) {
   const active = notWaiting(myGames);
   const [tab, setTab] = useState("open");
   const [shownHistory, sentinel] = useProgressiveList(history);
@@ -355,7 +356,7 @@ function Lobby({ myId, authUser, openGames, myGames, history, refreshing, onRefr
           <div className="lby-list">{shownHistory.map((game) => <div className="lby-card lby-card-hist" key={game.id}>
             <div className="lby-card-info"><div className="lby-card-title">{game.outcome || "finished"} · {modeLabel(game.mode)}</div>
               <div className="lby-card-meta">{game.turns || 0} turns<LobbyBotTier tier={game.ai_difficulty} labels={PINCH_AI_LABELS} /></div></div>
-            <div className="lby-card-actions"><LobbyAction kind="secondary" onClick={() => onJoin(game.id)}>Review</LobbyAction></div>
+            <div className="lby-card-actions"><LobbyAction kind="secondary" onClick={() => onReview(game.id)}>Review</LobbyAction></div>
           </div>)}{sentinel}</div>
         </section>
       </div>
@@ -433,6 +434,7 @@ export default function Pinch({ myId, authUser, onExit }) {
     if (route.room !== currentRoom()) openRoom(route.room);
   }), [currentRoom, leaveToLobby, openRoom, screen]);
 
+  const review = useReview(roomData?.status === "over", roomId);
   useFinishedGameSync(roomData?.status === "over", roomData?.room_id, (rid) => {
     dropLobbyGame("pinch", myId, "mine", rid, setMyGames);
     fetchGames();
@@ -462,6 +464,7 @@ export default function Pinch({ myId, authUser, onExit }) {
   const rulesModal = showRules && <div className="pinch pi-overlay" style={ACCENT}><RulesModal title="How to play — Pinch" onClose={() => setShowRules(false)}><PinchRules /></RulesModal></div>;
   if (screen === "lobby") return <><Lobby {...{ myId, authUser, openGames, myGames, history, refreshing,
     onRefresh: fetchGames, onCreate: () => setShowCreate(true), onJoin: (id) => openRoom(id),
+    onReview: (id) => { review.fromHistory(id); openRoom(id); },
     onLeave: leaveSeat, onCancel: cancelGame, onExit, onRules: () => setShowRules(true) }} />
     {showCreate && <div className="pinch pi-overlay" style={ACCENT}><CreateModal title="New Pinch game" onClose={() => setShowCreate(false)}>
       <CmRow label="Opponent"><CmSeg value={createOpp} onChange={setCreateOpp} options={[
@@ -486,7 +489,7 @@ export default function Pinch({ myId, authUser, onExit }) {
       onStart={() => send({ action: "start" })} canStart={connected} blockedLabel="Reconnecting…" />
     {rulesModal}</div>;
 
-  return <><GameView room={roomData} myId={myId} connected={connected}
+  return <><GameView room={roomData} review={review} myId={myId} connected={connected}
     onMove={(move) => send({ action: "move", move })} onExit={leaveToLobby}
     onRules={() => setShowRules(true)} onAbandon={() => send({ action: "abandon" })} />
     {rulesModal}{toast && <div className="pi-toast" role="status">{toast}</div>}</>;

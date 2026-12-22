@@ -1,4 +1,5 @@
 import { useGameSocket } from "../../shared/useGameSocket.js";
+import { useReview, ReviewHeader, ResultActions } from "../../shared/review.jsx";
 import { useBackendAwake, useOnBackendAwake } from "../../shared/lobby.jsx";
 import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { gameKitCss } from "../../shared/theme.js";
@@ -836,7 +837,7 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
   const [reviewOnly, setReviewOnly] = useState(false);  // HTTP-loaded finished-game review (no WS)
   const [loadingGames, setLoadingGames] = useState(false);
   const [toast, setToast] = useState("");
-  const [reviewing, setReviewing] = useState(false);
+  const review = useReview(roomData?.game?.phase === "over", roomId), reviewing = review.on;
   const [reconnecting, setReconnecting] = useState(false);   // socket dropped mid-game, retrying
   const [showCreateModal, setShowCreateModal] = useState(false);  // the New Game options modal
   const [createOpp, setCreateOpp] = useState("ai");               // "friend" | "ai"
@@ -1200,7 +1201,7 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
         final_scores: d.final_scores || {}, vp_breakdown: d.vp_breakdown || {},
       });
       setReviewOnly(true);
-      setReviewing(false);   // land on the results page first (Review Board is one click away)
+      review.fromHistory(id);
       setRoomId(id);
       setScreen("game");
     }).catch(() => setToast("Could not load review"));
@@ -1230,7 +1231,7 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
   // fire while reviewOnly is set — resume() alone would leave it stale and the reconnect
   // loop gated off), then run the existing resume semantics.
   const urlResume = (rid) => {
-    setReviewOnly(false); setReviewing(false);
+    setReviewOnly(false);
     urlAttemptRef.current = { rid, retried: false };
     resume(rid);
   };
@@ -1761,7 +1762,7 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
     if (!reviewOnly) { try { localStorage.removeItem("coc_roomId"); } catch {} }
     setReviewOnly(false);
     pushPath(buildPath("coc"));   // leave the room URL (dedup no-op when popstate-driven)
-    setRoomData(null); setRoomId(""); setReviewing(false); setScreen("lobby"); fetchGames();
+    setRoomData(null); setRoomId(""); setScreen("lobby"); fetchGames();
   };
   // Cancel an open game you created (host_id === myId). Mirrors Spender: authorize
   // by session token OR host player_id (so it still works after a session expires),
@@ -2282,10 +2283,7 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
             </p>
             <VpReview order={order} players={players} myId={myId} scores={scores}
               breakdowns={breakdowns} winnerPid={w} projected={false} />
-            <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
-              <button className="coc-btn outline" onClick={() => setReviewing(true)}>Review game</button>
-              <button className="coc-btn gold" onClick={leaveToLobby}>{offline ? "Back to Offline" : "Back to lobby"}</button>
-            </div>
+            <ResultActions review={review} onExit={leaveToLobby} offline={!!offline} button="coc-btn" gold="gold" outline="outline" />
           </div>
         </div>
       </div>
@@ -2407,11 +2405,10 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
 
   return (
     <div className="coc fg-table" style={{ "--lby-accent": GAME_ACCENTS.coc }}><style>{css}</style>
-      <LobbyHeader title="Castles of Crimson"
-        compact onBack={() => setReviewing(false)}
-        menu={over ? null
+      {reviewing ? <ReviewHeader title="Castles of Crimson" review={review} onExit={leaveToLobby} /> : <LobbyHeader title="Castles of Crimson"
+        menu={
           /* Offline, abandoning only ever left with the game saved, which is the first row. */
-          : <GameMenu offline={!!offline} onLeave={leaveToLobby} onRules={() => setShowRules(true)}
+          <GameMenu offline={!!offline} onLeave={leaveToLobby} onRules={() => setShowRules(true)}
               onAbandon={offline ? null : () => setConfirmAbandon(true)} />}
         user={<div className="coc-top-abandon">
             {!over && confirmAbandon && (
@@ -2423,7 +2420,7 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
                 <button className="coc-btn ghost sm" onClick={() => setConfirmAbandon(false)}>No</button>
               </>
             )}
-        </div>} />
+        </div>} />}
       <div className="coc-wrap coc-wrap-game">
         {/* Bonuses row: region phase/size + color-completion bonuses on the left, with
             the live score centered. (Replaces the old status box — phase/round/goods-left
@@ -2457,7 +2454,7 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
               })}
             </span>
           </div>
-          <div className="coc-vp coc-vp-click" onClick={() => over ? setReviewing(false) : setShowScores(true)}
+          <div className="coc-vp coc-vp-click" onClick={() => over ? review.results() : setShowScores(true)}
             title={over ? "Final score (with end-of-game bonuses). Click for the full breakdown" : "Click for the full VP breakdown"}>
             {/* At game end show the FINAL score (leftover resources + monastery bonuses
                 folded in); during play show the live placed-tile VP. */}

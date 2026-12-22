@@ -1,4 +1,5 @@
 import { useGameSocket } from "../../shared/useGameSocket.js";
+import { useReview, ReviewHeader, ReviewSteps, ResultActions } from "../../shared/review.jsx";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
@@ -380,7 +381,6 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
   const [reviewOnly, setReviewOnly] = useState(false);
   const [replaySnapshots, setReplaySnapshots] = useState(null);
   const [replayTurn, setReplayTurn] = useState(null);
-  const [gameOverDismissed, setGameOverDismissed] = useState(false);
 
   // interaction state
   const [selCells, setSelCells] = useState([]);      // token line selection
@@ -480,7 +480,8 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
   // snapshot while reviewing, else the live state. The move LOG always renders from
   // liveGame so every row stays visible/clickable no matter how far back you rewind.
   const liveGame = roomData?.game;
-  const reviewing = replayTurn != null && Array.isArray(replaySnapshots) && !!replaySnapshots[replayTurn];
+  const review = useReview(liveGame?.phase === "over", roomId);
+  const reviewing = review.on && replayTurn != null && Array.isArray(replaySnapshots) && !!replaySnapshots[replayTurn];
   const game = reviewing ? replaySnapshots[replayTurn].game : liveGame;
   const names = roomData?.players || {};
   const oppId = game ? game.order.find((p) => p !== myId) : Object.keys(names).find((p) => p !== myId);
@@ -693,7 +694,6 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
 
   // A new turn has nothing to undo yet.
   useEffect(() => { setActedThisTurn(false); }, [game?.turn, game?.turn_number]);
-  useEffect(() => { setGameOverDismissed(false); }, [roomId]);
 
   // ── flyer animations: driven by NEW log entries (each carries pid + cells/colors) ──
   useEffect(() => {
@@ -1014,6 +1014,7 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
     const headers = authUser?.session_token ? { Authorization: `Bearer ${authUser.session_token}` } : {};
     fetch(`${DUEL_HTTP}/games/${id}/review?player_id=${encodeURIComponent(myId)}`, { headers })
       .then((r) => r.json()).then((d) => {
+        if (keepLive && roomIdRef.current !== id) return;   // left for another table meanwhile
         if (!d.ok) { setToast(d.message || "Could not load review"); return; }
         if (!keepLive) {
           disconnect();
@@ -1024,6 +1025,7 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
           setRoomId(id);
           setReviewOnly(true);
           setScreen("game");
+          review.fromHistory(id);
         }
         setReplaySnapshots(d.snapshots || null);
         // Land on the FINAL board; the nav bar rewinds from there.
@@ -1031,6 +1033,12 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
         if (!d.snapshots) setToast("This game can't be replayed turn-by-turn");
       }).catch(() => setToast("Could not load review"));
   };
+  // The review of the game on screen opens on its final board at once, and the moves follow.
+  // An offline game has no server copy to step through.
+  useEffect(() => {
+    if (!review.on) { setReplaySnapshots(null); setReplayTurn(null); }
+    else if (!offline && !replaySnapshots) enterReview(roomId, true);
+  }, [review.on]); // eslint-disable-line react-hooks/exhaustive-deps
   const goToTurn = (idx) => {
     if (!replaySnapshots) return;
     setReplayTurn(Math.max(0, Math.min(replaySnapshots.length - 1, idx)));
@@ -1410,28 +1418,11 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
   };
 
   // Describes the move that PRODUCED the board on screen (snapshot k came from move k).
-  const renderReplayBar = () => {
-    if (!replaySnapshots) return null;
-    const n = replaySnapshots.length - 1;
-    const s = replaySnapshots[replayTurn];
-    // fmtLog returns {name, action} (Spender's log shape) — destructure it. It used to
-    // return a formatted STRING, and this line still called .replace() on it, which
-    // crashed the whole app the moment a review opened.
+  const replayMove = () => {
+    const s = replaySnapshots?.[replayTurn];
+    if (!s || replayTurn === 0) return null;
     const { name, action } = fmtLog(liveGame.log[s.log_len - 1] || {}, names, cardsById, royals);
-    const label = replayTurn === 0
-      ? "Game start"
-      : `Move ${replayTurn} / ${n} · ${name || s.pid} · ${action}`;
-    return (
-      <div className="duel-replaybar">
-        <button className="btn btn-outline" onClick={() => goToTurn(replayTurn - 1)}
-          disabled={replayTurn <= 0}>‹ Prev</button>
-        <span className="duel-replay-label">{label}</span>
-        <button className="btn btn-outline" onClick={() => goToTurn(replayTurn + 1)}
-          disabled={replayTurn >= n}>Next ›</button>
-        <button className="btn btn-outline" onClick={() => goToTurn(n)}
-          disabled={replayTurn >= n}>Final</button>
-      </div>
-    );
+    return <>{name || s.pid} {action}</>;
   };
 
   // ── modals ──
@@ -1530,28 +1521,19 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
           </div>
         </div>
       )}
-      {/* The result popup is for a game you just FINISHED — not for one you opened
-          from History (you already know how it ended; you came to inspect it). */}
-      {over && !gameOverDismissed && !reviewOnly && (
+      {over && !review.on && (
         <div className="duel-backdrop">
           <div className="duel-modal" style={{ textAlign: "center" }}>
             <h3>{"♛"} {names[liveGame.winner] || liveGame.winner} wins!</h3>
             <div className="duel-gameover-badge">{WIN_DESC[liveGame.win_condition] || ""}{liveGame.win_color ? ` (${liveGame.win_color})` : ""}</div>
             <p className="duel-muted">Final score {pointsOf(liveGame.players[liveGame.order[0]], cardsById, royals)} – {pointsOf(liveGame.players[liveGame.order[1]], cardsById, royals)} ({names[liveGame.order[0]]} vs {names[liveGame.order[1]]})</p>
-            <div className="duel-modal-row">
-              {/* Review replays the SERVER's log — an offline save has no server game. */}
-              {!offline && (
-                <button className="btn btn-outline" onClick={() => { setGameOverDismissed(true); enterReview(roomId, true); }}>
-                  Review game
-                </button>
-              )}
-              <button className="btn btn-gold" onClick={() => {
+            <ResultActions review={review} offline={!!offline}
+              onExit={() => {
                 try {
                   if (localStorage.getItem("duel_roomId") === roomId) localStorage.removeItem("duel_roomId");
                 } catch {}
                 leaveToLobby();
-              }}>{offline ? "Back to Offline" : "Back to lobby"}</button>
-            </div>
+              }} />
           </div>
         </div>
       )}
@@ -1752,13 +1734,14 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
       <style>{duelStyles}</style>
       {reconnecting && !connected && !reviewOnly && <div className="duel-reconnbar">Reconnecting…</div>}
       {/* Abandon only exists for a LIVE game you're still playing. */}
-      <LobbyHeader className="duel-topbar" title="Spender Duel"
-        compact onBack={reviewOnly ? leaveToLobby : exitReview}
-        menu={replaySnapshots || reviewOnly ? null : <GameMenu offline={!!offline} onLeave={leaveToLobby} onRules={() => setShowRules(true)}
-          onAbandon={!over ? () => setConfirmAbandon(true) : null} />}
-        user={replaySnapshots && <span className="duel-review-badge">Review</span>} />
-      {renderReplayBar()}
-      <div className={`duel-cols${replaySnapshots ? " reviewing" : ""}`}>
+      {review.on
+        ? <ReviewHeader className="duel-topbar" title="Spender Duel" review={review} onExit={leaveToLobby}
+            steps={reviewing && <ReviewSteps unit="Move" index={replayTurn} last={replaySnapshots.length - 1} onGo={goToTurn} detail={replayMove()} />} />
+        : <LobbyHeader className="duel-topbar" title="Spender Duel"
+            menu={<GameMenu offline={!!offline} onLeave={leaveToLobby} onRules={() => setShowRules(true)}
+              onAbandon={!over ? () => setConfirmAbandon(true) : null} />} />}
+      {reviewing && <p className="rv-caption">{replayMove() || "The deal"}</p>}
+      <div className={`duel-cols${review.on ? " reviewing" : ""}`}>
         <div className="duel-col-cards">{renderPyramid()}</div>
         <div className="duel-col-board">{renderBoard()}</div>
         <div className="duel-col-side">

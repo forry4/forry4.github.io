@@ -1,4 +1,5 @@
 import { useGameSocket } from "../../shared/useGameSocket.js";
+import { useReview, ReviewHeader, ResultActions } from "../../shared/review.jsx";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
@@ -1999,7 +2000,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
   // useLayoutEffect fires synchronously after the DOM mutation and before the
   // paint, so the intermediate state can never reach the screen. Nothing else
   // changes: same deps, same timer, same 700ms.
-  const [heldTrick, setHeldTrick] = useState(null);
+  const [freshTrick, setHeldTrick] = useState(null);
   const holdTimer = useRef(null);
   const wasPlaying = useRef(false);
   useLayoutEffect(() => {
@@ -2091,6 +2092,8 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
       connect(`${OT_WS}/${rid}/${myId}`, { action: "auth_reconnect", session_token: authUser.session_token });
     } else joinGame(rid);
   };
+  const review = useReview(roomData?.status === "over", roomId);
+  const reviewGame = (rid) => { review.fromHistory(rid); resumeGame(rid); };
   const cancelGame = (rid) => {
     const headers = authUser?.session_token ? { Authorization: `Bearer ${authUser.session_token}` } : {};
     const roomToken = readRoomToken(`dissonance_token_${rid}_${myId}`);
@@ -2276,6 +2279,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
                     <LobbyBotTier tier={g.ai_difficulty} labels={BOT_TIER_NAMES} />
                   </div>
                 </div>
+                <div className="lby-card-actions"><LobbyAction kind="secondary" onClick={() => reviewGame(g.id)}>Review</LobbyAction></div>
               </div>
             );
           })}
@@ -2418,6 +2422,10 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
   const skatBases = catalog?.skat_bases || [];
   const ct = game.contract || {};
   const prev = lastTrick(game);
+  // Reviewing a finished game puts the board back in the middle, with its last trick on the
+  // felt, in place of the result.
+  const heldTrick = freshTrick || (review.on ? prev : null);
+  const showResult = game.phase === "over" && !heldTrick && !review.on;
   // THE LEVEL PAD IS THE WHOLE LADDER, ALWAYS, and the illegal rungs are
   // DISABLED rather than absent. It used to render only the legal set, so the
   // pad shrank and re-flowed after every bid: the key under your thumb was a
@@ -2493,7 +2501,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
   // out as if the trick were on the felt.
   const AUCTION_PHASES = ["auction", "commit", "swap", "talon", "declare",
                           "double", "kontra", "re"];
-  const railKind = (game.phase === "over" && !heldTrick) ? "result"
+  const railKind = showResult ? "result"
     : AUCTION_PHASES.includes(game.phase) ? "auction"
       : "play";
 
@@ -2549,10 +2557,10 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
        viewport so the board never scrolls. */
     <div className={`dis dis-game fg-table${cardPts(game) ? " dis-cardpts" : ""}`}>
       <style>{styles}</style>
-      <LobbyHeader title="Dissonance" menu={<OddMenu offline={!!offline} onLeave={leaveToLobby}
+      {review.on ? <ReviewHeader title="Dissonance" review={review} onExit={leaveToLobby} /> : <LobbyHeader title="Dissonance" menu={<OddMenu offline={!!offline} onLeave={leaveToLobby}
         onRules={() => setShowRules(true)}
         onAbandon={game.phase !== "over" ? () => setConfirmAbandon(true) : null} />}
-        user={authUser?.name ? <span className="lby-head-name">{authUser.name}</span> : null} />
+        user={authUser?.name ? <span className="lby-head-name">{authUser.name}</span> : null} />}
       {reconnecting && !connected && <div className="banner">Reconnecting…</div>}
       {/* `dis-has-match` and the table's `dis-rail-*` below are what the
           desktop grid keys on. They used to be `:has(> .dis-side-match)` and
@@ -3129,7 +3137,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
                 </div>
               )}
             </div>
-          ) : (game.phase === "over" && !heldTrick && !res) ? (
+          ) : (showResult && !res) ? (
             /* A ROUND THAT ENDED WITHOUT A RESULT. Everything below reads
                `res` unguarded and `res.made` is the first thing it touches, so
                without this branch a missing result blanks the whole board with
@@ -3149,9 +3157,9 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
                 it was closed where it stood. Nothing was scored. Start a new
                 game from the lobby.
               </div>
-              <button className="btn btn-gold dis-gobtn" onClick={leaveToLobby}>{offline ? "Back to Offline" : "Back to lobby"}</button>
+              <ResultActions review={review} onExit={leaveToLobby} offline={!!offline} />
             </div>
-          ) : (game.phase === "over" && !heldTrick) ? (
+          ) : showResult ? (
             <div className="dis-result">
               <div className={`dis-big ${res.made ? "made" : "set"}`}>
                 {res.abandoned_by !== null && res.abandoned_by !== undefined
@@ -3437,7 +3445,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
                   <button className="btn btn-ghost" onClick={leaveToLobby}>{offline ? "Back to Offline" : "Back to lobby"}</button>
                 </div>
               ) : (
-                <button className="btn btn-gold dis-gobtn" onClick={leaveToLobby}>{offline ? "Back to Offline" : "Back to lobby"}</button>
+                <ResultActions review={review} onExit={leaveToLobby} offline={!!offline} />
               )}
             </div>
           ) : (
@@ -3457,7 +3465,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
                     reading both at once. */}
                 <div className="dis-trickcards">
                   {trickCards.length === 0
-                    ? <div className="muted">{myTurn ? "Your lead" : "Waiting…"}</div>
+                    ? <div className="muted">{review.on ? "" : myTurn ? "Your lead" : "Waiting…"}</div>
                     : trickCards.map((t, i) => (
                       <div key={i} className={`dis-tp${t.won ? " won" : ""}`}>
                         <Card c={t.c} />
@@ -3486,13 +3494,13 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
                     reading it here labelled the two cards you are looking at
                     with the next trick's number. */}
                 <div className="dis-trickinfo">
-                  Trick {heldTrick ? heldTrick.number : game.trick + 1} of{" "}
-                  {game.tricks ?? 13}
+                  {review.on && !prev ? "No tricks played"
+                    : <>Trick {heldTrick ? heldTrick.number : game.trick + 1} of {game.tricks ?? 13}</>}
                 </div>
                 <ContractChip game={game} nameOf={nameOf}
                   sharpBonus={catalog?.sharp_bonus ?? 2} />
                 <div className="dis-turnbar">
-                  {game.phase === "over" ? <span className="muted">Last trick</span>
+                  {game.phase === "over" ? (prev && <span className="muted">Last trick</span>)
                     : heldTrick ? <span className="muted">{nameOf(heldTrick.winner)} takes it</span>
                       : myTurn ? <>
                         <span className="dis-yourturn">Your turn</span>

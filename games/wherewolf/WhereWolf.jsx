@@ -1,5 +1,6 @@
 import { useGameSocket } from "../../shared/useGameSocket.js";
 import { useAutoReconnect } from "../../shared/useAutoReconnect.js";
+import { useReview, ReviewHeader, ResultActions } from "../../shared/review.jsx";
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { baseCss } from "../../shared/theme.js";
@@ -365,6 +366,7 @@ export default function WhereWolf({ myId, authUser, onExit }) {
   useEffect(() => { if (screen === "lobby") fetchGames(); }, [screen, fetchGames]);
   // The game you just finished leaves Active and joins History the moment it
   // ENDS, not when the lobby next loads — see useFinishedGameSync (shared kit).
+  const review = useReview(roomData?.status === "over", roomId);
   useFinishedGameSync(roomData?.status === "over", roomData?.room_id, (rid) => {
     dropLobbyGame("ww", myId, "mine", rid, setMyGames);
     fetchGames();
@@ -866,7 +868,7 @@ export default function WhereWolf({ myId, authUser, onExit }) {
   };
 
   // vote arrows (square table → simple unit viewBox, no DOM measuring needed)
-  const voteEntries = dayActive ? Object.entries(game.votes || {}) : [];
+  const voteEntries = dayActive || review.on ? Object.entries(game.votes || {}) : [];
   const seatOf = (pid) => seatXY(((order.indexOf(pid) - myIdx) + order.length) % order.length, order.length);
   const arrows = voteEntries.map(([voter, target]) => {
     const vi = order.indexOf(voter), ti = order.indexOf(target);
@@ -881,43 +883,47 @@ export default function WhereWolf({ myId, authUser, onExit }) {
     return { id: voter, d: selfLoopPath(p.x, p.y), me: voter === myId };
   }).filter(Boolean);
 
+  const voteArrows = (
+      <svg className="ww-arrows" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <defs>
+          <marker id="ww-ah" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto">
+            <path d="M0,0 L5,2.5 L0,5 Z" fill="#e0c14c" />
+          </marker>
+          <marker id="ww-ah-me" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto">
+            <path d="M0,0 L5,2.5 L0,5 Z" fill="#e0655a" />
+          </marker>
+        </defs>
+        {arrows.map((ar) => (
+          <line key={ar.id} x1={ar.x1} y1={ar.y1} x2={ar.x2} y2={ar.y2}
+            stroke={ar.me ? "#e0655a" : "#e0c14c"} strokeWidth="0.7" strokeOpacity="0.85"
+            markerEnd={ar.me ? "url(#ww-ah-me)" : "url(#ww-ah)"} />
+        ))}
+        {selfArrows.map((s) => (
+          <path key={"self-" + s.id} d={s.d} fill="none"
+            stroke={s.me ? "#e0655a" : "#e0c14c"} strokeWidth="0.7" strokeOpacity="0.85"
+            markerEnd={s.me ? "url(#ww-ah-me)" : "url(#ww-ah)"} />
+        ))}
+      </svg>
+  );
+
   return (
     <div className="ww fg-table" style={{ "--lby-accent": GAME_ACCENTS.wherewolf }}><style>{css}</style>
-      <LobbyHeader title="Where Wolf" menu={<GameMenu onLeave={leaveToLobby} onRules={() => setShowRules(true)} />}
+      {review.on ? <ReviewHeader title="Where Wolf" review={review} onExit={leaveToLobby} /> : <LobbyHeader title="Where Wolf" menu={<GameMenu onLeave={leaveToLobby} onRules={() => setShowRules(true)} />}
         user={<>
           {!connected && <button className="btn btn-outline btn-sm ww-btn" onClick={() => reconnectNow()} title="Reconnect">⟳ Reconnecting…</button>}
           <button className="btn btn-ghost btn-sm ww-btn" title="Narration voice" onClick={toggleNarrate}>{effNarrate ? "🔊" : "🔇"}</button>
           {myDealt && phase !== "over" && <span className="ww-you"><i>You: </i><b>{roleName(myDealt)}</b></span>}
-        </>} />
+        </>} />}
       <div className={`ww-wrap ww-game${phase === "over" ? " ww-game-over" : ""}`} data-phase={phase}>
         {phase === "over" ? (
-          <WinScreen game={game} order={order} myIdx={myIdx} players={players} roomData={roomData} isMobile={isMobile} onExit={leaveToLobby} />
+          <WinScreen game={game} order={order} myIdx={myIdx} players={players} roomData={roomData} isMobile={isMobile} onExit={leaveToLobby} review={review} voteArrows={voteArrows} />
         ) : (
           <div className="ww-table-wrap">
             <div className="ww-banner">{banner}</div>
             <div className="ww-sub">{subPrompt}</div>
 
             <div className={`ww-table${phase === "night" ? " night" : ""}${phase === "dealing" ? " dealing" : ""}`} style={cardVars(order.length, isMobile)}>
-              <svg className="ww-arrows" viewBox="0 0 100 100" preserveAspectRatio="none">
-                <defs>
-                  <marker id="ww-ah" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto">
-                    <path d="M0,0 L5,2.5 L0,5 Z" fill="#e0c14c" />
-                  </marker>
-                  <marker id="ww-ah-me" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto">
-                    <path d="M0,0 L5,2.5 L0,5 Z" fill="#e0655a" />
-                  </marker>
-                </defs>
-                {arrows.map((ar) => (
-                  <line key={ar.id} x1={ar.x1} y1={ar.y1} x2={ar.x2} y2={ar.y2}
-                    stroke={ar.me ? "#e0655a" : "#e0c14c"} strokeWidth="0.7" strokeOpacity="0.85"
-                    markerEnd={ar.me ? "url(#ww-ah-me)" : "url(#ww-ah)"} />
-                ))}
-                {selfArrows.map((s) => (
-                  <path key={"self-" + s.id} d={s.d} fill="none"
-                    stroke={s.me ? "#e0655a" : "#e0c14c"} strokeWidth="0.7" strokeOpacity="0.85"
-                    markerEnd={s.me ? "url(#ww-ah-me)" : "url(#ww-ah)"} />
-                ))}
-              </svg>
+              {voteArrows}
 
               {/* center: 3 cards + token row */}
               <div className="ww-center">
@@ -992,7 +998,7 @@ export default function WhereWolf({ myId, authUser, onExit }) {
   );
 }
 
-function WinScreen({ game, order, myIdx, players, roomData, isMobile, onExit }) {
+function WinScreen({ game, order, myIdx, players, roomData, isMobile, onExit, review, voteArrows }) {
   const teams = game.winning_teams || [];
   const deaths = game.deaths || [];
   const winners = game.winners || [];
@@ -1005,11 +1011,13 @@ function WinScreen({ game, order, myIdx, players, roomData, isMobile, onExit }) 
     : "No one died.";
   return (
     <div className="ww-table-wrap">
-      <div className={`ww-win ${klass}`}>
+      {!review.on && <div className={`ww-win ${klass}`}>
         <h2>{game.headline || "Game over"}</h2>
         <p className="ww-card-meta">{deathLine}</p>
-      </div>
+      </div>}
+      {review.on && <div className="ww-sub">Arrows are votes. A card that moved in the night says what its player was dealt.</div>}
       <div className="ww-table" style={cardVars(order.length, isMobile)}>
+        {review.on && voteArrows}
         <div className="ww-center">
           <div className="ww-card-meta">Center cards</div>
           <div className="ww-center-cards">
@@ -1033,11 +1041,12 @@ function WinScreen({ game, order, myIdx, players, roomData, isMobile, onExit }) 
                 {isDead && <span className="ww-dead">☠</span>}
               </div>
               <span className="seat-name">{roomData?.players?.[pid] || pdata.name} <span className={won ? "ww-won" : "ww-lost"}>{won ? "✓" : "✗"}</span></span>
+              {review.on && pdata.dealt_role && pdata.dealt_role !== pdata.card && <small className="ww-was">dealt {roleName(pdata.dealt_role)}</small>}
             </div>
           );
         })}
       </div>
-      <div className="ww-row"><button className="btn btn-gold ww-btn" onClick={onExit}>Back to lobby</button></div>
+      {!review.on && <ResultActions review={review} onExit={onExit} />}
     </div>
   );
 }

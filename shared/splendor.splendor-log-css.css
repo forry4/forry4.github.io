@@ -15,8 +15,5 @@
 /* "Game started" anchor at the bottom of the log (jumps to the initial board). */
 .log-entry.log-start .log-action{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.72rem;letter-spacing:.04em;color:var(--text-dim)}
 /* Review controls in the action bar: Prev / where / Next / Latest. */
-.replay-nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.replay-where{font-size:.78rem;color:var(--text-dim);white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
-.replay-move{color:var(--text-muted)}
 .log-name{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.7rem;color:var(--gold-light);flex-shrink:0}
 .log-action{flex:1}

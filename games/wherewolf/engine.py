@@ -509,6 +509,8 @@ def player_view(game: dict, pid: str) -> dict:
             "name": game["names"].get(tpid, tpid),
             "ready": pdata["ready"],
             "card": pdata["card"] if _card_visible(game, pid, tpid) else None,
+            # What each seat was dealt, once the game is over: the review shows who became what.
+            **({"dealt_role": pdata.get("dealt_role")} if phase == OVER else {}),
         }
 
     visible_centers: set[int] = set()

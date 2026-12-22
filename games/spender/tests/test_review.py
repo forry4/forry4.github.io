@@ -133,3 +133,24 @@ def test_review_blind_reserve_hidden_from_other_player():
     assert "cost" not in hidden          # identity scrubbed
     # the reviewer still sees their own things fully
     assert view["players"]["p0"]["reserved"] == []
+
+
+def test_a_guest_reviews_a_finished_game_and_only_a_finished_one(monkeypatch):
+    """A guest has no session, only the player id they sat under. Every id is broadcast to the
+    table, so it may open a game that is over and never one in progress."""
+    import asyncio
+
+    game = _build_finished_game(3)
+    room = {"game": game, "players": {"p0": "Ann", "p1": "Bo"}, "status": "over"}
+    monkeypatch.setitem(M.ROOMS, "GUESTRV", room)
+
+    def review(**who):
+        return asyncio.run(M.get_game_review("GUESTRV", token=None, **who))
+
+    game["phase"] = "over"
+    done = review(player_id="p0")
+    assert done["ok"] and done["viewer_pid"] == "p0" and len(done["snapshots"]) > 1
+    assert not review(player_id="stranger")["ok"]
+    assert not review()["ok"]
+    game["phase"] = "playing"
+    assert not review(player_id="p0")["ok"]
