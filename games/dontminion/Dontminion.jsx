@@ -520,7 +520,9 @@ function FitBodyText({ text, min = BODY_MIN_PX, max = BODY_MAX_PX, hasPotion = f
       let lastH = -1;
       ro = new ResizeObserver((entries) => {
         const { width: w, height: h } = entries[0].contentRect;
-        if (Math.abs(w - lastW) < 0.5 && Math.abs(h - lastH) < 0.5) return;
+        // ANY change, however small: a third of a pixel can wrap one more line, and a
+        // half-pixel tolerance here left that line hanging out of the card.
+        if (w === lastW && h === lastH) return;
         lastW = w; lastH = h; fit();
       });
       ro.observe(el);

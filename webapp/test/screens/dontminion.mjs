@@ -438,6 +438,27 @@ export async function dmCardFace(log) {
 			&& heightOnly.refitted > 0 && heightOnly.overflowing.length === 0,
 			JSON.stringify(heightOnly));
 
+		// A THIRD OF A PIXEL IS ENOUGH TO WRAP ONE MORE LINE. The refit skipped any change
+		// under half a pixel, so a box that settled in small steps kept a size chosen for a
+		// slightly wider one, and the last line spilled out (Pages, 2026-12-22, Gardens).
+		// Narrow every box in steps that small; it must fit at each of them.
+		const hairline = await page.evaluate(async () => {
+			const els = [...document.querySelectorAll(".dm-supply .dm-card .dm-card-body")];
+			const was = els.map((e) => e.getBoundingClientRect().width), spilled = new Set();
+			const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+			for (let k = 1; k <= 60; k++) {
+				els.forEach((e, i) => { e.style.boxSizing = "border-box"; e.style.width = `${was[i] - k * 0.3}px`; });
+				await frames();
+				for (const e of els) if (e.scrollHeight - e.clientHeight > 1) spilled.add(e.closest(".dm-card").querySelector(".dm-fitspan")?.textContent);
+			}
+			const narrowed = els.filter((e, i) => was[i] - e.getBoundingClientRect().width > 15).length;
+			els.forEach((e) => { e.style.width = ""; e.style.boxSizing = ""; });
+			await frames();
+			return { boxes: els.length, narrowed, spilled: [...spilled] };
+		});
+		check("a body box that narrows by less than half a pixel still re-fits",
+			hairline.boxes > 0 && hairline.narrowed === hairline.boxes && hairline.spilled.length === 0, JSON.stringify(hairline));
+
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await settleFits(page);
 
