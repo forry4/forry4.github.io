@@ -4,8 +4,8 @@
   --pi-obsidian:#171d22;--pi-steel:#8d9aa3;--pi-ink:#edf1ef;--pi-soft:#aebbc1;
   min-height:100vh;color:var(--pi-ink)
 }
-.pi-game,.pi-connecting{background:radial-gradient(circle at 50% -15%,rgba(91,174,182,.12),transparent 37rem),linear-gradient(145deg,#0c1115,#080b0e 70%);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.pi-game:before,.pi-connecting:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.22;background-image:linear-gradient(90deg,transparent 49.9%,#99dce015 50%,transparent 50.1%),linear-gradient(0deg,transparent 49.9%,#99dce012 50%,transparent 50.1%);background-size:84px 84px}
+.pi-game{background:radial-gradient(circle at 50% -15%,rgba(91,174,182,.12),transparent 37rem),linear-gradient(145deg,#0c1115,#080b0e 70%);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.pi-game:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.22;background-image:linear-gradient(90deg,transparent 49.9%,#99dce015 50%,transparent 50.1%),linear-gradient(0deg,transparent 49.9%,#99dce012 50%,transparent 50.1%);background-size:84px 84px}
 .pi-overlay{position:relative;z-index:50;min-height:0}
 .pi-primary{display:inline-flex;align-items:center;justify-content:center;min-height:45px;padding:10px 20px;cursor:pointer;transition:transform .15s,filter .15s}
 .pi-primary:hover{filter:brightness(1.08);transform:translateY(-1px)}.pi-primary:focus-visible{outline:2px solid #fff;outline-offset:3px}
@@ -45,7 +45,6 @@
 .pi-log{min-height:0;flex:1;display:flex;flex-direction:column;overflow:hidden}.pi-log summary{list-style:none;padding:13px 14px;border-bottom:1px solid #28353c;cursor:pointer}.pi-log summary::-webkit-details-marker{display:none}.pi-log>div{min-height:0;overflow:auto;padding:5px 14px 14px;scrollbar-width:thin;scrollbar-color:#53636b transparent}
 .pi-live-dot{display:inline-flex;align-items:center;gap:7px;color:#a7c8c6;font-size:11px}.pi-live-dot i{width:6px;height:6px;border-radius:50%;background:#73d5b0;box-shadow:0 0 8px #73d5b0}.pi-live-dot.lost{color:#e9a989}.pi-live-dot.lost i{background:#e98a6c;box-shadow:none}
 .pi-result{position:fixed;z-index:30;inset:58px 0 0;display:grid;place-items:center;padding:20px;background:#05090bc9;backdrop-filter:blur(10px)}.pi-result>div{width:min(92vw,440px);padding:36px;text-align:center}.pi-result h2{margin:10px 0;font:500 34px 'Cinzel','Cinzel Fallback',serif}.pi-result p{margin-bottom:24px;color:#9dacad;font-size:13px}
-.pi-connecting{display:flex;min-height:100vh}.pi-connecting>div:last-child{flex:1;display:grid;place-items:center;align-content:center;gap:16px;padding:28px;text-align:center}.pi-connecting h1{font:500 34px 'Cinzel','Cinzel Fallback',serif}.pi-connecting p{color:#a8b6bb}
 
 @keyframes pi-target-breathe{50%{opacity:.6;transform:scale(.88)}}
 @keyframes pi-row-breathe{50%{opacity:.72;stroke-width:16}}
@@ -107,7 +106,7 @@
 /* ── The game kit (shared/theme.game-kit.css) ───────────────────────────────────
    Pinch picks its colors; the site owns the type, the panels, the labels, the log and
    the buttons. These four tokens are all of Pinch's chrome. */
-.pi-game,.pi-connecting{--g-ground:#0b1014;--g-accent:#83d6dc;--g-ink:#071214;--g-label:#a9e6ea;font-size:16px}
+.pi-game{--g-ground:#0b1014;--g-accent:#83d6dc;--g-ink:#071214;--g-label:#a9e6ea;font-size:16px}
 /* Crimson Pro sets ~12% narrower than the sans this screen used to run in, so the
    reading sizes step up a notch to keep their weight on the page. */
 .pi-table-head p{font-size:17px;color:var(--g-text-soft)}

@@ -8,12 +8,12 @@ import { baseCss } from "../../shared/theme.js";
 import ragtagCssText from "./RagTag.css?inline";
 import RagTagRules from "./rules.jsx";
 import {
-  lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup, LobbyLoading,
+  lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup,
   LobbyAction, LobbyTabs, notWaiting, GameMenu, gameMenuCss,
   createModalCss, CreateModal, CmRow, CmSeg, LobbyCreateRow, lobbyCreateRowCss,
   RulesModal, rulesModalCss, useProgressiveList, LobbyHero, LobbyUser, useListFade,
   readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame,
-  LobbyOpenTitle, LobbyOpenActions, seatStateOf, WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory
+  LobbyOpenTitle, LobbyOpenActions, seatStateOf, WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyConnecting, LobbyNoHistory
 } from "../../shared/lobby.jsx";
 import { buildPath, pushPath, replacePath, subscribe } from "../../shared/router.js";
 import {
@@ -1715,7 +1715,7 @@ export default function RagTag({ myId, authUser, onExit }) {
     return (
       <div className="app ragtag">
         <style>{ragtagStyles}</style>
-        <LobbyLoading label="Connecting…" />
+        <LobbyConnecting game="ragtag" onBack={() => { urlAttemptRef.current = null; setConnecting(false); leaveToLobby(); }} />
       </div>
     );
   }
@@ -1747,16 +1747,16 @@ export default function RagTag({ myId, authUser, onExit }) {
         </LobbyHero>
 
         {showCreateModal && (
-          <CreateModal title="New Fight" onClose={() => setShowCreateModal(false)}>
+          <CreateModal title="New Game" onClose={() => setShowCreateModal(false)}>
             <CmRow label="Opponent">
               <CmSeg value={createOpp} onChange={setCreateOpp} options={[
                 { value: "friend", label: "VS Friend" },
-                { value: "ai", label: "VS Bot" },
+                { value: "ai", label: "VS AI" },
               ]} />
             </CmRow>
             <div className="cm-footer">
               <span className="cm-summary">
-                Creating: <b>{createOpp === "ai" ? "vs Bot" : "vs Friend"}</b>
+                <b>{createOpp === "ai" ? "vs AI" : "vs Friend"}</b>
               </span>
               <button type="button" className="cm-create" onClick={() => createGame(createOpp === "ai")}>
                 Create Game

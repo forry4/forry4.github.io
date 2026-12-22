@@ -6,13 +6,13 @@ import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
 import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { baseCss } from "../../shared/theme.js";
 import {
-  lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup, LobbyLoading,
+  lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup,
   LobbyTabs, GameMenu, gameMenuCss, readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame,
   createModalCss, CreateModal, CmRow, CmSeg, LobbyCreateRow, lobbyCreateRowCss,
   RulesModal, rulesModalCss,
   useProgressiveList, notWaiting, LobbyAction, useLastDifficulty, LobbyHero,
   SCORECARD_GLYPH, LobbyUser, useListFade, LobbyBotTier, LobbyOpenTitle, LobbyOpenActions, seatStateOf,
-  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory
+  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory, LobbyConnecting
 } from "../../shared/lobby.jsx";
 import DissonanceRules from "./rules.jsx";
 import DissonanceScorecard from "./scorecard.jsx";
@@ -2181,7 +2181,8 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
   // ── lobby ────────────────────────────────────────────────────────────────
   if (screen === "lobby") {
     if (connecting) {
-      return <div className="dis"><style>{styles}</style><LobbyLoading label="Connecting…" /></div>;
+      return <div className="dis"><style>{styles}</style>
+        <LobbyConnecting game="dissonance" onBack={() => { setConnecting(false); leaveToLobby(); }} /></div>;
     }
     const openCol = (
       <div className="lby-col-open">
@@ -2348,7 +2349,7 @@ export default function Dissonance({ myId, authUser, onExit, offline = null }) {
             </CmRow>
             <div className="cm-footer">
               <span className="cm-summary">
-                Creating: <b>{createOpp === "ai"
+                <b>{createOpp === "ai"
                   ? `${BOT_TIERS.find((t) => t.id === createDiff)?.name || createDiff} bot`
                   : "vs Friend"}</b>
                 {", "}<b>{MODE_LABEL[newMode]}</b>{newMode === "minor" ? " mode" : " auction"}

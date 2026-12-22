@@ -11,7 +11,7 @@ import {
   createModalCss, lobbyCreateRowCss, rulesModalCss, gameMenuCss,
   WaitingRoom, waitingRoomCss, useProgressiveList, useListFade,
   readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame, useLastDifficulty,
-  LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory,
+  LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyConnecting, LobbyNoHistory,
 } from "../../shared/lobby.jsx";
 import { GAME_ACCENTS } from "../../shared/accents.js";
 import { buildPath, pushPath, subscribe } from "../../shared/router.js";
@@ -782,24 +782,19 @@ export default function PipMarket({ myId, authUser, onExit }) {
     onRefresh: fetchGames, onCreate: () => setShowCreate(true), onJoin: (id) => openRoom(id),
     onReview: (id) => { review.fromHistory(id); openRoom(id); },
     onLeave: leaveSeat, onCancel: cancelGame, onExit, onRules: () => setShowRules(true) }} />
-    {showCreate && <div className="pipmarket pm-overlay" style={ACCENT}><CreateModal title="New Pip Market game" onClose={() => setShowCreate(false)}>
+    {showCreate && <div className="pipmarket pm-overlay" style={ACCENT}><CreateModal title="New Game" onClose={() => setShowCreate(false)}>
       <CmRow label="Players"><CmSeg value={createSeats} onChange={(v) => { setCreateSeats(v); setCreateBots((b) => Math.min(b, v - 1)); }}
-        options={[2, 3, 4].map((v) => ({ value: v, label: `${v} players` }))} /></CmRow>
+        options={[2, 3, 4].map((v) => ({ value: v, label: String(v) }))} /></CmRow>
       <CmRow label="Bots"><CmSeg value={bots} onChange={setCreateBots}
-        options={Array.from({ length: createSeats }, (_, i) => ({ value: i, label: i ? `${i} bot${i > 1 ? "s" : ""}` : "No bots" }))} /></CmRow>
-      {bots > 0 && <CmRow label="AI difficulty"><CmSeg value={createDifficulty} onChange={setCreateDifficulty} options={PIPMARKET_AI_TIER_OPTIONS} /></CmRow>}
+        options={Array.from({ length: createSeats }, (_, i) => ({ value: i, label: i ? String(i) : "None" }))} /></CmRow>
+      {bots > 0 && <CmRow label="AI Difficulty"><CmSeg value={createDifficulty} onChange={setCreateDifficulty} options={PIPMARKET_AI_TIER_OPTIONS} /></CmRow>}
       <div className="cm-footer"><span className="cm-summary">{createSeats} players · <b>You + {summary}</b></span>
         <button type="button" className="cm-create" onClick={createGame}>Create Game</button></div>
     </CreateModal></div>}
     {rulesModal}{toastNode}</>;
 
-  if (!roomData) return <div className="app pipmarket pm-connecting fg-table" style={ACCENT}><style>{styles}</style>
-    <LobbyHeader title="Pip Market" onBack={leaveToLobby} />
-    <div className="pm-connecting-in"><div className="pm-connecting-dice"><Die face={3} /><Die face={5} /></div>
-      <h1>{toast ? "That table stayed closed." : "Setting up the stalls…"}</h1>
-      <p role="status">{toast || "Connecting to the market."}</p>
-      <button type="button" className="btn btn-gold pm-btn primary" onClick={leaveToLobby}>Back to lobby</button></div>
-    {rulesModal}</div>;
+  if (!roomData) return <div className="app pipmarket" style={ACCENT}><style>{styles}</style>
+    <LobbyConnecting game="pipmarket" error={toast} onBack={leaveToLobby} />{rulesModal}</div>;
 
   if (!roomData.game) {
     const seated = Object.keys(roomData.players || {}).length;

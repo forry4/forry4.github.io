@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { barCss, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
-import { extrasCss, PageIntro, updatedOn } from "../shared/extras.jsx";
+import { extrasCss, PageIntro, updatedOn, FilterFind, RowMore, useOpenRows } from "../shared/extras.jsx";
 import { rangePointer } from "../shared/rangePointer.js";
 import { fetchData } from "../shared/dataUrl.js";
 import { attachPrices, onSale, money, day, span } from "./prices.js";
@@ -98,15 +98,15 @@ function Dial({ id, label, value, min, max, step, onChange, display }) {
 // One store's price cell: today's price, and for a sale the regular price, the discount
 // and the day it ends. `none` is what a game with no price there shows.
 function Price({ p, store, none = "—" }) {
-	if (!p) return <td className="stf-price stf-num stf-none">{none}</td>;
-	if (!p.off) return <td className="stf-price stf-num">{money(p.cur)}</td>;
+	if (!p) return <td className="stf-price stf-num stf-none" data-l={store}>{none}</td>;
+	if (!p.off) return <td className="stf-price stf-num" data-l={store}>{money(p.cur)}</td>;
 	// Steam publishes no start: its start is when the daily price check first saw the sale.
 	const seen = store === "Steam" ? "First seen on sale" : "Started";
 	const began = p.start ? `${seen} ${day(p.start)}` : p.before ? `${seen} on or before ${day(p.before)}` : "";
 	const ends = p.end ? `ends ${day(p.end)}` : "no end date given";
 	const tip = began ? `${began}; ${ends}.` : `${ends[0].toUpperCase()}${ends.slice(1)}.`;
 	return (
-		<td className="stf-price stf-num"
+		<td className="stf-price stf-num" data-l={store}
 			title={`${store} sale: ${money(p.cur)}, regularly ${money(p.reg)}. ${tip}`}>
 			<b className="stf-sale">{money(p.cur)}</b><span className="stf-off">−{p.off}%</span>
 			<span className="stf-was"><s>{money(p.reg)}</s>
@@ -198,13 +198,14 @@ const EyeOff = () => (
 // Props: { authUser, onExit }.
 export default function SteamFilter({ authUser, onExit }) {
 	const [games, setGames] = useState(null);
-	// PHONES OPEN ON THE RESULTS. The dials are several screens tall at 390px, so the
+	// NARROW SCREENS OPEN ON THE RESULTS. The dials are several screens tall at 390px, so the
 	// list they filter started far below the fold; there they begin folded behind one
-	// button, with the "N of M clear these dials" line still showing. The fold is
-	// CSS-scoped to the phone tier, so on a wide screen this state does nothing.
+	// button (FilterFind). The fold is CSS-scoped to the tiers without a sidebar
+	// (shared/extras.css), so on a wide screen this state does nothing.
 	const [dialsOpen, setDialsOpen] = useState(() => {
-		try { return !window.matchMedia("(max-width:640px)").matches; } catch { return true; }
+		try { return !window.matchMedia("(max-width:1239px)").matches; } catch { return true; }
 	});
+	const rowsOpen = useOpenRows();
 	const [err, setErr] = useState("");
 	const [meta, setMeta] = useState(null);
 	const [prices, setPrices] = useState(null);
@@ -336,18 +337,17 @@ export default function SteamFilter({ authUser, onExit }) {
 				<LobbyHeader page title="Steam Filter" onBack={onExit}
 					user={<span className="lby-head-note">{meta?.collected ? updatedOn(meta.collected) : ""}</span>} />
 
-				<div className="stf-wrap"><PageIntro>Every Steam game with {fmt(floor)} or more English reviews, at least {minPct}% of them positive.</PageIntro></div>
+				<div className="stf-wrap xt-page"><PageIntro>Every Steam game with {fmt(floor)} or more English reviews, at least {minPct}% of them positive.</PageIntro></div>
 
-				<div className="stf-wrap">
+				<div className="stf-wrap xt-page">
 					{err && <div className="stf-loading">Couldn’t load the game data ({err}).</div>}
 					{!err && !games && <div className="stf-loading">Loading the list…</div>}
 					{games && (
 						<>
-							<section className={`stf-panel${dialsOpen ? "" : " is-folded"}`}>
+							<div className="xt-filter">
+							<section className={`stf-panel xt-side${dialsOpen ? "" : " is-folded"}`}>
 								<div className="stf-phead">
 									<h2>Filters</h2>
-									<button type="button" className="btn btn-ghost btn-sm stf-fold" aria-expanded={dialsOpen}
-										onClick={() => setDialsOpen((o) => !o)}>{dialsOpen ? "Hide filters" : "Show filters"}</button>
 									<button type="button" className="btn btn-ghost btn-sm"
 										onClick={() => { setD({ ...DEFAULTS }); setLimit(PAGE); }}>Reset filters</button>
 								</div>
@@ -397,19 +397,10 @@ export default function SteamFilter({ authUser, onExit }) {
 										</div>
 									</div>
 								))}
-								<p className="stf-effect">
-									{!games.length
-										? <>The Steam list hasn’t been harvested yet.</>
-										: pool.length
-											? <><b>{fmt(pool.length)}</b> of {fmt(games.length)} games match these filters.</>
-											: <>No matches.</>}
-									{games.length > 0 && nHidden > 0 && (
-										<> {fmt(nHidden)} hidden.</>
-									)}
-								</p>
 							</section>
 
-							<div className="stf-controls">
+							<div className="xt-main">
+							<div className="stf-controls xt-controls">
 								<div className="stf-seg" role="group" aria-label="Show">
 									<button type="button" className="xt-chip" aria-pressed={show === "all"}
 										onClick={() => { setShow("all"); setLimit(PAGE); }}>All games</button>
@@ -422,21 +413,10 @@ export default function SteamFilter({ authUser, onExit }) {
 										Not interested<span className="stf-num">{fmt(nHidden)}</span>
 									</button>
 								</div>
-								<label className="stf-search">
-									<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-										strokeWidth="2.2" aria-hidden="true">
-										<circle cx="11" cy="11" r="7" /><path d="M20 20l-3.6-3.6" />
-									</svg>
-									<input type="search" placeholder="Filter by title…" aria-label="Filter by title"
-										value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} />
-								</label>
-								<p className="stf-count">
-									{show === "saved"
-										? <><b>{fmt(view.length)}</b> of {fmt(nSaved)} saved shown</>
-										: show === "hidden"
-											? <><b>{fmt(view.length)}</b> of {fmt(nHidden)} not interested shown</>
-											: <><b>{fmt(view.length)}</b> of {fmt(pool.length)} shown</>}
-								</p>
+								<FilterFind prefix="stf" value={q} onChange={(v) => { setQ(v); setLimit(PAGE); }}
+									open={dialsOpen} onToggle={() => setDialsOpen((o) => !o)}>
+									<b>{fmt(view.length)}</b> of {fmt(show === "saved" ? nSaved : show === "hidden" ? nHidden : games.length)}
+								</FilterFind>
 							</div>
 							{undo && (
 								<div className="stf-undo" role="status">
@@ -448,7 +428,7 @@ export default function SteamFilter({ authUser, onExit }) {
 								</div>
 							)}
 
-							<div className="stf-tablewrap">
+							<div className="xt-table stf-tablewrap">
 								<table>
 									<thead>
 										<tr>
@@ -481,7 +461,7 @@ export default function SteamFilter({ authUser, onExit }) {
 											</td></tr>
 										)}
 										{view.slice(0, limit).map((g, i) => (
-											<tr key={g.id}>
+											<tr key={g.id} {...rowsOpen.row(g.id)}>
 												<td className="stf-pos stf-num">{i + 1}</td>
 												<td className="stf-marks">
 													<button type="button" className="stf-save" aria-pressed={g.id in saved}
@@ -503,13 +483,13 @@ export default function SteamFilter({ authUser, onExit }) {
 														</span>
 													)}
 												</td>
-												<td className="stf-rating stf-num"><b>{g.r.toFixed(1)}</b></td>
-												<td className="stf-f stf-num">{g.f.toFixed(1)}</td>
-												<td className="stf-a stf-num" title={`${fmt(g.p)} of ${fmt(g.t)} English reviews positive`}>
+												<td className="stf-rating stf-num"><b>{g.r.toFixed(1)}</b><RowMore rows={rowsOpen} id={g.id} name={g.n} /></td>
+												<td className="stf-f stf-num" data-l="F score">{g.f.toFixed(1)}</td>
+												<td className="stf-a stf-num" data-l="Positive" title={`${fmt(g.p)} of ${fmt(g.t)} English reviews positive`}>
 													{g.a.toFixed(1)}%
 												</td>
-												<td className="stf-t stf-num">{fmt(g.t)}</td>
-												<td className="stf-y stf-num">{g.y || "—"}</td>
+												<td className="stf-t stf-num" data-l="Reviews">{fmt(g.t)}</td>
+												<td className="stf-y stf-num" data-l="Released">{g.y || "—"}</td>
 												<Price p={g.ps} store="Steam" />
 												<Price p={g.pw} store="eShop" none={g.sw ? "—" : ""} />
 											</tr>
@@ -521,6 +501,9 @@ export default function SteamFilter({ authUser, onExit }) {
 										Show {Math.min(view.length - limit, PAGE)} more · {fmt(view.length - limit)} remaining
 									</button>
 								)}
+							</div>
+
+							</div>
 							</div>
 
 							<section className="stf-notes">

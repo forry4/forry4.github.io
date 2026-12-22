@@ -22,10 +22,6 @@
 .anf-knob input[type=range]:focus-visible{
 	outline:2px solid var(--gold);outline-offset:3px;}
 
-.anf-effect{margin:16px 0 0;padding-top:13px;border-top:1px solid var(--border);
-	font-size:.88rem;color:var(--text-dim);}
-.anf-effect b{color:var(--text);}
-
 /* ── categories + Switch ───────────────────────────────────────────────── */
 .anf-mhead{margin:18px 0 8px;font-size:.84rem;color:var(--text-dim);letter-spacing:.04em;}
 .anf-mhead em{color:var(--text-muted);font-style:normal;}
@@ -34,14 +30,11 @@
 
 /* ── controls ──────────────────────────────────────────────────────────── */
 .anf-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0 10px;}
-.anf-search{flex:1 1 200px;min-width:0;display:flex;align-items:center;gap:8px;
+.anf-search{flex:1 1 130px;min-width:0;display:flex;align-items:center;gap:8px;
 	background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
 	padding:8px 12px;}
 .anf-search input{border:0;background:transparent;color:var(--text);font:inherit;width:100%;
 	outline:none;}
-.anf-count{white-space:nowrap;font-size:.8rem;color:var(--text-muted);
-	font-variant-numeric:tabular-nums;}
-.anf-count b{color:var(--text);}
 
 /* ── table ─────────────────────────────────────────────────────────────── */
 .anf-tablewrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);
@@ -132,15 +125,6 @@
 .anf-more-tags summary em{color:var(--text-muted);font-style:normal;}
 .anf-more-tags summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
 
-/* The dials fold away on phones (see `dialsOpen`): only the heading row and the
-   "N of M clear these dials" line stay, so the list is on the first screen. */
-.anf-fold{display:none}
-@media(max-width:640px){
-	.anf-fold{display:inline-flex;margin-left:auto}
-	.anf-panel.is-folded>:not(.anf-phead):not(.anf-effect){display:none}
-	.anf-panel.is-folded .anf-phead .btn:not(.anf-fold){display:none}
-	.anf-panel.is-folded .anf-phead{margin-bottom:0}
-}
 /* the save star: a full-height target in a narrow column */
 .anf-mark{width:34px;padding-left:2px!important;padding-right:0!important;}
 .anf-mark button{font:inherit;font-size:1.15rem;line-height:1;cursor:pointer;background:none;border:0;
@@ -149,8 +133,22 @@
 .anf-mark button:focus-visible{outline:2px solid var(--gold);outline-offset:1px;}
 .anf-seg button .anf-num{margin-left:6px;font-size:.8rem;opacity:.8;}
 
-/* The score is the column people come for; at the usual widths a phone cut it in half. */
+/* Phone cards (the shared half is in shared/extras.css): title, one line, score. */
 @media(max-width:640px){
-	.anf thead th,.anf tbody td{padding-inline:8px}
-	.anf .anf-title{min-width:215px}
+	.anf .anf-title.anf-title{flex:1 1 0;min-width:0}
+	.anf .anf-mark{align-self:center}
+	.anf .anf-score{text-align:right}
+	.anf tr:not(.xt-open):not(.anf-part) .anf-of,.anf tr:not(.xt-open) .anf-tagline2{display:none}
+	.anf tr:not(.xt-open) .anf-tags{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+	/* a season listed under its show keeps its numbers: it has no tap of its own */
+	.anf tbody tr.anf-part{background:var(--bg)}
+	.xt .xt-table tbody tr.anf-part td{padding:0;background:none}
+	.xt .xt-table tbody tr.anf-part td[data-l]{display:block}
+	.xt .xt-table tbody tr.anf-part .anf-title{padding-left:14px}
+}
+/* Beside the filter column every column has to fit. */
+@media(min-width:1240px){
+	.anf table{min-width:0}
+	.anf thead th,.anf tbody td{padding-inline:7px}
+	.anf .anf-title{min-width:200px}
 }

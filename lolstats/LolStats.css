@@ -112,3 +112,24 @@
 .lol-psub{color:var(--text-soft);font-size:.86rem;margin:0 0 8px;}
 /* A cell under the chosen minimum stays readable but steps back. */
 .lol-pair td.lol-low{opacity:.55;}
+
+/* PHONES: every table fits the screen instead of running off its right edge. */
+@media(max-width:640px){
+	.lol-main{padding-inline:10px;}
+	.lol-heat{width:100%;table-layout:fixed;margin:4px 0;}
+	.lol-heat th{padding:4px 2px;font-size:.66rem;letter-spacing:.02em;white-space:normal;}
+	.lol-heat thead th{font-size:.6rem;letter-spacing:.02em;}
+	.lol-heat thead th .lol-dim{display:block;}
+	.lol-heat tr>:first-child{width:15%;}
+	.lol-cell,.lol-cell.pick{min-width:0;height:44px;padding:3px 0;}
+	.lol-pct{font-size:.88rem;}
+	.lol-rec{font-size:.7rem;}
+	.lol-table th,.lol-table td{padding:7px 6px;}
+	.lol-table thead th{letter-spacing:.04em;}
+	/* champions: role, pick and ban are on the champion's own page */
+	.lol-table:not(.lol-pair) :is(th,td):is(:nth-child(2),:nth-child(5),:nth-child(6)){display:none;}
+	.lol-pair th,.lol-pair td{padding:7px 3px;font-size:.84rem;}
+	.lol-pair thead th{font-size:.58rem;letter-spacing:0;}
+	.lol-pair tbody th{white-space:normal;}
+	.lol-pair .lol-wr{min-width:0;padding-inline:4px;}
+}

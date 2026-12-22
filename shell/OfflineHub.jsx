@@ -283,12 +283,9 @@ export default function OfflineHub({ css, myId, authUser, downloads, setup, onSe
 						</button>
 					</div>
 
-					<div className="offline-panel">
+					{games?.length > 0 && <div className="offline-panel">
 						<h3 className="offline-h">Saved games</h3>
-						{games == null && <div className="offline-empty">Loading…</div>}
-						{games != null && games.length === 0 &&
-							<div className="offline-empty">No local games yet.</div>}
-						{(games || []).map(g => (
+						{games.map(g => (
 							<div key={g.id} className="offline-save-row">
 								<div className="offline-save-info">
 									{g.game === "coc"
@@ -310,7 +307,7 @@ export default function OfflineHub({ css, myId, authUser, downloads, setup, onSe
 								</div>
 							</div>
 						))}
-					</div>
+					</div>}
 
 					{/* READ — the site's other screens, read-only offline. Each works from a copy
 					    this device keeps: Puzzles and BGG Filter from the Reading download,
@@ -321,7 +318,7 @@ export default function OfflineHub({ css, myId, authUser, downloads, setup, onSe
 					<div className="offline-panel offline-read">
 						<h3 className="offline-h">Read</h3>
 						{offlineReadRows(authUser, packReady("reading")).map((row) => (
-							<div key={row.id} className="offline-save-row" data-read={row.id}>
+							<div key={row.id} className={`offline-save-row${!row.enabled || row.state === "online only" ? " is-off" : ""}`} data-read={row.id}>
 								<div className="offline-save-info"><b>{row.label}</b> · <span className="offline-read-state">{row.state}</span></div>
 								<div className="offline-save-btns">
 									<button className="btn btn-outline btn-sm" disabled={!row.enabled}

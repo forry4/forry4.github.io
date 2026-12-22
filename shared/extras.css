@@ -16,3 +16,53 @@
 .xt-chip span{margin-left:6px;font-size:.8rem;color:var(--text-muted)}
 .xt-chip[aria-pressed="true"] span{color:inherit}
 @media(pointer:coarse){.xt-chip{min-height:40px;padding-inline:14px}}
+
+/* ── The filter pages (Steam, BGG, Anime): see FilterFind in extras.jsx ─────────────
+   Three shapes. Wide: the filters are a column at the left that scrolls on its own, with
+   the results beside it. Narrower: they fold behind the Filters button, and the search row
+   stays under the top bar while the list scrolls. Phone: the table is a list of cards. */
+.xt-find{display:flex;align-items:center;gap:8px;flex:1 1 320px;min-width:0}
+.xt-count{margin:0;white-space:nowrap;font-size:.86rem;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.xt-count b{color:var(--text)}
+.xt-chip.xt-fold{flex:none}
+.xt-rowmore{display:none}
+.xt .xt-side.xt-side{margin:0}
+@media(min-width:1240px){
+	.xt .xt-page{max-width:1520px}
+	.xt-filter{display:grid;grid-template-columns:290px minmax(0,1fr);gap:20px;align-items:start}
+	.xt-side.xt-side{position:sticky;top:79px;max-height:calc(100vh - 91px);overflow-y:auto;overscroll-behavior:contain;
+		scrollbar-width:thin;padding:16px}
+	.xt .xt-controls.xt-controls{margin:0 0 12px}
+	.xt-chip.xt-fold{display:none}
+}
+@media(max-width:1239px){
+	/* the top bar's height, which the sticky row and panel sit under */
+	.xt-filter{--xt-bar:67px;display:flex;flex-direction:column}
+	.xt-main,.xt-controls.xt-controls{display:contents}
+	.xt-find{order:-3;flex:none;position:sticky;top:var(--xt-bar);z-index:9;padding:8px 0;margin-bottom:4px;background:var(--bg)}
+	.xt-side.xt-side{order:-2;position:sticky;top:calc(var(--xt-bar) + 56px);z-index:8;margin-bottom:12px;
+		max-height:calc(100dvh - var(--xt-bar) - 72px);overflow-y:auto;overscroll-behavior:contain;box-shadow:0 18px 40px rgba(0,0,0,.6)}
+	.xt-side.is-folded{display:none}
+	.xt-controls>:not(.xt-find){order:-1;margin:0 0 10px}
+}
+@media(max-width:760px){.xt-filter{--xt-bar:55px}}
+@media(max-width:640px){
+	.xt .xt-table table,.xt .xt-table tbody{display:block;min-width:0}
+	/* the column heads become a strip of sort buttons */
+	.xt .xt-table thead{display:block;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--border);background:var(--surface2)}
+	.xt .xt-table thead::-webkit-scrollbar{display:none}
+	.xt .xt-table thead tr{display:flex}
+	.xt .xt-table thead th{position:static;flex:none;width:auto;min-width:0;border:0;padding:11px 9px}
+	.xt .xt-table thead th:not([role=button]){display:none}
+	.xt .xt-table tbody tr{display:flex;flex-wrap:wrap;align-items:flex-start;padding:9px 10px;gap:0 8px;border-bottom:1px solid var(--border)}
+	.xt .xt-table tbody tr:last-child{border-bottom:0}
+	.xt .xt-table tbody tr::after{content:"";flex-basis:100%;order:1}
+	.xt .xt-table tbody td{display:block;width:auto;min-width:0;padding:0;border:0;text-align:left}
+	.xt .xt-table tbody td:empty,.xt .xt-table tbody [class$="-pos"],.xt .xt-table tbody [class*="-pos "]{display:none}
+	.xt .xt-table tbody td[colspan]{flex:1 0 100%;padding:36px 8px;text-align:center}
+	.xt .xt-table tbody td[data-l]{display:none;order:2;flex:0 0 calc((100% - 16px)/3);margin-top:10px;font-size:.92rem}
+	.xt .xt-table tbody td[data-l]::before{content:attr(data-l);display:block;margin-bottom:2px;font-size:.76rem;color:var(--text-muted)}
+	.xt .xt-table tbody .xt-open td[data-l]{display:block}
+	.xt-rowmore{display:block;margin:2px 0 -6px auto;padding:4px 0 6px 18px;border:0;background:none;color:var(--text-muted);font:inherit;font-size:.9rem;line-height:1;cursor:pointer}
+	.xt-rowmore:focus-visible{outline:2px solid var(--gold-light)}
+}

@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { barCss, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
-import { extrasCss, PageIntro, updatedOn } from "../shared/extras.jsx";
+import { extrasCss, PageIntro, updatedOn, FilterFind, RowMore, useOpenRows } from "../shared/extras.jsx";
 import { rangePointer } from "../shared/rangePointer.js";
 import { fetchData } from "../shared/dataUrl.js";
 import { attachPrices, underPrice, money, itemUrl, countryName, PRICE_STOPS } from "./prices.js";
@@ -77,12 +77,12 @@ function derive(games) {
 function Bar({ g, k }) {
 	const tot = g["t" + k];
 	if (!tot) return (
-		<td className="bgf-pc"><div className="bgf-bar" /><div className="bgf-pcnum bgf-none">no votes</div></td>
+		<td className="bgf-pc" data-l={`${k} players`}><div className="bgf-bar" /><div className="bgf-pcnum bgf-none">no votes</div></td>
 	);
 	const row = g.p[k];
 	const b = (row[0] / tot) * 100, r = (row[1] / tot) * 100;
 	return (
-		<td className={`bgf-pc${tot < 100 ? " bgf-thin" : ""}`} title={`${fmt(tot)} poll votes at ${k} players`}>
+		<td className={`bgf-pc${tot < 100 ? " bgf-thin" : ""}`} data-l={`${k} players`} title={`${fmt(tot)} poll votes at ${k} players`}>
 			<div className="bgf-bar" role="img"
 				aria-label={`${b.toFixed(0)}% best, ${(b + r).toFixed(0)}% best or recommended at ${k} players`}>
 				<span className="bgf-b" style={{ width: `${b}%` }} />
@@ -96,10 +96,10 @@ function Bar({ g, k }) {
 // The cheapest in-stock English edition, delivered to the US. It links to the BoardGamePrices
 // page that lists every seller of that edition, not to one store.
 function PriceCell({ g }) {
-	if (g.pr == null) return <td className="bgf-price bgf-num bgf-none">—</td>;
+	if (g.pr == null) return <td className="bgf-price bgf-num bgf-none" data-l="Price">—</td>;
 	const from = g.prc ? countryName(g.prc) : "";
 	return (
-		<td className="bgf-price bgf-num">
+		<td className="bgf-price bgf-num" data-l="Price">
 			<a href={itemUrl(g.pri)} target="_blank" rel="noopener noreferrer"
 				title={`Cheapest in-stock English edition, delivered to the US${from ? `, from a store in ${from}` : ""}. Every seller at BoardGamePrices.com`}>
 				{money(g.pr)}</a>
@@ -121,13 +121,14 @@ function Dial({ id, label, value, min, max, step, onChange, display }) {
 // Props: { onExit }.
 export default function BggFilter({ onExit }) {
 	const [games, setGames] = useState(null);
-	// PHONES OPEN ON THE RESULTS. The dials are several screens tall at 390px, so the
+	// NARROW SCREENS OPEN ON THE RESULTS. The dials are several screens tall at 390px, so the
 	// list they filter started far below the fold; there they begin folded behind one
-	// button, with the "N of M clear these dials" line still showing. The fold is
-	// CSS-scoped to the phone tier, so on a wide screen this state does nothing.
+	// button (FilterFind). The fold is CSS-scoped to the tiers without a sidebar
+	// (shared/extras.css), so on a wide screen this state does nothing.
 	const [dialsOpen, setDialsOpen] = useState(() => {
-		try { return !window.matchMedia("(max-width:640px)").matches; } catch { return true; }
+		try { return !window.matchMedia("(max-width:1239px)").matches; } catch { return true; }
 	});
+	const rowsOpen = useOpenRows();
 	const [err, setErr] = useState("");
 	const [meta, setMeta] = useState(null);
 	const [d, setD] = useState(loadDials);
@@ -217,7 +218,6 @@ export default function BggFilter({ onExit }) {
 		);
 	};
 
-	const solid = pool.filter((g) => g.pt >= 100).length;
 
 	return (
 		<>
@@ -226,19 +226,18 @@ export default function BggFilter({ onExit }) {
 				<LobbyHeader page title="BGG Filter" onBack={onExit}
 					user={<span className="lby-head-note">{meta ? updatedOn(meta.collected) : ""}</span>} />
 
-				<div className="bgf-wrap"><PageIntro>Every ranked board game with 100 or more ratings.</PageIntro></div>
+				<div className="bgf-wrap xt-page"><PageIntro>Every ranked board game with 100 or more ratings.</PageIntro></div>
 
-				<div className="bgf-wrap">
+				<div className="bgf-wrap xt-page">
 					{err && <div className="bgf-loading">Couldn’t load the game data ({err}).</div>}
 					{!err && !games && <div className="bgf-loading">Loading the ranked list…</div>}
 
 					{games && (
 						<>
-							<section className={`bgf-panel${dialsOpen ? "" : " is-folded"}`}>
+							<div className="xt-filter">
+							<section className={`bgf-panel xt-side${dialsOpen ? "" : " is-folded"}`}>
 								<div className="bgf-phead">
 									<h2>Filters</h2>
-									<button type="button" className="btn btn-ghost btn-sm bgf-fold" aria-expanded={dialsOpen}
-										onClick={() => setDialsOpen((o) => !o)}>{dialsOpen ? "Hide filters" : "Show filters"}</button>
 									<button type="button" className="btn btn-ghost btn-sm"
 										onClick={() => { setD({ ...DEFAULTS }); setLimit(PAGE); }}>Reset filters</button>
 								</div>
@@ -269,31 +268,21 @@ export default function BggFilter({ onExit }) {
 										</div>
 									))}
 								</div>
-
-								<p className="bgf-effect">
-									{pool.length
-										? <><b>{fmt(pool.length)}</b> of {fmt(games.length)} games match these filters, <b>{fmt(solid)}</b> with 100+ poll votes.</>
-										: <>No matches.</>}
-								</p>
 							</section>
 
-							<div className="bgf-controls">
-								<label className="bgf-search">
-									<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-										strokeWidth="2.2" aria-hidden="true">
-										<circle cx="11" cy="11" r="7" /><path d="M20 20l-3.6-3.6" />
-									</svg>
-									<input type="search" placeholder="Filter by title…" aria-label="Filter by title"
-										value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} />
-								</label>
+							<div className="xt-main">
+							<div className="bgf-controls xt-controls">
+								<FilterFind prefix="bgf" value={q} onChange={(v) => { setQ(v); setLimit(PAGE); }}
+									open={dialsOpen} onToggle={() => setDialsOpen((o) => !o)}>
+									<b>{fmt(view.length)}</b> of {fmt(games.length)}
+								</FilterFind>
 								<span className="bgf-legend">
 									<span><i style={{ background: "var(--gold)" }} />Best</span>
 									<span><i style={{ background: "var(--gold)", opacity: .32 }} />Recommended</span>
 								</span>
-								<p className="bgf-count"><b>{fmt(view.length)}</b> of {fmt(pool.length)} shown</p>
 							</div>
 
-							<div className="bgf-tablewrap">
+							<div className="xt-table bgf-tablewrap">
 								<table>
 									<thead>
 										<tr>
@@ -317,7 +306,7 @@ export default function BggFilter({ onExit }) {
 											</td></tr>
 										)}
 										{view.slice(0, limit).map((g, i) => (
-											<tr key={g.id}>
+											<tr key={g.id} {...rowsOpen.row(g.id)}>
 												<td className="bgf-pos bgf-num">{i + 1}</td>
 												<td className="bgf-game">
 													<a href={`https://boardgamegeek.com/boardgame/${g.id}`}
@@ -325,10 +314,10 @@ export default function BggFilter({ onExit }) {
 													<span className="bgf-yr bgf-num">{g.y || ""}</span>
 													<span className="bgf-rank">BGG rank #{g.rk}</span>
 												</td>
-												<td className="bgf-geek bgf-num"><b>{g.geek.toFixed(3)}</b></td>
-												<td className="bgf-f bgf-num">{g.f.toFixed(2)}</td>
-												<td className="bgf-avg bgf-num">{g.avg.toFixed(2)}</td>
-												<td className="bgf-wt">
+												<td className="bgf-geek bgf-num"><b>{g.geek.toFixed(3)}</b><RowMore rows={rowsOpen} id={g.id} name={g.n} /></td>
+												<td className="bgf-f bgf-num" data-l="F average">{g.f.toFixed(2)}</td>
+												<td className="bgf-avg bgf-num" data-l="Average">{g.avg.toFixed(2)}</td>
+												<td className="bgf-wt" data-l="Complexity">
 													<div className="bgf-scale">
 														<span className="bgf-seg" role="img" aria-label={`Complexity ${g.w.toFixed(2)} of 5`}>
 															<i style={{ width: `${(g.w / 5) * 100}%` }} />
@@ -337,7 +326,7 @@ export default function BggFilter({ onExit }) {
 													</div>
 												</td>
 												<Bar g={g} k="2" /><Bar g={g} k="3" /><Bar g={g} k="4" />
-												<td className="bgf-v bgf-num">{fmt(g.v)}</td>
+												<td className="bgf-v bgf-num" data-l="Ratings">{fmt(g.v)}</td>
 												<PriceCell g={g} />
 											</tr>
 										))}
@@ -348,6 +337,9 @@ export default function BggFilter({ onExit }) {
 										Show {Math.min(view.length - limit, PAGE)} more · {fmt(view.length - limit)} remaining
 									</button>
 								)}
+							</div>
+
+							</div>
 							</div>
 
 							<section className="bgf-notes">

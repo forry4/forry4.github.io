@@ -13,13 +13,13 @@ import { useGameSocket } from "../../shared/useGameSocket.js";
 import { useAutoReconnect } from "../../shared/useAutoReconnect.js";
 import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { baseCss } from "../../shared/theme.js";
-import { lobbyCss, LobbyHeader, LobbyLoading, useBackendAwake, useOnBackendAwake, GameMenu, gameMenuCss, readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame,
+import { lobbyCss, LobbyHeader, useBackendAwake, useOnBackendAwake, GameMenu, gameMenuCss, readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame,
 	useLastDifficulty,
 	LobbyBotTier,
 	timeAgo, createModalCss, CreateModal, CmRow, CmSeg, LobbyCreateRow, lobbyCreateRowCss, LobbyHero, LobbyUser,
 	RulesModal, rulesModalCss,
 	useProgressiveList, LobbySectionHd, LobbyOpenTitle, LobbyTabs, TurnBadge, LobbyMatchup, LobbyAction, useListFade,
-	WaitingRoom, waitingRoomCss, LobbyOpenActions, seatStateOf, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory } from "../../shared/lobby.jsx";
+	WaitingRoom, waitingRoomCss, LobbyOpenActions, seatStateOf, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory, LobbyConnecting } from "../../shared/lobby.jsx";
 import SpenderRules from "./rules.jsx";
 import { GemToken, CardView, GEM_COLORS, GEM_LABELS, GEM_HEX,
 	splendorPanelCss, splendorCardCss, splendorCardExtraCss, splendorPillCss,
@@ -2286,7 +2286,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 		<>
 			<style>{css}</style>
 			<div className="app" style={{ "--lby-accent": GAME_ACCENTS.spender }}>
-				<LobbyLoading label="Connecting…" />
+				<LobbyConnecting game="spender" onBack={() => { urlAttemptRef.current = null; setConnecting(false); goToMenu(); }} />
 			</div>
 		</>
 	);
@@ -2347,7 +2347,7 @@ export default function Spender({ myId, authUser, onExit, puzzles = false, offli
 							</CmRow>
 							<div className="cm-footer">
 								<span className="cm-summary">
-									Creating: <b>{createOpp === "ai"
+									<b>{createOpp === "ai"
 										? `${aiPersona(createVariant)} (${aiTierLabel(createVariant)})`
 										: `vs Friend · up to ${createSeats} players`}</b> · <b>{winPoints === 21 ? "Long 21" : "Classic 15"}</b>
 								</span>

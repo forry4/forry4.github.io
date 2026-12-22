@@ -10,7 +10,7 @@ import {
   createModalCss, CreateModal, CmRow, CmSeg, LobbyCreateRow, lobbyCreateRowCss,
   RulesModal, rulesModalCss, useProgressiveList, LobbyHero, LobbyUser, useListFade,
   readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame, timeAgo, useLastDifficulty,
-  LobbyBotTier, LobbyOpenTitle, LobbyOpenActions, seatStateOf, WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory
+  LobbyBotTier, LobbyOpenTitle, LobbyOpenActions, seatStateOf, WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyConnecting, LobbyNoHistory
 } from "../../shared/lobby.jsx";
 import { GAME_ACCENTS } from "../../shared/accents.js";
 import { buildPath, pushPath, replacePath, subscribe } from "../../shared/router.js";
@@ -831,14 +831,14 @@ function Lobby({ authUser, myId, onExit, openGames, myGames, history, historySho
         </div>
       </div>
     </div></div>
-    {showCreate && <CreateModal title="New Orbit game" onClose={() => setShowCreate(false)}>
+    {showCreate && <CreateModal title="New Game" onClose={() => setShowCreate(false)}>
       <CmRow label="Opponent"><CmSeg value={createOpp} onChange={setCreateOpp} options={[
         { value: "friend", label: "VS Friend" },
         { value: "ai", label: "VS AI" },
       ]} /></CmRow>
-      {createOpp === "ai" && <CmRow label="AI difficulty"><CmSeg value={createDifficulty} onChange={setCreateDifficulty}
-        options={ORBIT_AI_TIER_OPTIONS} wrap /></CmRow>}
-      <div className="cm-footer"><span className="cm-summary">Creating: <b>{selectedOpponent === "friend" ? "vs Friend" : `vs ${ORBIT_AI_LABELS[selectedOpponent] || "Hard"} AI`}</b></span>
+      {createOpp === "ai" && <CmRow label="AI Difficulty"><CmSeg value={createDifficulty} onChange={setCreateDifficulty}
+        options={ORBIT_AI_TIER_OPTIONS} /></CmRow>}
+      <div className="cm-footer"><span className="cm-summary"><b>{selectedOpponent === "friend" ? "vs Friend" : `vs ${ORBIT_AI_LABELS[selectedOpponent] || "Hard"} AI`}</b></span>
         <button type="button" className="cm-create" onClick={() => createGame(createOpp === "ai", createDifficulty)}>Create Game</button></div>
     </CreateModal>}
     {showRules && <RulesModal title="How to play — Orbit" onClose={() => setShowRules(false)}><OrbitRules /></RulesModal>}
@@ -1242,7 +1242,7 @@ export default function Orbit({ myId, authUser, onExit }) {
   }, [game, connected, myId, roomId, sendMove]);
 
 
-  if (connecting && screen === "lobby") return <div className="app orbit" style={{ "--lby-accent": GAME_ACCENTS.orbit }}><style>{styles}</style><LobbyLoading label="Connecting…" /></div>;
+  if (connecting && screen === "lobby") return <div className="app orbit" style={{ "--lby-accent": GAME_ACCENTS.orbit }}><style>{styles}</style><LobbyConnecting game="orbit" onBack={() => { urlAttempt.current = null; setConnecting(false); leaveToLobby(); }} /></div>;
   if (screen === "lobby") return <Lobby {...{
     authUser, myId, onExit, openGames, myGames, history, historyShown, historyMore,
     refreshing, fetchGames, joinGame, resumeGame, reviewGame, cancelGame, leaveSeat, showCreate, setShowCreate,

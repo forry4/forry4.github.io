@@ -317,6 +317,9 @@
 
 /* Loading screen (shown while a game boots / fetches). */
 .lby-loading{min-height:56vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:var(--text-dim);font-family:'Cinzel','Cinzel Fallback',serif;font-size:.82rem;letter-spacing:.12em;text-transform:uppercase}
+/* `LobbyConnecting`: the same block with the game's emblem over it and a way out under it. */
+.lby-connecting{flex:1;min-height:70vh;padding:24px}
+.lby-connecting-say{max-width:36ch;text-align:center;line-height:1.5}
 .lby-spinner{width:30px;height:30px;border:3px solid var(--border);border-top-color:var(--lby-accent,var(--gold));border-radius:50%;animation:lby-spin .7s linear infinite}
 /* Inline size, for a "Loading…" line or inside a button. Three separate copies of
    this shipped (Spender's .spinner + @keyframes spin, CoC's .coc-spinner +
@@ -522,6 +525,30 @@
 	   which is a header promising a width its content does not honour. */
 	.lby-cols>.lby-col-history .lby-empty{grid-column:1 / -1;max-width:none}
 }
+/* AN EMPTY ACTIVE OR HISTORY COLUMN IS NOT DRAWN (`lby-none`, from the kit's own empty
+   states), and what is left takes its room. A new visitor's first lobby was three boxes
+   each saying there was nothing in it. Not on the phone tier, where the tab bar picks the
+   column. Three classes, to outrank the pins above. */
+@media(min-width:761px){
+	.lby-cols>.lby-col-active:has(.lby-none),.lby-cols>.lby-col-history:has(.lby-none){display:none}
+}
+@media(min-width:1041px){
+	.lby-cols.lby-cols:has(>.lby-col-history .lby-none),.lby-cols.lby-cols:has(>.lby-col-active .lby-none){grid-template-columns:1fr 1fr}
+	.lby-cols.lby-cols:has(>.lby-col-active .lby-none)>.lby-col-history{grid-column:2}
+	.lby-cols.lby-cols:has(>.lby-col-active .lby-none):has(>.lby-col-history .lby-none),
+	.lby-cols.lby-cols-2:has(>.lby-col-active .lby-none){grid-template-columns:1fr}
+	/* Open alone on the page lays its rows out in columns, not in full-width bars. */
+	.lby-cols.lby-cols:has(>.lby-col-active .lby-none):has(>.lby-col-history .lby-none)>.lby-col-open .lby-list,
+	.lby-cols.lby-cols-2:has(>.lby-col-active .lby-none)>.lby-col-open .lby-list{display:grid;max-width:none;
+		grid-template-columns:repeat(auto-fill,minmax(310px,1fr));align-content:start;align-items:start;gap:9px 24px}
+	.lby-cols.lby-cols-2:has(>.lby-col-active .lby-none)>.lby-col-open .lby-section-hd{max-width:none}
+}
+@media(min-width:761px) and (max-width:1040px){
+	.lby-cols.lby-cols:has(>.lby-col-active .lby-none)>.lby-col-open{grid-column:1 / -1}
+	.lby-cols:has(>.lby-col-active .lby-none)>.lby-col-open .lby-list{display:grid;
+		grid-template-columns:repeat(auto-fill,minmax(310px,1fr));align-content:start;align-items:start;gap:9px 24px}
+}
+.lby-cols>.lby-col-open .lby-list>.lby-empty{grid-column:1 / -1}
 @media(max-width:760px){
 	.lby-tabs{display:flex}
 	.lby-cols{grid-template-columns:1fr;gap:0}
@@ -558,6 +585,8 @@
 	   so the first card sat at two different heights on the same screen. Nothing
 	   here is information the tab bar has not already given. */
 	.lby-cols .lby-section-hd{display:none}
+	/* ...except when there is no bar, because only Open has anything in it. */
+	.lby-page-in:not(:has(>.lby-tabs)) .lby-col-open .lby-section-hd{display:flex}
 }
 
 @media(max-width:600px){

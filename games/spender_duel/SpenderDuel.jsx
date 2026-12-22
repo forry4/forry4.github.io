@@ -5,12 +5,12 @@ import { fetchGameHistory } from "../../shared/lobbyHistory.js";
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
 import { baseCss } from "../../shared/theme.js";
-import { lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup, LobbyLoading, GameMenu, gameMenuCss, readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame,
+import { lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup, GameMenu, gameMenuCss, readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame,
   createModalCss, CreateModal, CmRow, CmSeg, LobbyCreateRow, lobbyCreateRowCss,
   RulesModal, rulesModalCss,
   useProgressiveList, LobbyTabs, notWaiting, LobbyAction, useLastDifficulty,
   LobbyHero, LobbyUser, useListFade, LobbyBotTier, LobbyOpenTitle, LobbyOpenActions, seatStateOf,
-  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory } from "../../shared/lobby.jsx";
+  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory, LobbyConnecting } from "../../shared/lobby.jsx";
 // The gems, jewel cards and move log are SHARED with Spender (same game family, so
 // they must look the same). Duel adds only what Splendor Duel needs on top: pearls,
 // crowns, wild bonuses and ability glyphs — all optional props on the same CardView.
@@ -1551,7 +1551,7 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
     return (
       <div className="app duel" style={{ "--lby-accent": GAME_ACCENTS.duel }}>
         <style>{duelStyles}</style>
-        <LobbyLoading label="Connecting…" />
+        <LobbyConnecting game="duel" onBack={() => { urlAttemptRef.current = null; leaveToLobby(); }} />
       </div>
     );
   }
@@ -1593,7 +1593,7 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
             )}
             <div className="cm-footer">
               <span className="cm-summary">
-                Creating: <b>{createOpp === "ai" ? `${TIER_NAME[createDiff] || createDiff} bot` : "vs Friend"}</b>
+                <b>{createOpp === "ai" ? `${TIER_NAME[createDiff] || createDiff} bot` : "vs Friend"}</b>
               </span>
               <button type="button" className="cm-create"
                 onClick={() => createGame(createOpp === "ai", createDiff)}>
@@ -1606,7 +1606,7 @@ export default function SpenderDuel({ myId, authUser, onExit, offline = null }) 
             phone, so pick ONE section to show. Hidden on wide screens (CSS). */}
         <LobbyTabs value={lobbyTab} onChange={setLobbyTab} tabs={[
           { key: "open", label: "Open", count: openGames.length || null },
-          { key: "active", label: "Active", count: activeMine.length || null },
+          { key: "active", label: "Active", count: activeMine.length + (savedRid && savedTok && !savedListed ? 1 : 0) || null },
           { key: "history", label: "History", count: history.length || null },
         ]} />
         <div className={`duel-lobby-cols lby-cols tab-${lobbyTab}`}>

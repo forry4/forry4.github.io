@@ -621,26 +621,8 @@ function StartTab({ ctx }) {
 	const s = ctx.data.stats;
 	const counts = { auras: "aura", gambits: "gambit", imprints: "imprint", spells: "spell", echoes: "echo", prowess: "prowess", bosses: "boss" };
 	const n = (t) => ctx.model.list.filter((e) => e.type === t).length;
-	const quick = [
-		["auras", "Auras", `${n("aura")} passives`],
-		["gambits", "Gambits", `${n("gambit")} families`],
-		["imprints", "Imprints", "Casts, summons and spell stats"],
-		["spells", "Spells", "Mana, damage and hits"],
-		["synergy", "Synergies", "What makes and uses each effect"],
-		["tiers", "Tier lists", "Echoes, imprints, auras and summons"],
-		["runs", "Winning runs", `${RUNS.length} Destiny 54–100 wins`],
-		["charts", "Charts", "Crit and armor calculators"],
-		["bosses", "Bosses", "Zodiacs and Star Guardians"],
-	];
 	return (<>
 		<PageIntro className="aag-hero">Every aura, gambit, imprint, spell, echo and boss from the community wiki. Tap anything highlighted to open it.</PageIntro>
-		<div className="aag-quick">
-			{quick.map(([id, label, sub]) => (
-				<button type="button" key={id} className="aag-qtile" onClick={() => ctx.go(id)}>
-					<span className="aag-qlabel">{label}</span><span className="aag-qsub">{sub}</span>
-				</button>
-			))}
-		</div>
 		<Section title="Key numbers" sub="From the wiki's Player Stats, Spell Mechanics and Gambits pages.">
 			<div className="aag-tiles">
 				<div className="aag-stile"><b>{s.baseLife}</b><span>starting life, +{s.lifePerStone} per Life stone</span></div>

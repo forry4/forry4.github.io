@@ -10,7 +10,7 @@ import {
   CreateModal, CmRow, CmSeg, RulesModal, GameMenu,
   createModalCss, lobbyCreateRowCss, rulesModalCss, gameMenuCss,
   WaitingRoom, waitingRoomCss, useProgressiveList, useListFade,
-  readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame, useLastDifficulty, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory
+  readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame, useLastDifficulty, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyConnecting, LobbyNoHistory
 } from "../../shared/lobby.jsx";
 import { GAME_ACCENTS } from "../../shared/accents.js";
 import { buildPath, pushPath, subscribe } from "../../shared/router.js";
@@ -466,20 +466,19 @@ export default function Pinch({ myId, authUser, onExit }) {
     onRefresh: fetchGames, onCreate: () => setShowCreate(true), onJoin: (id) => openRoom(id),
     onReview: (id) => { review.fromHistory(id); openRoom(id); },
     onLeave: leaveSeat, onCancel: cancelGame, onExit, onRules: () => setShowRules(true) }} />
-    {showCreate && <div className="pinch pi-overlay" style={ACCENT}><CreateModal title="New Pinch game" onClose={() => setShowCreate(false)}>
+    {showCreate && <div className="pinch pi-overlay" style={ACCENT}><CreateModal title="New Game" onClose={() => setShowCreate(false)}>
       <CmRow label="Opponent"><CmSeg value={createOpp} onChange={setCreateOpp} options={[
         { value: "friend", label: "VS Friend" }, { value: "ai", label: "VS AI" },
       ]} /></CmRow>
-      {createOpp === "ai" && <CmRow label="AI difficulty"><CmSeg value={createDifficulty} onChange={setCreateDifficulty} options={PINCH_AI_TIER_OPTIONS} /></CmRow>}
+      {createOpp === "ai" && <CmRow label="AI Difficulty"><CmSeg value={createDifficulty} onChange={setCreateDifficulty} options={PINCH_AI_TIER_OPTIONS} /></CmRow>}
       <CmRow label="Mode"><CmSeg value={createMode} onChange={setCreateMode} options={MODES} /></CmRow>
       <div className="cm-footer"><span className="cm-summary">{modeLabel(createMode)} · <b>{createOpp === "ai" ? "Easy AI" : "Friend"}</b></span>
         <button type="button" className="cm-create" onClick={createGame}>Create Game</button></div>
     </CreateModal></div>}
     {rulesModal}{toast && <div className="pi-toast" role="status">{toast}</div>}</>;
 
-  if (!roomData) return <div className="app pinch pi-connecting fg-table" style={ACCENT}><style>{styles}</style>
-    <LobbyHeader title="Pinch" onBack={leaveToLobby} /><div><span className="pi-mark-ring" /><h1>{toast ? "That table stayed closed." : "Aligning the board…"}</h1>
-      <p role="status">{toast || "Connecting…"}</p><button type="button" className="btn btn-gold pi-primary" onClick={leaveToLobby}>Back to lobby</button></div>{rulesModal}</div>;
+  if (!roomData) return <div className="app pinch" style={ACCENT}><style>{styles}</style>
+    <LobbyConnecting game="pinch" error={toast} onBack={leaveToLobby} />{rulesModal}</div>;
 
   if (!roomData.game) return <div className="app pinch" style={ACCENT}><style>{styles}</style>
     <WaitingRoom game="pinch" roomId={roomData.room_id} players={roomData.players}

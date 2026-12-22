@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef, Fragment } from "react";
 import { barCss, LobbyHeader } from "../shared/lobby.jsx";
 import { baseCss } from "../shared/theme.js";
-import { extrasCss, PageIntro, updatedOn } from "../shared/extras.jsx";
+import { extrasCss, PageIntro, updatedOn, FilterFind, RowMore, useOpenRows } from "../shared/extras.jsx";
 import { rangePointer } from "../shared/rangePointer.js";
 import { fetchData } from "../shared/dataUrl.js";
 import { SITES, ALL_SITES, DUB, FORMAT, rescore, seasonRows, showRows, passes, matches, sorter } from "./derive.js";
@@ -152,13 +152,14 @@ function useSaved(authUser) {
 // Props: { authUser, onExit } (`authUser` for saved shows).
 export default function AnimeFilter({ authUser, onExit }) {
 	const [data, setData] = useState(null);
-	// PHONES OPEN ON THE RESULTS. The dials are several screens tall at 390px, so the
+	// NARROW SCREENS OPEN ON THE RESULTS. The dials are several screens tall at 390px, so the
 	// list they filter started far below the fold; there they begin folded behind one
-	// button, with the "N of M clear these dials" line still showing. The fold is
-	// CSS-scoped to the phone tier, so on a wide screen this state does nothing.
+	// button (FilterFind). The fold is CSS-scoped to the tiers without a sidebar
+	// (shared/extras.css), so on a wide screen this state does nothing.
 	const [dialsOpen, setDialsOpen] = useState(() => {
-		try { return !window.matchMedia("(max-width:640px)").matches; } catch { return true; }
+		try { return !window.matchMedia("(max-width:1239px)").matches; } catch { return true; }
 	});
+	const rowsOpen = useOpenRows();
 	const [err, setErr] = useState("");
 	const [d, setD] = useState(loadDials);
 	const [q, setQ] = useState("");
@@ -259,18 +260,17 @@ export default function AnimeFilter({ authUser, onExit }) {
 				<LobbyHeader page title="Anime Filter" onBack={onExit}
 					user={<span className="lby-head-note">{data?.collected ? updatedOn(data.collected) : ""}</span>} />
 
-				<div className="anf-wrap"><PageIntro>The top {fmt(data?.top || 1000)} anime across MyAnimeList, AniList and Kitsu, with each show’s seasons averaged into one score.</PageIntro></div>
+				<div className="anf-wrap xt-page"><PageIntro>The top {fmt(data?.top || 1000)} anime across MyAnimeList, AniList and Kitsu, with each show’s seasons averaged into one score.</PageIntro></div>
 
-				<div className="anf-wrap">
+				<div className="anf-wrap xt-page">
 					{err && <div className="anf-loading">Couldn’t load the anime data ({err}).</div>}
 					{!err && !data && <div className="anf-loading">Loading the list…</div>}
 					{data && (
 						<>
-							<section className={`anf-panel${dialsOpen ? "" : " is-folded"}`}>
+							<div className="xt-filter">
+							<section className={`anf-panel xt-side${dialsOpen ? "" : " is-folded"}`}>
 								<div className="anf-phead">
 									<h2>Filters</h2>
-									<button type="button" className="btn btn-ghost btn-sm anf-fold" aria-expanded={dialsOpen}
-										onClick={() => setDialsOpen((o) => !o)}>{dialsOpen ? "Hide filters" : "Show filters"}</button>
 									<button type="button" className="btn btn-ghost btn-sm"
 										onClick={() => { setD({ ...DEFAULTS }); setLimit(PAGE); }}>Reset filters</button>
 								</div>
@@ -336,15 +336,10 @@ export default function AnimeFilter({ authUser, onExit }) {
 										))}
 									</div>
 								</details>
-
-								<p className="anf-effect">
-									{pool.length
-										? <><b>{fmt(pool.length)}</b> of {fmt(rows.length)} {view === "seasons" ? "seasons and films" : "shows"} match these filters.</>
-										: <>No matches.</>}
-								</p>
 							</section>
 
-							<div className="anf-controls">
+							<div className="xt-main">
+							<div className="anf-controls xt-controls">
 								<div className="anf-seg" role="group" aria-label="Show">
 									<button type="button" className="xt-chip" aria-pressed={show === "all"}
 										onClick={() => { setShow("all"); setLimit(PAGE); }}>All shows</button>
@@ -355,24 +350,13 @@ export default function AnimeFilter({ authUser, onExit }) {
 								</div>
 								<Seg label="Rows" options={[["shows", "Shows"], ["seasons", "Each season"]]}
 									value={view} onPick={(k) => { setView(k); setLimit(PAGE); }} />
-								<label className="anf-search">
-									<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-										strokeWidth="2.2" aria-hidden="true">
-										<circle cx="11" cy="11" r="7" /><path d="M20 20l-3.6-3.6" />
-									</svg>
-									<input type="search" placeholder="Filter by title…" aria-label="Filter by title"
-										value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} />
-								</label>
-								<p className="anf-count">
-									{show === "saved"
-										? (view === "seasons"
-											? <><b>{fmt(list.length)}</b> seasons of {fmt(nSaved)} saved {nSaved === 1 ? "show" : "shows"}</>
-											: <><b>{fmt(list.length)}</b> of {fmt(nSaved)} saved shown</>)
-										: <><b>{fmt(list.length)}</b> of {fmt(pool.length)} shown</>}
-								</p>
+								<FilterFind prefix="anf" value={q} onChange={(v) => { setQ(v); setLimit(PAGE); }}
+									open={dialsOpen} onToggle={() => setDialsOpen((o) => !o)}>
+									<b>{fmt(list.length)}</b> of {fmt(show === "saved" ? (view === "seasons" ? list.length : nSaved) : rows.length)}
+								</FilterFind>
 							</div>
 
-							<div className="anf-tablewrap">
+							<div className="xt-table anf-tablewrap">
 								<table>
 									<thead>
 										<tr>
@@ -401,7 +385,7 @@ export default function AnimeFilter({ authUser, onExit }) {
 											const on = r.show.id in saved;
 											return (
 												<Fragment key={r.key}>
-													<tr className={isOpen ? "anf-open" : undefined}>
+													<tr {...rowsOpen.row(r.key, isOpen ? "anf-open" : "")}>
 														<td className="anf-mark">
 															<button type="button" className="anf-save" aria-pressed={on}
 																aria-label={on ? `Remove ${r.show.n} from saved` : `Save ${r.show.n}`}
@@ -419,20 +403,20 @@ export default function AnimeFilter({ authUser, onExit }) {
 																{r.t.length > 0 && <span className="anf-tagline2">{r.t.join(" · ")}</span>}
 															</span>
 														</td>
-														<td className="anf-score anf-num"><b>{one(r.s)}</b></td>
+														<td className="anf-score anf-num"><b>{one(r.s)}</b><RowMore rows={rowsOpen} id={r.key} name={r.n} /></td>
 														{SITES.map((s) => (
-															<td key={s.k} className={`anf-site anf-num${siteOn(s.k) ? "" : " anf-off"}`}>{one(r[s.k])}</td>
+															<td key={s.k} data-l={s.short} className={`anf-site anf-num${siteOn(s.k) ? "" : " anf-off"}`}>{one(r[s.k])}</td>
 														))}
-														<td className="anf-y anf-num">{r.y || "—"}</td>
+														<td className="anf-y anf-num" data-l="Aired">{r.y || "—"}</td>
 														{view === "shows" && (
-															<td className="anf-n">
+															<td className="anf-n" data-l="Seasons">
 																{r.seasons > 1
 																	? <button type="button" className="anf-expand" aria-expanded={isOpen}
 																		onClick={() => flip(r.id)}>{r.seasons} {isOpen ? "▴" : "▾"}</button>
 																	: <span className="anf-num">1</span>}
 															</td>
 														)}
-														<td className="anf-mv anf-num">{r.mv ? fmt(r.mv) : "—"}</td>
+														<td className="anf-mv anf-num" data-l="MAL members">{r.mv ? fmt(r.mv) : "—"}</td>
 													</tr>
 													{isOpen && r.p.map((p) => (
 														<tr key={`p${p.id}`} className="anf-part">
@@ -445,9 +429,9 @@ export default function AnimeFilter({ authUser, onExit }) {
 															</td>
 															<td className="anf-score anf-num">{one(rescore([{ ...p }], data.scale, d.sites)[0].s)}</td>
 															{SITES.map((s) => (
-																<td key={s.k} className={`anf-site anf-num${siteOn(s.k) ? "" : " anf-off"}`}>{one(p[s.k])}</td>
+																<td key={s.k} data-l={s.short} className={`anf-site anf-num${siteOn(s.k) ? "" : " anf-off"}`}>{one(p[s.k])}</td>
 															))}
-															<td className="anf-y anf-num">{p.y || "—"}</td>
+															<td className="anf-y anf-num" data-l="Aired">{p.y || "—"}</td>
 															<td /><td />
 														</tr>
 													))}
@@ -461,6 +445,9 @@ export default function AnimeFilter({ authUser, onExit }) {
 										Show {Math.min(list.length - limit, PAGE)} more · {fmt(list.length - limit)} remaining
 									</button>
 								)}
+							</div>
+
+							</div>
 							</div>
 
 							<section className="anf-notes">

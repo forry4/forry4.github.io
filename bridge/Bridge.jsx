@@ -336,7 +336,7 @@ export default function Bridge({ onExit }) {
 				tabs={SECTIONS.map(({ id, segment, label }) => ({ id, label, href: buildPath("bridge", segment) }))} />
 		</LobbyHeader>
 		<main className="br">
-			<PageIntro title={section.label} className={"br-title" + (section.segment ? " br-read" : "")}>{section.intro}</PageIntro>
+			<PageIntro className={"br-title" + (section.segment ? " br-read" : "")}>{section.intro}</PageIntro>
 			<section.Page key={section.id} {...(section.segment ? {} : { selected, setSelected })} />
 		</main>
 	</div>;

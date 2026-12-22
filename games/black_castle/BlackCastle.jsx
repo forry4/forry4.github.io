@@ -8,7 +8,7 @@ import {
   LobbyAction, LobbyTabs, CreateModal, CmRow, CmSeg, RulesModal,
   rulesModalCss, createModalCss, lobbyCreateRowCss, gameMenuCss,
   LobbyBotTier, LobbyMatchup, LobbyOpenTitle, LobbyOpenActions, seatStateOf, useLastDifficulty, useProgressiveList, notWaiting,
-  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory
+  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory, LobbyConnecting
 } from "../../shared/lobby.jsx";
 import { GAME_ACCENTS } from "../../shared/accents.js";
 import { buildPath, pushPath } from "../../shared/router.js";
@@ -16,7 +16,6 @@ import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
 import BlackCastleRules from "./rules.jsx";
 import cssText from "./BlackCastle.css?inline";
 import BoardView from "./BoardView.jsx";
-import { Icon } from "./presentation.jsx";
 
 const WS_RAW = import.meta.env.VITE_WS_URL || "ws://localhost:8000/ws";
 const WS_BASE = WS_RAW.replace(/\/ws$/, "");
@@ -51,7 +50,7 @@ function Lobby({ myId, authUser, openGames, activeGames, history, onRefresh, ref
     <div className="lby-page"><div className="lby-page-in">
       <LobbyHero game="blackcastle"><LobbyCreateRow onCreate={onCreate} onJoin={onJoin} onRefresh={onRefresh}
         refreshing={refreshing} onRules={onRules} /></LobbyHero>
-      <LobbyTabs value={lobbyTab} onChange={setLobbyTab} tabs={[{ key: "open", label: "Open", count: openGames.length || null }, { key: "active", label: "Active", count: activeGames.length || null }, { key: "history", label: "History", count: history.length || null }]} />
+      <LobbyTabs value={lobbyTab} onChange={setLobbyTab} tabs={[{ key: "open", label: "Open", count: openGames.length || null }, { key: "active", label: "Active", count: active.length || null }, { key: "history", label: "History", count: history.length || null }]} />
       <div className={`lby-cols tab-${lobbyTab}`}>
         <section className="lby-col-open"><LobbyOpenHd count={openGames.length} />
           {!openGames.length && <LobbyNoOpen />}
@@ -173,7 +172,7 @@ export default function BlackCastle({ myId, authUser, onExit }) {
   const showWaiting = screen === "game" && roomData && !roomData.game;
   return <>
     {screen === "lobby" && <Lobby {...{ myId, authUser, openGames, activeGames, history, onRefresh: refresh, refreshing, onCreate: () => setShowCreate(true), onJoin: joinRoom, onReview: (rid) => { review.fromHistory(rid); openRoom(rid); }, onLeave: leaveSeat, onCancel: cancelGame, onExit, onRules: () => setShowRules(true) }} />}
-    {screen === "game" && !roomData && <div className="app blackcastle"><style>{styles}</style><LobbyHeader title="Black Castle" onBack={exit} /><div className="bc-waiting fg-table"><Icon name="castle" size={48} /><h1>{toast ? "Couldn't open the table" : "Opening the castle…"}</h1><p role="status">{toast || "Connecting…"}</p><button type="button" className="btn btn-gold bc-primary" onClick={exit}>Back to lobby</button></div></div>}
+    {screen === "game" && !roomData && <div className="app blackcastle" style={{ "--lby-accent": GAME_ACCENTS.blackcastle }}><style>{styles}</style><LobbyConnecting game="blackcastle" error={toast} onBack={exit} /></div>}
     {showWaiting && <div className="app blackcastle" style={{ "--lby-accent": GAME_ACCENTS.blackcastle }}><style>{styles}</style>
       {/* `WaitingRoom` in shared/lobby.jsx. This was the one waiting room in the
           product with NO way out at all — the way back was the browser's own Back
@@ -193,13 +192,13 @@ export default function BlackCastle({ myId, authUser, onExit }) {
     </div>}
     {roomData?.game && <BoardView {...{ roomData, review, myId, sendMove, onExit: exit, onAbandon: abandon, onRules: () => setShowRules(true), connected, styles }} />}
     {showCreate && <div className="blackcastle bc-overlay-scope" style={{ "--lby-accent": GAME_ACCENTS.blackcastle }}>
-      <CreateModal title="New Black Castle table" onClose={() => setShowCreate(false)}>
-        <CmRow label="Seats"><CmSeg value={maxPlayers} onChange={(v) => { setMaxPlayers(v); setNumBots(Math.min(numBots, v - 1)); }} options={[2, 3, 4].map((v) => ({ value: v, label: `${v} seats` }))} /></CmRow>
-        <CmRow label="Computer players"><CmSeg value={numBots} onChange={setNumBots} options={Array.from({ length: maxPlayers }, (_, i) => ({ value: i, label: i ? `${i} bot${i > 1 ? "s" : ""}` : "None" }))} wrap /></CmRow>
-        {numBots > 0 && <CmRow label="Opponent tier"><CmSeg value={createDifficulty} onChange={setCreateDifficulty} options={BLACK_CASTLE_AI_TIER_OPTIONS} /></CmRow>}
+      <CreateModal title="New Game" onClose={() => setShowCreate(false)}>
+        <CmRow label="Players"><CmSeg value={maxPlayers} onChange={(v) => { setMaxPlayers(v); setNumBots(Math.min(numBots, v - 1)); }} options={[2, 3, 4].map((v) => ({ value: v, label: String(v) }))} /></CmRow>
+        <CmRow label="Bots"><CmSeg value={numBots} onChange={setNumBots} options={Array.from({ length: maxPlayers }, (_, i) => ({ value: i, label: i ? String(i) : "None" }))} /></CmRow>
+        {numBots > 0 && <CmRow label="AI Difficulty"><CmSeg value={createDifficulty} onChange={setCreateDifficulty} options={BLACK_CASTLE_AI_TIER_OPTIONS} /></CmRow>}
         <div className="cm-footer">
           <span className="cm-summary">You + {numBots > 0 ? `${numBots} Easy bot${numBots > 1 ? "s" : ""}` : `${maxPlayers - 1} friend${maxPlayers > 2 ? "s" : ""}`}{numBots > 0 && maxPlayers - numBots - 1 > 0 ? ` + ${maxPlayers - numBots - 1} friend${maxPlayers - numBots > 2 ? "s" : ""}` : ""}</span>
-          <button type="button" className="cm-create" onClick={createGame}>Open table</button>
+          <button type="button" className="cm-create" onClick={createGame}>Create Game</button>
         </div>
       </CreateModal>
     </div>}

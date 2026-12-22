@@ -9,7 +9,7 @@ import { lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup, LobbyLo
   RulesModal, rulesModalCss,
   useProgressiveList, LobbyTabs, useLastDifficulty, LobbyHero,
   LobbyAction, LobbyUser, useListFade, LobbyBotTier, LobbyOpenTitle, LobbyOpenActions, seatStateOf,
-  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory } from "../../shared/lobby.jsx";
+  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory, LobbyConnecting } from "../../shared/lobby.jsx";
 import CocRules from "./rules.jsx";
 import { parsePath, buildPath, pushPath, replacePath, subscribe } from "../../shared/router.js";
 import { useAutoReconnect } from "../../shared/useAutoReconnect.js";
@@ -2014,7 +2014,7 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
   // the layouts arrive. The game/waiting screens still need `board` (guarded after this).
   // Instant feedback the moment a game is clicked, while the WS + first state land.
   if (connecting && screen === "lobby") {
-    return (<div className="coc coc-neutral" style={{ "--lby-accent": GAME_ACCENTS.coc }}><style>{css}</style><LobbyLoading label="Connecting…" /></div>);
+    return (<div className="coc coc-neutral" style={{ "--lby-accent": GAME_ACCENTS.coc }}><style>{css}</style><LobbyConnecting game="coc" onBack={() => { urlAttemptRef.current = null; leaveToLobby(); }} /></div>);
   }
   if (screen === "lobby") {
     // Board pickers live in the create/join modals (not the lobby), so the lobby
@@ -2080,7 +2080,7 @@ export default function CastlesOfCrimson({ myId, authUser, onExit, offline = nul
               )}
               <div className="cm-footer">
                 <span className="cm-summary">
-                  Creating: <b>{createOpp === "ai" ? `${diffLabel(createDiff)} bot` : `vs Friend · up to ${createSeats} players`}</b> · <b>{boardName(myBoard)}</b>
+                  <b>{createOpp === "ai" ? `${diffLabel(createDiff)} bot` : `vs Friend · up to ${createSeats} players`}</b> · <b>{boardName(myBoard)}</b>
                   {createOpp === "ai" && <> · bot on <b>{boardName(oppBoard)}</b></>}
                   {createOpp === "friend" && createSameBoard && <> · <b>same board</b></>}
                 </span>

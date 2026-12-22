@@ -350,8 +350,22 @@ export async function lobbyHistory(log) {
 export async function phoneLobbyColumns(log) {
 	const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
 	await ctx.addInitScript(() => localStorage.setItem("spender_user",
-		JSON.stringify({ id: "phone-harness", name: "Phone", guest: true })));
+		JSON.stringify({ id: "phone-harness", name: "Phone", session_token: "stub" })));
 	const page = await ctx.newPage();
+	// One game in progress and one finished, in a row shape every lobby can read: a section
+	// with nothing in it has no tab, so a lobby with no games has no bar to walk.
+	let stocked = true;
+	await page.route("**/auth/session*", (r) => r.abort());
+	await page.route(/\/games(\/(mine|active|history))?(\?.*)?$/, (r) => {
+		const list = /\/games\/(\w+)/.exec(r.request().url())?.[1];
+		const row = { id: "PHONE1", name: "Phone", host_id: "phone-harness", host_name: "Phone", status: list === "history" ? "over" : "playing",
+			player1_id: "phone-harness", player1_name: "Phone", player2_id: "other", player2_name: "Lee",
+			players: ["Phone", "Lee"], player_names: ["Phone", "Lee"], opponents: ["Lee"], opponent: "Lee", opponent_name: "Lee",
+			your_turn: true, scores: { Phone: 3, Lee: 1 }, standings: [{ name: "Phone", vp: 3, you: true, won: true }, { name: "Lee", vp: 1, you: false, won: false }],
+			winners: ["Phone"], you_won: true, your_vp: 3, opp_vp: 1, updated_at: 1750000000 };
+		return r.fulfill({ status: 200, contentType: "application/json",
+			body: JSON.stringify({ ok: true, games: list && stocked ? [row] : [] }) });
+	});
 	const errors = [];
 	page.on("pageerror", (e) => errors.push(String(e)));
 	const check = (name, cond, detail = "") => {
@@ -408,6 +422,16 @@ export async function phoneLobbyColumns(log) {
 				JSON.stringify(m));
 		}
 	}
+	// With nothing in progress and no history there is one section, so no bar, and Open says its name.
+	stocked = false;
+	await page.evaluate(() => { const u = localStorage.getItem("spender_user"); localStorage.clear(); localStorage.setItem("spender_user", u); });
+	await page.goto(`http://localhost:${PORT}/orbit`, { waitUntil: "networkidle" });
+	await page.waitForSelector(".lby-col-open .lby-empty", { timeout: 15_000 }).catch(() => {});
+	const bare = await page.evaluate(() => ({ tabs: document.querySelectorAll(".lby-tab").length,
+		shown: [...document.querySelectorAll(".lby-cols > *")].filter((c) => c.offsetHeight).map((c) => c.className),
+		head: document.querySelector(".lby-col-open .lby-section-hd")?.offsetHeight || 0 }));
+	check("an empty lobby on a phone is Open alone, under its heading, with no tab bar",
+		bare.tabs === 0 && bare.shown.length === 1 && /lby-col-open/.test(bare.shown[0]) && bare.head > 0, JSON.stringify(bare));
 	check("no page errors in the phone lobby", errors.length === 0,
 		errors[0]?.slice(0, 160) || "");
 	await ctx.close();
@@ -637,10 +661,14 @@ export async function lobbyChrome(log) {
 			// row sized itself from its text to 65px. The row is built from the kit's
 			// own classes, as every lobby's Open row and Duel's saved row are, so this
 			// measures the SHEET each lobby actually carries.
-			// Any column's plate: Spender's and CoC's Active columns are PUBLIC, so on a
-			// shared harness backend they can hold someone else's game.
-			const plate = document.querySelector(".lby-cols .lby-empty");
-			if (plate) {
+			// Both are built here, in Open, the one column that is always drawn: on a shared
+			// harness backend Open can hold a game, and an empty Active or History is hidden.
+			const open = document.querySelector(".lby-cols > .lby-col-open");
+			if (open) {
+				const plate = document.createElement("div");
+				plate.className = "lby-empty";
+				plate.textContent = "No open games.";
+				open.append(plate);
 				const row = document.createElement("div");
 				row.className = "lby-card";
 				row.innerHTML = '<div class="lby-card-info"><div class="lby-card-title">Game ABCDEF</div>'
@@ -648,7 +676,7 @@ export async function lobbyChrome(log) {
 					+ '<div class="lby-card-actions"><button class="lby-act lby-act-primary">Resume</button></div>';
 				plate.parentNode.insertBefore(row, plate);
 				out.rowVsPlate = [row.getBoundingClientRect().height, plate.getBoundingClientRect().height];
-				row.remove();
+				row.remove(); plate.remove();
 			}
 			return out;
 		}, PROBES);
@@ -1209,7 +1237,7 @@ export async function waitingRoomKit(log) {
 		{ id: "blackcastle", route: "blackcastle", friend: async () => {
 			// Black Castle defaults to two bots, which deals immediately and never
 			// shows a waiting room. "None" is what a friend table is here.
-			await page.locator(".cm-row", { hasText: "Computer players" })
+			await page.locator(".cm-row", { hasText: "Bots" })
 				.locator(".cm-seg-btn", { hasText: /^None$/ }).first()
 				.click({ timeout: 10_000 }).catch(() => {});
 		} },

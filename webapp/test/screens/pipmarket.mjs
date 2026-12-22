@@ -22,10 +22,10 @@ export async function pipMarketPlay(log) {
 	await page.waitForSelector(".cm-panel", { timeout: 10_000 }).catch(() => {});
 	const modalText = await page.locator(".cm-panel").innerText().catch(() => "");
 	check("create modal offers 2-4 players, bots and the Normal tier",
-		["2 players", "3 players", "4 players", "1 bot", "No bots", "Normal"].every((w) => modalText.includes(w)), modalText);
+		/players\s+2\s+3\s+4\s+bots\s+none\s+1/i.test(modalText) && /normal/i.test(modalText), modalText);
 	// 2 players + 1 bot fills every seat, so the table deals at once.
-	await page.locator(".cm-panel .cm-seg-btn", { hasText: "2 players" }).click().catch(() => {});
-	await page.locator(".cm-panel .cm-seg-btn", { hasText: "1 bot" }).click().catch(() => {});
+	await page.locator(".cm-panel .cm-row", { hasText: "Players" }).locator(".cm-seg-btn", { hasText: /^2$/ }).click().catch(() => {});
+	await page.locator(".cm-panel .cm-row", { hasText: "Bots" }).locator(".cm-seg-btn", { hasText: /^1$/ }).click().catch(() => {});
 	await page.locator(".cm-create").click().catch(() => {});
 	const dealt = await page.waitForSelector(".pm-market .pm-stall", { timeout: 30_000 }).then(() => true).catch(() => false);
 	check("a table full of bots deals at once", dealt);

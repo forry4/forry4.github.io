@@ -4,11 +4,11 @@ import { useReview, ReviewHeader, ResultActions } from "../../shared/review.jsx"
 import { useOnBackendAwake } from "../../shared/lobby.jsx";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { baseCss } from "../../shared/theme.js";
-import { lobbyCss, LobbyHeader, LobbySectionHd, LobbyLoading, GameMenu, gameMenuCss, readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame,
+import { lobbyCss, LobbyHeader, LobbySectionHd, GameMenu, gameMenuCss, readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame,
   createModalCss, CreateModal, LobbyCreateRow, lobbyCreateRowCss,
   RulesModal, rulesModalCss, LobbyHero, LobbyAction, LobbyTabs, timeAgo,
   notWaiting, LobbyUser, LobbyOpenTitle, LobbyOpenActions, seatStateOf, useListFade,
-  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive } from "../../shared/lobby.jsx";
+  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyConnecting } from "../../shared/lobby.jsx";
 import WhereWolfRules from "./rules.jsx";
 import { RoleGlyph, MoonBack } from "./art.jsx";
 import { parsePath, buildPath, pushPath, replacePath, subscribe } from "../../shared/router.js";
@@ -597,7 +597,7 @@ export default function WhereWolf({ myId, authUser, onExit }) {
   if (connecting && screen === "lobby") {
     return (
       <div className="ww" style={{ "--lby-accent": GAME_ACCENTS.wherewolf }}><style>{css}</style>
-        <LobbyLoading label="Connecting…" />
+        <LobbyConnecting game="wherewolf" onBack={() => { attemptRef.current = { kind: null, rid: null, retried: false }; leaveToLobby(); }} />
       </div>
     );
   }
@@ -631,7 +631,7 @@ export default function WhereWolf({ myId, authUser, onExit }) {
               <div className="cm-footer">
                 <button type="button" className="cm-create"
                   onClick={() => { setShowCreateModal(false); startCreate(); }}>
-                  Create Room
+                  Create Game
                 </button>
               </div>
             </CreateModal>

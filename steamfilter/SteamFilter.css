@@ -22,10 +22,6 @@
 .stf-knob input[type=range]:focus-visible{
 	outline:2px solid var(--gold);outline-offset:3px;}
 
-.stf-effect{margin:16px 0 0;padding-top:13px;border-top:1px solid var(--border);
-	font-size:.88rem;color:var(--text-dim);}
-.stf-effect b{color:var(--text);}
-
 /* ── categories + Switch ───────────────────────────────────────────────── */
 .stf-mhead{margin:18px 0 8px;font-size:.84rem;color:var(--text-dim);letter-spacing:.04em;}
 .stf-mhead em{color:var(--text-muted);font-style:normal;}
@@ -34,14 +30,11 @@
 
 /* ── controls ──────────────────────────────────────────────────────────── */
 .stf-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0 10px;}
-.stf-search{flex:1 1 200px;min-width:0;display:flex;align-items:center;gap:8px;
+.stf-search{flex:1 1 130px;min-width:0;display:flex;align-items:center;gap:8px;
 	background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
 	padding:8px 12px;}
 .stf-search input{border:0;background:transparent;color:var(--text);font:inherit;width:100%;
 	outline:none;}
-.stf-count{white-space:nowrap;font-size:.8rem;color:var(--text-muted);
-	font-variant-numeric:tabular-nums;}
-.stf-count b{color:var(--text);}
 
 /* ── table ─────────────────────────────────────────────────────────────── */
 .stf-tablewrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);
@@ -132,12 +125,16 @@
 	border-radius:3px;padding:0 4px;margin-right:6px;font-size:.62rem;letter-spacing:.04em;
 	text-transform:uppercase;}
 
-/* The dials fold away on phones (see `dialsOpen`): only the heading row and the
-   "N of M clear these dials" line stay, so the list is on the first screen. */
-.stf-fold{display:none}
+/* Phone cards (the shared half is in shared/extras.css): title, one line, score. */
 @media(max-width:640px){
-	.stf-fold{display:inline-flex;margin-left:auto}
-	.stf-panel.is-folded>:not(.stf-phead):not(.stf-effect){display:none}
-	.stf-panel.is-folded .stf-phead .btn:not(.stf-fold){display:none}
-	.stf-panel.is-folded .stf-phead{margin-bottom:0}
+	.stf .stf-game.stf-game{flex:1 1 0;min-width:0}
+	.stf .stf-rating{text-align:right}
+	.stf .stf-marks{align-self:center}
+	.stf tr:not(.xt-open) .stf-tags{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+/* Beside the filter column every column has to fit. */
+@media(min-width:1240px){
+	.stf table{min-width:0}
+	.stf thead th,.stf tbody td{padding-inline:7px}
+	.stf-game{min-width:190px}
 }

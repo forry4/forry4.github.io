@@ -209,9 +209,9 @@
    tablet width, i.e. a different idea at each size. Left-aligned is on-grid at every
    width and at every future game count. The empty cell at the end of the run is what
    a card grid looks like. */
-.home-games{--gap:16px;--cols:1;display:flex;flex-wrap:wrap;justify-content:flex-start;
-  align-items:stretch;gap:var(--gap)}
-@media(min-width:560px){.home-games{--cols:2;--gap:18px}}
+.home-games{--gap:16px;--cols:2;display:flex;flex-wrap:wrap;justify-content:flex-start;
+  align-items:stretch;gap:var(--gap);margin-top:16px}
+@media(min-width:560px){.home-games{--gap:18px}}
 @media(min-width:1000px){.home-games{--cols:3}}
 
 /* Each card carries its game's --accent (set inline from GAMES): it tints the emblem
@@ -501,13 +501,25 @@
   .home-game-emblem svg{width:23px;height:23px}
   .home-game-card{column-gap:12px;padding-left:17px;padding-right:12px}
 }
-/* ONE COLUMN IS A DENSE LIST. Twelve games at the roomy row height were ~2,200px of
-   scrolling on a phone before Extras came into view. Tighter rows and gaps take roughly
-   a fifth off that without touching the plate, the title or the pill. Last in the
-   section, for the ordering reason given above. */
+/* A PHONE GETS TWO TILES A ROW. Twelve full-width rows were mostly empty card and ~2,200px
+   of scrolling before Extras came into view. Emblem and player count share the top line, the
+   name has the whole width under them, and the count drops its pill: there is no room for
+   the frame. The chevron goes, a tile this size is plainly a button. Last in the section,
+   for the ordering reason given above. */
 @media(max-width:559px){
-  .home-games{--gap:10px}
-  .home-game-card{padding-top:10px;padding-bottom:10px;row-gap:6px}
+  .home-games,.home-extras{--gap:10px;--cols:2}
+  .home-game-card{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"emblem players" "text text";
+    column-gap:8px;row-gap:9px;padding:11px 11px 12px 14px;align-content:start}
+  .home-game-emblem{width:36px;height:36px;border-radius:10px}
+  .home-game-emblem svg{width:21px;height:21px}
+  .home-game-name{font-size:clamp(.68rem,3.35vw,.95rem);letter-spacing:0;white-space:nowrap}
+  .home-game-players{align-self:center;justify-self:start;gap:5px;padding:0;border:0;background:none;
+    font-size:.72rem;letter-spacing:.03em;white-space:nowrap}
+  .home-game-go{display:none}
+  .home-extra{gap:9px;padding:9px 10px}
+  .home-extra-icon{width:32px;height:32px;border-radius:9px}
+  .home-extra-icon svg{width:18px;height:18px}
+  .home-extra-label{font-size:.78rem;letter-spacing:.02em}
 }
 
 /* SHORT-AND-WIDE. A 1280x800 laptop is the one common size where the page did not fit:
@@ -574,7 +586,7 @@
 .offline-save-time{color:var(--text-muted)}
 .offline-save-btns{display:flex;gap:6px;flex-shrink:0}
 .offline-select{width:100%;max-width:280px}
-.offline-empty{text-align:center;opacity:.6;padding:40px 0}
+.offline-save-row.is-off .offline-save-info{opacity:.55}
 
 /* ─── Toast ─── */
 .toast{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);left:50%;transform:translateX(-50%);

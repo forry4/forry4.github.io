@@ -7,13 +7,13 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } fr
 import { baseCss } from "../../shared/theme.js";
 import { useCardInfoGesture } from "../../shared/gestures.js";
 import {
-  lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup, LobbyLoading, GameMenu, gameMenuCss,
+  lobbyCss, LobbyHeader, LobbySectionHd, TurnBadge, LobbyMatchup, GameMenu, gameMenuCss,
   readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame, createModalCss, CreateModal, CmRow, CmSeg,
   notWaiting, LobbyAction,
   LobbyCreateRow, lobbyCreateRowCss, useProgressiveList, LobbyTabs, useLastDifficulty,
   LobbyHero, LobbyUser, useListFade,
   RulesModal, rulesModalCss, LobbyBotTier, LobbyOpenTitle, LobbyOpenActions, seatStateOf,
-  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory
+  WaitingRoom, waitingRoomCss, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory, LobbyConnecting
 } from "../../shared/lobby.jsx";
 // Only the shared CARD FRAME (sizing vars + .card chrome). Dontminion's card face
 // is its own markup — no gems here, but the frame keeps all five games' cards the
@@ -2184,7 +2184,7 @@ export default function Dontminion({ myId, authUser, onExit }) {
     return (
       <div className="app dm" style={{ "--lby-accent": GAME_ACCENTS.dontminion }}>
         <style>{dmStyles}</style>
-        <div className="dm-center"><LobbyLoading label="Connecting…" /></div>
+        <LobbyConnecting game="dontminion" onBack={() => { urlAttemptRef.current = null; leaveToLobby(); }} />
       </div>
     );
   }
@@ -2207,7 +2207,7 @@ export default function Dontminion({ myId, authUser, onExit }) {
         {showCreateModal && (
           <CreateModal title="New Game" onClose={() => setShowCreateModal(false)}>
             <CmRow label="Opponent">
-              <CmSeg options={[{ value: "ai", label: "vs AI" }, { value: "friend", label: "vs Friends" }]}
+              <CmSeg options={[{ value: "friend", label: "VS Friend" }, { value: "ai", label: "VS AI" }]}
                 value={createOpp} onChange={setCreateOpp} />
             </CmRow>
             {createOpp === "ai" ? (
@@ -2300,8 +2300,8 @@ export default function Dontminion({ myId, authUser, onExit }) {
                   ? " · " + createExps.map((e) => expansionOptions.find((x) => x.id === e)?.name || e).join(" + ")
                   : ""}
               </span>
-              <button className="btn btn-gold cm-create" disabled={!createExps.length}
-                onClick={createGame}>Create</button>
+              <button type="button" className="cm-create" disabled={!createExps.length}
+                onClick={createGame}>Create Game</button>
             </div>
           </CreateModal>
         )}
@@ -2309,7 +2309,7 @@ export default function Dontminion({ myId, authUser, onExit }) {
             phone, so pick ONE section to show. Hidden on wide screens (CSS). */}
         <LobbyTabs value={lobbyTab} onChange={setLobbyTab} tabs={[
           { key: "open", label: "Open", count: openGames.length || null },
-          { key: "active", label: "Active", count: myGames.length || null },
+          { key: "active", label: "Active", count: notWaiting(myGames).length || null },
           { key: "history", label: "History", count: history.length || null },
         ]} />
         <div className={"dm-lobby-cols lby-cols tab-" + lobbyTab}>

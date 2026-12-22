@@ -21,7 +21,7 @@ import {
   RulesModal, GameMenu, rulesModalCss, createModalCss, lobbyCreateRowCss, gameMenuCss,
   useProgressiveList, useListFade, notWaiting, timeAgo,
   readLobbyCache, writeLobbyCache, useFinishedGameSync, dropLobbyGame,
-  WaitingRoom, waitingRoomCss, seatStateOf, LobbyOpenActions, LobbyOpenTitle, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyNoHistory
+  WaitingRoom, waitingRoomCss, seatStateOf, LobbyOpenActions, LobbyOpenTitle, LobbyOpenHd, LobbyActiveHd, LobbyNoOpen, LobbyNoActive, LobbyConnecting, LobbyNoHistory
 } from "../../shared/lobby.jsx";
 import { GAME_ACCENTS } from "../../shared/accents.js";
 import { leaveOpenSeat, readRoomToken } from "../../shared/roomLifecycle.js";
@@ -583,14 +583,9 @@ export default function SecretNames({ myId, authUser, onExit }) {
       onExit, onRules: () => setShowRules(true),
     }} />}
 
-    {screen === "game" && !roomData && <div className="app secretnames fg-table" style={ACCENT}>
+    {screen === "game" && !roomData && <div className="app secretnames" style={ACCENT}>
       <style>{styles}</style>
-      <LobbyHeader title="SecretNames" onBack={exit} />
-      <div className="sn-waiting">
-        <h1>{toast ? "That table is not available." : "Opening a secure line…"}</h1>
-        <p role="status">{toast || "This can take up to a minute."}</p>
-        <button type="button" className="btn btn-outline sn-btn" onClick={exit}>Back to lobby</button>
-      </div>
+      <LobbyConnecting game="secretnames" error={toast} onBack={exit} />
     </div>}
 
     {/* `WaitingRoom` in shared/lobby.jsx. What this screen used to be was a
@@ -634,7 +629,7 @@ export default function SecretNames({ myId, authUser, onExit }) {
     </div>}
 
     {showCreate && <div className="secretnames sn-overlay-scope" style={ACCENT}>
-      <CreateModal title="New SecretNames table" onClose={() => setShowCreate(false)}>
+      <CreateModal title="New Game" onClose={() => setShowCreate(false)}>
         <CmRow label="Timer tokens">
           {/* BARE NUMBERS, AND NO `wrap`. The row label already says what they
               are, and the standard-vs-easier distinction is a sentence, so it
@@ -657,7 +652,7 @@ export default function SecretNames({ myId, authUser, onExit }) {
         </CmRow>
         <div className="cm-footer">
           <span className="cm-summary">{turns} turns{turns === 9 ? " · standard" : " · easier"}</span>
-          <button type="button" className="cm-create" onClick={createGame}>Open table</button>
+          <button type="button" className="cm-create" onClick={createGame}>Create Game</button>
         </div>
       </CreateModal>
     </div>}

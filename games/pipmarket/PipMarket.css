@@ -13,7 +13,7 @@
 /* The dot weave is the FIRST background layer, not a position:fixed overlay: a
    fixed full-screen layer is repainted on every scroll frame on a phone, and it
    was one of the things stealing frames from the dice in flight. */
-.pm-game,.pm-connecting{position:relative;min-height:100vh;
+.pm-game{position:relative;min-height:100vh;
   background:
     radial-gradient(rgba(255,220,235,.022) 1px,transparent 1.2px) 0 0/7px 7px,
     radial-gradient(60rem 26rem at 12% -6%,rgba(242,145,124,.16),transparent 70%),
@@ -226,13 +226,6 @@ button.pm-die{cursor:pointer}
 .pm-final tr.win td b,.pm-final tr.win th{color:#ffd98a}
 .pm-final td b{font:700 17px 'Cinzel','Cinzel Fallback',serif;color:#fff0ea}
 
-.pm-connecting{display:flex;flex-direction:column}
-.pm-connecting-in{flex:1;display:grid;place-items:center;align-content:center;gap:16px;padding:28px;text-align:center}
-.pm-connecting-in h1{font:600 30px 'Cinzel','Cinzel Fallback',serif;color:#ffe2d8}
-.pm-connecting-in p{color:var(--pm-soft)}
-.pm-connecting-dice{--die:44px;display:flex;gap:12px}
-.pm-connecting-dice .pm-die{animation:pm-tumble 1.6s ease-in-out infinite}
-.pm-connecting-dice .pm-die+.pm-die{animation-delay:.3s}
 
 @keyframes pm-jiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
 @keyframes pm-land{0%{transform:scale(1.12)}60%{transform:scale(.96)}100%{transform:scale(1)}}
@@ -245,7 +238,6 @@ button.pm-die{cursor:pointer}
 @keyframes pm-banner{0%{opacity:0;transform:scale(.86)}14%{opacity:1;transform:scale(1.02)}22%{transform:scale(1)}82%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.04)}}
 @keyframes pm-fade{from{opacity:0}to{opacity:1}}
 @keyframes pm-rise{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:none}}
-@keyframes pm-tumble{0%,100%{transform:rotate(0) translateY(0)}35%{transform:rotate(200deg) translateY(-14px)}70%{transform:rotate(360deg) translateY(0)}}
 
 /* ── sizes ───────────────────────────────────────────────────────────────── */
 .pm-game{--cell:clamp(40px,min(6.1vh,3.7vw),72px);--die:clamp(28px,min(4vh,2.2vw),42px)}
@@ -302,7 +294,7 @@ button.pm-die{cursor:pointer}
    Pip Market's colors, as the kit's four tokens. Every panel, label, log row and
    button above is the kit's; what stays here is the market's MATERIAL — dice,
    stalls, boards, lanterns and the plum night sky. */
-.pm-game,.pm-connecting{--g-ground:#170c1b;--g-accent:#f2917c;--g-ink:#2a0f14;--g-label:#f6c3b6;font-size:16px}
+.pm-game{--g-ground:#170c1b;--g-accent:#f2917c;--g-ink:#2a0f14;--g-label:#f6c3b6;font-size:16px}
 /* The lit seat is lit in its own seat color, the winner in gold. */
 .pm-player{--g-lit:var(--seat)}
 .pm-player.won{--g-lit:#e9b95e}

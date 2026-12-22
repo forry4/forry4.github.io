@@ -644,7 +644,9 @@ is fine; a game looking like a different PRODUCT is what the owner called jarrin
   menu: a puzzle, a review). Any other way out names where it really goes: "Back to lobby", or
   "Back to Offline" in an offline game.
   Below the bar an Extras page uses `shared/extras.jsx`: `PageIntro` (one plain line at the left, a
-  heading only where the bar does not already say it), `xt-chip` for filter chips, `updatedOn` for a
+  heading only where the bar does not already say it), the filter pages' layout (`FilterFind`, `xt-side`,
+  `xt-table`: a sidebar when wide, a sticky search row and tap-open cards on a phone; a detail cell needs
+  `data-l`, its label there), `xt-chip` for filter chips, `updatedOn` for a
   data date, and `xt` on the root, which lifts the small-text colors to a readable contrast. A
   lobby's empty History column is `LobbyNoHistory`. Five boards and nine Extras each had a bar of their own.
   Gates: `test_lobby_chrome_is_shared.py` (who mounts it, and no sheet repaints it), and in a browser
@@ -714,6 +716,13 @@ shipped spin keyframes.
   order its JSX happens to render in. Spender needed that anyway (its DOM is Open, History, Active,
   so column-only placement wrapped Active to row 2 and it read as "pushed down"); making it the
   shared behaviour means no game has to remember.
+- **An empty Active or History column is not shown (2026-12-22).** `LobbyNoActive`/`LobbyNoHistory`
+  carry `lby-none`; the shared sheet hides their column with `:has()` and gives Open the room, and
+  `LobbyTabs` drops a tab with no `count`. So pass the count of the rows actually shown, and use plain
+  `.lby-empty` for a "Loading…" plate, or the column vanishes while it loads.
+- **The screen before a room opens is `LobbyConnecting`**, and every create window reads the same:
+  title `New Game`, button `Create Game`, rows Opponent (`VS Friend`, `VS AI`) or Players then Bots,
+  then `AI Difficulty`, then the game's own.
 - **A game's CSS must not set `display`/`grid-template-columns`/`gap` on its own lobby-grid class.**
   Every sheet but one is concatenated AFTER the shared one, so a base rule there out-orders the
   shared MEDIA rules and pins the lobby to three columns on a phone. CoC is the exception (its sheet

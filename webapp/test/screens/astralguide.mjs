@@ -42,7 +42,7 @@ export async function astralGuide(log) {
 			await page.waitForSelector(".aag-main > *:not(.aag-loading)", { timeout: 15_000 }).catch(() => {});
 			const sel = await page.locator(".lby-navtab[aria-selected=true]").textContent().catch(() => "");
 			const g = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth,
-				items: document.querySelectorAll(".aag-main .aag-card, .aag-main tr, .aag-main .aag-tieritem, .aag-main .aag-chip, .aag-main .aag-qtile").length }));
+				items: document.querySelectorAll(".aag-main .aag-card, .aag-main tr, .aag-main .aag-tieritem, .aag-main .aag-chip, .aag-main .aag-pick").length }));
 			if (!g.items || !sel.startsWith(label)) empty.push(`${t}(${g.items} items, tab "${sel}")`);
 			if (g.wide > 0) over.push(`${t}:${g.wide}px`);
 		}

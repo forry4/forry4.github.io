@@ -474,6 +474,6 @@ def test_the_scans_can_see_what_they_refuse():
     assert len(els) > 500, f"only {len(els)} JSX elements indexed — the JSX read is broken"
     assert _tag_kits(".or-game .or-log h2", els) == {"fg-label"}
     assert "btn-outline" in _tag_kits(".or-action-bar button", els)
-    assert "btn-gold" in _tag_kits(".blackcastle button", els)
+    assert "btn-gold" in _tag_kits(".bc-draft-confirm button", els)
     assert not _tag_kits('.blackcastle button:not([class*="lby-"],[class*="btn"])', els)
     assert not _tag_kits(".dis-bidgrid button", els), "a material control is not a kit button"

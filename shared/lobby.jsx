@@ -506,8 +506,8 @@ export function LobbyOpenActions({ state, onReturn, onJoin, onCancel, onLeave })
 	return <LobbyAction onClick={onJoin}>Join</LobbyAction>;
 }
 
-export function LobbyEmpty({ children }) {
-	return <div className="lby-empty">{children}</div>;
+export function LobbyEmpty({ className = "", children }) {
+	return <div className={`lby-empty${className ? ` ${className}` : ""}`}>{children}</div>;
 }
 
 // THE OPEN AND ACTIVE COLUMNS' WORDS LIVE HERE AND NOWHERE ELSE. The section names
@@ -526,14 +526,17 @@ export function LobbyNoOpen() {
 	return <LobbyEmpty>No open games.</LobbyEmpty>;
 }
 
+// `lby-none` HIDES ITS WHOLE COLUMN (lobby-css): with nothing in progress and no
+// history there is only one thing on the page to look at, the open games. The tab bar
+// drops the same sections by their count (LobbyTabs).
 // A guest's finished games are not kept, so theirs says how to keep them. `user.guest`, not
 // `!user`: everyone has an identity, and four lobbies testing for none never said it.
 export function LobbyNoHistory({ user }) {
-	return <LobbyEmpty>{!user || user.guest ? "Log in to keep your game history." : "No finished games yet."}</LobbyEmpty>;
+	return <LobbyEmpty className="lby-none">{!user || user.guest ? "Log in to keep your game history." : "No finished games yet."}</LobbyEmpty>;
 }
 
 export function LobbyNoActive() {
-	return <LobbyEmpty>No games in progress.</LobbyEmpty>;
+	return <LobbyEmpty className="lby-none">No games in progress.</LobbyEmpty>;
 }
 
 // The mobile-only segmented bar that picks WHICH lobby column shows once the grid
@@ -547,10 +550,20 @@ export function LobbyNoActive() {
 // grid (see .lby-cols in the stylesheet) rather than conditional rendering — a
 // hidden column stays mounted, so its scroll position and this list's paging
 // survive tab switches.
+//
+// A section with nothing in it has no tab, matching the wide layout, where its column is
+// hidden (`lby-none`). Open is always there. With only Open left there is no bar, and a
+// reader whose tab just emptied is put back on Open.
 export function LobbyTabs({ tabs, value, onChange }) {
+	const shown = tabs.filter((t) => t && (t.key === "open" || t.count));
+	const lost = !shown.some((t) => t.key === value);
+	const change = useRef(onChange);
+	change.current = onChange;
+	useEffect(() => { if (lost) change.current("open"); }, [lost]);
+	if (shown.length < 2) return null;
 	return (
 		<div className="lby-tabs" role="tablist">
-			{tabs.filter(Boolean).map((t) => (
+			{shown.map((t) => (
 				<button key={t.key} type="button" role="tab" aria-selected={value === t.key}
 					className={`lby-tab${value === t.key ? " sel" : ""}`}
 					onClick={() => onChange(t.key)}>
@@ -574,6 +587,25 @@ export function LobbyLoading({ label = "Loading…", server = label === "Connect
 			<span className="lby-spinner" />
 			<span>{waking ? "Waking the server…" : label}</span>
 		</div>
+	);
+}
+
+// THE SCREEN BETWEEN PRESSING A GAME AND SITTING AT IT, one for every game: the bar, the
+// game's own emblem, a spinner and what it is waiting for. `error` is the reason the room
+// could not be opened, and replaces the spinner. The game supplies its root (tokens and
+// sheet) and the way out.
+export function LobbyConnecting({ game, error = "", onBack }) {
+	const awake = useBackendAwake();
+	return (
+		<>
+			<LobbyHeader title={GAME_INFO[game]?.name} onBack={onBack} />
+			<div className="lby-loading lby-connecting">
+				<span className="lby-hero-emblem" aria-hidden="true">{GAME_EMBLEM[game]}</span>
+				{!error && <span className="lby-spinner" />}
+				<span className="lby-connecting-say" role="status">{error || (awake ? "Connecting…" : "Waking the server…")}</span>
+				<button type="button" className="lby-act lby-act-secondary" onClick={onBack}>Back to lobby</button>
+			</div>
+		</>
 	);
 }
 

@@ -31,13 +31,9 @@
 	font-family:'Cinzel','Cinzel Fallback',serif;letter-spacing:.05em;}
 .bgf-mrow{margin:0 0 8px;}
 .bgf-mrow:last-child{margin:0;}
-.bgf-effect{margin:16px 0 0;padding-top:13px;border-top:1px solid var(--border);
-	font-size:.88rem;color:var(--text-dim);}
-.bgf-effect b{color:var(--text);}
-
 /* ── controls ──────────────────────────────────────────────────────────── */
 .bgf-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0 10px;}
-.bgf-search{flex:1 1 200px;min-width:0;display:flex;align-items:center;gap:8px;
+.bgf-search{flex:1 1 130px;min-width:0;display:flex;align-items:center;gap:8px;
 	background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
 	padding:8px 12px;}
 .bgf-search input{border:0;background:transparent;color:var(--text);font:inherit;width:100%;
@@ -46,9 +42,6 @@
 	color:var(--text-dim);}
 .bgf-legend i{display:inline-block;width:16px;height:8px;border-radius:2px;margin-right:6px;
 	vertical-align:middle;}
-.bgf-count{white-space:nowrap;font-size:.8rem;color:var(--text-muted);
-	font-variant-numeric:tabular-nums;}
-.bgf-count b{color:var(--text);}
 
 /* ── table ─────────────────────────────────────────────────────────────── */
 .bgf-tablewrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);
@@ -138,16 +131,25 @@
 	.bgf-knob input[type=range],.bgf-mrow input[type=range]{height:40px;}
 }
 
-/* The dials fold away on phones (see `dialsOpen`): only the heading row and the
-   "N of M clear these dials" line stay, so the list is on the first screen. */
-.bgf-fold{display:none}
-@media(max-width:640px){
-	.bgf-fold{display:inline-flex;margin-left:auto}
-	.bgf-panel.is-folded>:not(.bgf-phead):not(.bgf-effect){display:none}
-	.bgf-panel.is-folded .bgf-phead .btn:not(.bgf-fold){display:none}
-	.bgf-panel.is-folded .bgf-phead{margin-bottom:0}
-}
 
 /* Eleven columns: at the usual 12px a side the price was cut off on a 1280px laptop. */
 .bgf thead th,.bgf tbody td{padding-inline:8px}
 .bgf thead th{letter-spacing:.06em}
+/* Beside the filter column there is less room again. */
+@media(min-width:1240px){
+	.bgf table{min-width:860px}
+	.bgf thead th{white-space:normal;vertical-align:bottom}
+	.bgf thead th,.bgf tbody td{padding-inline:5px}
+	.bgf thead th{letter-spacing:.03em}
+	.bgf-pos{width:34px}
+	.bgf-geek,.bgf-f,.bgf-avg,.bgf-v,.bgf-price{width:auto}
+	.bgf-game{min-width:126px}
+	.bgf-pc{width:78px}
+	.bgf-wt{width:80px}
+}
+
+/* Phone cards (the shared half is in shared/extras.css): title, one line, score. */
+@media(max-width:640px){
+	.bgf .bgf-game.bgf-game{flex:1 1 0;min-width:0}
+	.bgf .bgf-geek{text-align:right}
+}
