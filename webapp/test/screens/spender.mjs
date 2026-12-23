@@ -139,6 +139,33 @@ export async function spenderPlayTurn(log) {
 	check("a puzzle renders on Spender's game screen", puzzleBoard && /PUZZLE/i.test(puzzleText),
 		`board=${puzzleBoard} url=${new URL(page.url()).pathname}`);
 
+	// A phone keeps :hover on the last thing tapped, so a card tapped twice (selected,
+	// deselected) stayed lifted with a gold edge. hover() pins the :hover that iOS leaves.
+	const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+	await phone.addInitScript(() => localStorage.setItem("spender_user",
+		JSON.stringify({ id: "tap-harness", name: "Tapper", guest: true })));
+	const pp = await phone.newPage();
+	await pp.goto(`http://localhost:${PORT}/puzzles`, { waitUntil: "networkidle" });
+	await pp.waitForSelector(".card[data-pos]", { timeout: 25_000 }).catch(() => {});
+	const card = pp.locator(".card[data-pos]").first();
+	const look = () => card.evaluate(async (el) => {
+		await Promise.all(el.getAnimations().map((a) => a.finished.catch(() => {})));
+		const s = getComputedStyle(el);
+		return { selected: el.classList.contains("selected"), hovered: el.matches(":hover"),
+			style: [s.transform, s.borderColor, s.boxShadow].join(" | ") };
+	}).catch((e) => ({ error: String(e).slice(0, 120) }));
+	const untouched = await look();
+	await card.tap({ timeout: 10_000 }).catch(() => {});
+	const tapped = await look();
+	await card.tap({ timeout: 10_000 }).catch(() => {});
+	await card.hover({ timeout: 10_000 }).catch(() => {});
+	const cleared = await look();
+	check("a card deselected by touch looks untouched again",
+		tapped.selected === true && cleared.selected === false && cleared.hovered === true
+			&& cleared.style === untouched.style,
+		JSON.stringify({ untouched, tapped, cleared }));
+	await phone.close();
+
 	check("no page errors while playing", errors.length === 0, errors[0]?.slice(0, 160) || "");
 	await ctx.close();
 }

@@ -150,7 +150,7 @@
 /* Board tokens are SPENDER's .gem-token (shared) — Duel only adds the board-specific
    states + the scaling, since the shared token is a fixed 42px by default. */
 .duel-cell .gem-token{width:calc(var(--dcell) * 0.79);height:calc(var(--dcell) * 0.79);font-size:calc(var(--dcell) * 0.30);cursor:pointer;transition:transform .1s, box-shadow .1s}
-.duel-cell .gem-token:hover{transform:scale(1.08)}
+@media (hover:hover){.duel-cell .gem-token:hover{transform:scale(1.08)}}
 .duel-cell .gem-token.sel{box-shadow:0 0 0 3px var(--gold-light)}
 .duel-cell .gem-token.goldarm{box-shadow:0 0 0 3px var(--gold-light);animation:duelPulse 1.1s infinite}
 .duel-cell .gem-token.matchable{box-shadow:0 0 0 3px var(--green-gem);animation:duelPulse 1.1s infinite}

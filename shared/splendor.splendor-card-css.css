@@ -1,5 +1,5 @@
 .gem-stack{display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;transition:transform .12s;user-select:none}
-.gem-stack:hover .gem-token{transform:scale(1.08)}
+@media (hover:hover){.gem-stack:hover .gem-token{transform:scale(1.08)}}
 .gem-stack.selected .gem-token{box-shadow:0 0 0 2px var(--gold-light),0 0 12px rgba(232,201,106,.3)}
 /* The TOKEN fades, not the count under it: how many are left is still worth reading. */
 .gem-stack.disabled{cursor:not-allowed}
@@ -23,7 +23,7 @@
 /* A deck is the BACK of a card: gold-edged, cross-hatched, with an inset frame — not a
    dashed empty slot, which read as "nothing here" on the one pile you can draw from. */
 .deck-pile{width:var(--card-w,88px);min-height:var(--card-h,120px);border-radius:calc(var(--radius) + 3px);border:1px solid color-mix(in srgb,var(--gold) 40%,transparent);display:flex;align-items:center;justify-content:center;font-family:'Cinzel','Cinzel Fallback',serif;font-size:.68rem;color:color-mix(in srgb,var(--gold) 80%,var(--text-dim));cursor:pointer;flex-shrink:0;background:radial-gradient(60% 45% at 50% 50%,color-mix(in srgb,var(--gold) 14%,transparent),transparent 70%),repeating-linear-gradient(45deg,color-mix(in srgb,var(--gold) 7%,transparent) 0 1px,transparent 1px 8px),repeating-linear-gradient(-45deg,color-mix(in srgb,var(--gold) 7%,transparent) 0 1px,transparent 1px 8px),linear-gradient(160deg,#2a2213,#14100a);box-shadow:inset 0 0 0 5px #19140c,inset 0 0 0 6px color-mix(in srgb,var(--gold) 30%,transparent),0 12px 24px -14px #000;transition:border-color .12s,color .12s;flex-direction:column;gap:4px}
-.deck-pile:hover{border-color:var(--gold);color:var(--gold)}
+@media (hover:hover){.deck-pile:hover{border-color:var(--gold);color:var(--gold)}}
 .deck-pile.selected{border-color:var(--gold-light);color:var(--gold-light);box-shadow:0 0 0 2px var(--gold-light)}
 .deck-pile.disabled{cursor:not-allowed;opacity:.5}
 .deck-remaining{font-size:1.3rem;font-weight:700;color:var(--text);font-family:'Cinzel','Cinzel Fallback',serif}
@@ -81,7 +81,8 @@
 /* Pinned to the top-right of the actions box (absolute) so it never displaces the
    Target / buttons / hint. The box is position:relative (.actions-panel / .board-actions). */
 .ai-pos-eval-row{position:absolute;top:7px;right:9px;display:flex;z-index:2}
-.card:hover{border-color:rgba(201,168,76,.5);transform:translateY(-2px);box-shadow:0 6px 20px rgba(0,0,0,.4)}
+/* hover:hover only: a phone keeps :hover on the last thing tapped, so a deselected card stayed lifted and gold-edged. */
+@media (hover:hover){.card:hover{border-color:rgba(201,168,76,.5);transform:translateY(-2px);box-shadow:0 6px 20px rgba(0,0,0,.4)}}
 /* YOU CAN BUY THIS. Each card's edge is tinted its own color, so a 1px border in the green
    gem's green vanished, on green cards most of all. A ring no card's edge comes near: brighter
    than any of them, outside the card, with a dark line inside it and a glow around it.
@@ -92,7 +93,7 @@
 .card.selected{border-color:#fff;box-shadow:inset 0 0 0 2px rgba(6,8,6,.85),0 0 0 3px #fff,0 0 18px 4px color-mix(in srgb,var(--gold-light) 60%,transparent)}
 .card.disabled{cursor:not-allowed;opacity:.6}
 .card-back{cursor:default;align-items:center;justify-content:center;gap:8px;border-style:dashed;background:repeating-linear-gradient(45deg,var(--surface2),var(--surface2) 6px,var(--surface) 6px,var(--surface) 12px)}
-.card-back:hover{transform:none;border-color:var(--border);box-shadow:none}
+@media (hover:hover){.card-back:hover{transform:none;border-color:var(--border);box-shadow:none}}
 .card-back-level{font-family:'Cinzel','Cinzel Fallback',serif;font-weight:700;font-size:1.3rem;color:var(--text-dim)}
 .card-back-label{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.55rem;letter-spacing:.1em;color:var(--text-dim);text-transform:uppercase}
 .card-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px}
