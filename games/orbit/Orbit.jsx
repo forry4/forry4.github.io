@@ -782,7 +782,7 @@ function Lobby({ authUser, myId, onExit, openGames, myGames, history, historySho
   const active = notWaiting(myGames);
   const selectedOpponent = createOpp === "friend" ? "friend" : createDifficulty;
   return <div className="app orbit" style={{ "--lby-accent": GAME_ACCENTS.orbit }}>
-    <style>{styles}</style>
+    <style>{styles}</style><OrbitSky />
     <LobbyHeader onBack={onExit} user={<LobbyUser user={authUser} />} />
     <div className="lby-page"><div className="lby-page-in">
       <LobbyHero game="orbit">
@@ -1242,7 +1242,7 @@ export default function Orbit({ myId, authUser, onExit }) {
   }, [game, connected, myId, roomId, sendMove]);
 
 
-  if (connecting && screen === "lobby") return <div className="app orbit" style={{ "--lby-accent": GAME_ACCENTS.orbit }}><style>{styles}</style><LobbyConnecting game="orbit" onBack={() => { urlAttempt.current = null; setConnecting(false); leaveToLobby(); }} /></div>;
+  if (connecting && screen === "lobby") return <div className="app orbit" style={{ "--lby-accent": GAME_ACCENTS.orbit }}><style>{styles}</style><OrbitSky /><LobbyConnecting game="orbit" onBack={() => { urlAttempt.current = null; setConnecting(false); leaveToLobby(); }} /></div>;
   if (screen === "lobby") return <Lobby {...{
     authUser, myId, onExit, openGames, myGames, history, historyShown, historyMore,
     refreshing, fetchGames, joinGame, resumeGame, reviewGame, cancelGame, leaveSeat, showCreate, setShowCreate,
@@ -1253,7 +1253,7 @@ export default function Orbit({ myId, authUser, onExit }) {
 
   // `WaitingRoom` in shared/lobby.jsx.
   if (screen === "waiting") {
-    return <div className="app orbit" style={{ "--lby-accent": GAME_ACCENTS.orbit }}><style>{styles}</style>
+    return <div className="app orbit" style={{ "--lby-accent": GAME_ACCENTS.orbit }}><style>{styles}</style><OrbitSky />
       <WaitingRoom
         game="orbit" roomId={roomId}
         players={names} hostId={roomData?.host} myId={myId}
@@ -1267,7 +1267,7 @@ export default function Orbit({ myId, authUser, onExit }) {
     </div>;
   }
 
-  if (!game || !me) return <div className="app orbit" style={{ "--lby-accent": GAME_ACCENTS.orbit }}><style>{styles}</style><LobbyLoading label="Loading Orbit…" /></div>;
+  if (!game || !me) return <div className="app orbit" style={{ "--lby-accent": GAME_ACCENTS.orbit }}><style>{styles}</style><OrbitSky /><LobbyLoading label="Loading Orbit…" /></div>;
 
   const cardMoves = selectedCard == null ? [] : legal.filter((move) => move.card_id === selectedCard);
   const selectedAgent = me.hand.find((card) => card.id === selectedCard);

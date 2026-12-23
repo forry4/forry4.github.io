@@ -57,8 +57,9 @@
 .stf-game a{color:var(--text);text-decoration:none;font-weight:600;font-size:.94rem;
 	border-bottom:1px solid transparent;}
 .stf-game a:hover,.stf-game a:focus-visible{color:var(--gold);border-bottom-color:var(--gold);}
+.stf-lead{display:none;}   /* phones only: see LEAD in the JSX */
 .stf-rating{width:84px;}
-.stf-rating b{font-size:1.05rem;font-weight:700;color:var(--gold);}
+.stf-rating b,.stf-lead b{font-size:1.05rem;font-weight:700;color:var(--gold);}
 /* F score sits between the two ratings it blends, and reads between them too:
    the Rating column's weight without its gold. */
 .stf-f{width:78px;color:var(--text);font-size:.9rem;font-weight:600;}
@@ -128,7 +129,8 @@
 /* Phone cards (the shared half is in shared/extras.css): title, one line, score. */
 @media(max-width:640px){
 	.stf .stf-game.stf-game{flex:1 1 0;min-width:0}
-	.stf .stf-rating{text-align:right}
+	.stf .stf-lead{text-align:right}
+	.stf .stf-rating b{font-size:inherit}
 	.stf .stf-marks{align-self:center}
 	.stf tr:not(.xt-open) .stf-tags{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }

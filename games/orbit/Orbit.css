@@ -59,19 +59,6 @@
   border: 0;
 }
 
-.orbit::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  opacity: .32;
-  background-image:
-    radial-gradient(circle, #fff 0 1px, transparent 1.3px),
-    radial-gradient(circle, #8bd9ff 0 1px, transparent 1.3px);
-  background-position: 0 0, 43px 71px;
-  background-size: 127px 127px, 181px 181px;
-}
-
 .orbit .lby-header,
 .orbit .lby-page,
 .orbit .lby-hero,
@@ -1294,11 +1281,16 @@
 }
 
 /* ── The sky ────────────────────────────────────────────────────────────────
-   `OrbitSky` in presentation.jsx replaces the lobby's tiled dot starfield on
-   the table only. It sits fixed behind everything; the table is z-index 1. */
+   `OrbitSky` in presentation.jsx, fixed behind everything. At the table it is
+   z-index 0 and the table is 1. The lobby, the waiting room and the loaders do
+   not position all their content, so there it goes UNDER the root's content, in
+   a stacking context of its own, and is fainter because text sits right on it. */
+.orbit:not(.or-game) { isolation: isolate; }
 .orbit.or-game { background: #060812; }
-.orbit.or-game::before { display: none; }
 .or-sky { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+/* It fades out behind the lobby's header, where a star inside a label reads as a dot. */
+.orbit:not(.or-game) .or-sky { z-index: -1; opacity: .5; -webkit-mask-image: linear-gradient(transparent 300px, #000 460px); mask-image: linear-gradient(transparent 300px, #000 460px); }
+.orbit:not(.or-game) .or-sky-nebula { opacity: .45; }
 .or-sky canvas { position: absolute; display: block; }
 .or-sky-nebula { inset: -6%; width: 112%; height: 112%; animation: or-sky-drift 140s ease-in-out infinite alternate; }
 .or-sky-stars { inset: 0; width: 100%; height: 100%; }

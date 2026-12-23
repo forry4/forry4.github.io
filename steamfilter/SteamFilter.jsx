@@ -95,6 +95,18 @@ function Dial({ id, label, value, min, max, step, onChange, display }) {
 	);
 }
 
+// A phone card shows one number, and it is the one the list is sorted by, so the order
+// makes sense. Sorted by name, it is the F score.
+const LEAD = {
+	r: (g) => g.r.toFixed(1),
+	a: (g) => `${g.a.toFixed(1)}%`,
+	t: (g) => fmt(g.t),
+	y: (g) => g.y || "—",
+	sp: (g) => (g.ps ? money(g.ps.cur) : "—"),
+	wp: (g) => (g.pw ? money(g.pw.cur) : "—"),
+};
+const lead = (g, key) => (LEAD[key] || ((x) => x.f.toFixed(1)))(g);
+
 // One store's price cell: today's price, and for a sale the regular price, the discount
 // and the day it ends. `none` is what a game with no price there shows.
 function Price({ p, store, none = "—" }) {
@@ -483,7 +495,8 @@ export default function SteamFilter({ authUser, onExit }) {
 														</span>
 													)}
 												</td>
-												<td className="stf-rating stf-num"><b>{g.r.toFixed(1)}</b><RowMore rows={rowsOpen} id={g.id} name={g.n} /></td>
+												<td className="stf-lead stf-num"><b>{lead(g, sortKey)}</b><RowMore rows={rowsOpen} id={g.id} name={g.n} /></td>
+												<td className="stf-rating stf-num" data-l="Rating"><b>{g.r.toFixed(1)}</b></td>
 												<td className="stf-f stf-num" data-l="F score">{g.f.toFixed(1)}</td>
 												<td className="stf-a stf-num" data-l="Positive" title={`${fmt(g.p)} of ${fmt(g.t)} English reviews positive`}>
 													{g.a.toFixed(1)}%

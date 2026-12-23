@@ -99,8 +99,8 @@
 
 /* under the title: the romaji or the parent show, then format · demographic · genres, then tags */
 .anf-of{display:block;font-size:.82rem;color:var(--text-dim);margin-top:2px;font-style:italic;}
-.anf-tags{display:block;font-size:.8rem;color:var(--text-muted);margin-top:3px;line-height:1.35;}
-.anf-tagline2{display:block;opacity:.8;}
+.anf-tags{display:block;font-size:.86rem;color:var(--text-soft);margin-top:3px;line-height:1.4;}
+.anf-tagline2{display:block;color:var(--text-dim);}
 .anf-dub{font-style:normal;font-weight:700;color:#7fb8ff;border:1px solid currentColor;
 	border-radius:3px;padding:0 4px;margin-left:8px;font-size:.6rem;letter-spacing:.04em;
 	text-transform:uppercase;vertical-align:2px;white-space:nowrap;}

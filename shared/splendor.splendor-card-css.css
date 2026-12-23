@@ -1,7 +1,9 @@
 .gem-stack{display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;transition:transform .12s;user-select:none}
 .gem-stack:hover .gem-token{transform:scale(1.08)}
 .gem-stack.selected .gem-token{box-shadow:0 0 0 2px var(--gold-light),0 0 12px rgba(232,201,106,.3)}
-.gem-stack.disabled{opacity:.35;cursor:not-allowed}
+/* The TOKEN fades, not the count under it: how many are left is still worth reading. */
+.gem-stack.disabled{cursor:not-allowed}
+.gem-stack.disabled .gem-token{opacity:.35}
 .gem-stack.reserve-ready .gem-token{box-shadow:0 0 0 2px var(--gold-light),0 0 14px rgba(232,201,106,.6);animation:reserve-pulse 1.1s ease-in-out infinite}
 @keyframes reserve-pulse{0%,100%{box-shadow:0 0 0 2px var(--gold-light),0 0 8px rgba(232,201,106,.45)}50%{box-shadow:0 0 0 2px var(--gold-light),0 0 18px rgba(232,201,106,.85)}}
 /* Matte gradient + drop shadow, NO ring: a same-hue ring is lighter than the vivid bottom
@@ -10,7 +12,7 @@
 /* ...and a deep, soft drop shadow plus a shaded underside, so a gem SITS on the table
    rather than being printed on it. */
 .gem-token{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Cinzel','Cinzel Fallback',serif;font-weight:700;font-size:.95rem;background:linear-gradient(180deg,color-mix(in srgb,var(--gc) 80%,#fff),color-mix(in srgb,var(--gc) 86%,#000));box-shadow:0 8px 18px -8px rgba(0,0,0,.9),0 1px 3px rgba(0,0,0,.35),inset 0 -3px 6px rgba(0,0,0,.22);transition:transform .12s}
-.gem-count{font-size:.75rem;color:var(--text-dim);font-family:'Cinzel','Cinzel Fallback',serif}
+.gem-count{font-size:.75rem;color:var(--text);font-family:'Cinzel','Cinzel Fallback',serif}
 
 /* ─── Cards ─────────────────────────────────────────────────────────────── */
 /* overflow-x:auto clips both axes, which would cut off the hover lift / top border

@@ -923,7 +923,9 @@ user found the whole table washed out; emphasis must ADD light, not dim the rest
   CSS animations. Never move it to a per-frame rAF loop: the Hard/Expert tiers
   run a WASM search pool in the same tab. Panels are only just translucent
   (`--or-panel` at .93). At .7-.8 the user found the table faded, and a star
-  behind a label read as a stray full stop.
+  behind a label read as a stray full stop. The lobby, waiting room and loaders
+  use the same sky, fainter and faded out behind the header for that same reason
+  (their old tiled dots showed as a repeating grid).
 - **Typefaces** — Chakra Petch (labels, headings, numbers) and Cormorant
   Garamond (Agent names), SELF-HOSTED in `webapp/public/fonts/` like Cinzel, so
   they work offline and measure the same on CI as on a dev box. `FitName`

@@ -140,7 +140,7 @@ const css = baseCss + lobbyCss + _cssText
 .noble{width:72px;min-height:72px;border-radius:calc(var(--radius) + 3px);background:linear-gradient(165deg,#33291a,#1e1810);border:1px solid rgba(232,201,106,.28);box-shadow:inset 0 1px 0 rgba(255,240,215,.08),0 10px 22px -14px #000;padding:6px;display:flex;flex-direction:column;align-items:center;gap:4px}
 .noble-points{font-family:'Cinzel','Cinzel Fallback',serif;font-size:1rem;font-weight:700;color:var(--gold);background:linear-gradient(180deg,#fbe7a6,#b88d34);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .noble-req{display:flex;flex-direction:column;gap:2px;width:100%}
-.noble-req-row{display:flex;gap:3px;align-items:center;font-size:.65rem;color:var(--text-dim);font-family:'Cinzel','Cinzel Fallback',serif}
+.noble-req-row{display:flex;gap:3px;align-items:center;font-size:.65rem;color:var(--text-soft);font-family:'Cinzel','Cinzel Fallback',serif}
 .noble-req-dot{width:8px;height:8px;border-radius:2px;border:1px solid rgba(255,255,255,.12);flex-shrink:0}
 /* claimer name on a taken noble — absolutely pinned to the bottom so it sits at the
    same height no matter how many requirement rows the noble has (4/4 vs 3/3/3) */
@@ -197,7 +197,7 @@ const css = baseCss + lobbyCss + _cssText
 .player-summary{display:none;flex-wrap:wrap;gap:5px;align-items:center;margin-top:8px}
 .sum-chip{display:inline-flex;align-items:center;gap:3px;font-family:'Cinzel','Cinzel Fallback',serif;font-size:.74rem;font-weight:700;color:var(--text)}
 .sum-dot{width:11px;height:11px;border-radius:50%;border:1px solid rgba(255,255,255,.25);flex-shrink:0}
-.sum-label{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.56rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
+.sum-label{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.64rem;letter-spacing:.06em;text-transform:uppercase;color:var(--text-soft)}
 .sum-div{width:1px;align-self:stretch;min-height:14px;background:var(--border);margin:0 3px}
 .sum-none{color:var(--text-muted);font-size:.74rem}
 .sum-noble{color:var(--gold)}
@@ -427,7 +427,7 @@ const css = baseCss + lobbyCss + _cssText
   /* Vertical gem bank, gems clustered toward the vertical center. */
   .bank-gems{flex-direction:column;align-items:center;flex:1;justify-content:center;gap:calc(var(--card-h) * 0.097)}
   .bank-gems .gem-token{width:calc(var(--card-h) * 0.346)!important;height:calc(var(--card-h) * 0.346)!important;font-size:calc(var(--card-h) * 0.121)!important}
-  .bank-gems .gem-count{font-size:calc(var(--card-h) * 0.091)}
+  .bank-gems .gem-count{font-size:calc(var(--card-h) * 0.1)}
 
   /* Drop the Gem Bank + Players labels on desktop (the Log label stays). */
   .bank-panel .panel-title{display:none}
