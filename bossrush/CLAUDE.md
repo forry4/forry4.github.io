@@ -164,13 +164,18 @@ thin patterns. **Do not go back to either.** What every one of the six keeps:
 `trios=true` (`NEW_TRIO_SETS`), so a cached older bundle never meets a boss it has no code for.
 
 - **Clockhand** (kind `pendulum`): turning arms of shots, tick-tock volleys left and right
-  of you, hour rings. The clock STOPS: every shot hangs, then runs backwards into it.
+  of you, hour rings. The clock STOPS: every shot hangs, then weaves back into it, more come
+  back out of the walls, and once all of it is home it BURSTS (owner, 2026-12-23: the plain
+  rewind was "a free damage phase").
   Phase two: arms both ways.
 - **Duelist**: odd and even fans, a circle of drawn knives that leave one at a time at you,
-  knives that curve out and back, and a marked lunge that leaves knives hanging in its wake.
+  knives that curve out and back, and a marked lunge that throws knives square off both sides from every notch on its line
+  as it passes (owner, 2026-12-23), leaves more hanging in its wake and lands in a ring.
   A lunge that hits nobody puts it off balance (x1.5 for 1.7 s). Phase two: three in a chain.
-- **Hourglass**: sand drizzles in a loose grid, then pours in curtains with a winding way
-  through; fountains arc up and fall. The glass turns and all the sand falls the other way.
+- **Hourglass**: rain in rows that lean left and right by turns, then spouts that run back
+  and forth along the wall; clods drop on your column and burst at your height; fountains
+  arc up and fall. **No column may be safe** (owner, 2026-12-23: its old curtain left a gap
+  you could stand in unhurt); a test stands at every column. The glass turns and all the sand falls the other way.
   Phase two: a quarter turn at a time, so from any wall.
 - **Eclipse**: petals that curve and cross, and a moon that circles, firing at you. The sun
   FLARES and only the moon's shadow is safe. Phase two: two moons, which turn back mid-flare.

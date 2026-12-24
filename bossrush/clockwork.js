@@ -20,19 +20,41 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /* ── the Clockhand ────────────────────────────────────────────────────────────
  * Its hands are arms of shots that turn: walk round with them. Tick-tock volleys come
  * left of you, then right, and hour rings roll out behind. THE RULE: every ten seconds
- * the clock STOPS. Every shot hangs where it is, then runs backwards into the clock, and
- * the hands start again the other way. Phase two: hands both ways at once. */
+ * the clock STOPS. Every shot hangs where it is, then weaves backwards into the clock, and
+ * the ones the walls had stopped come back out of the walls. When all of it is home the
+ * clock BURSTS, and the hands start again the other way. (Owner, 2026-12-23: the rewind
+ * was "essentially just a free damage phase".) Phase two: hands both ways at once. */
 export const CLOCK = {
-	run: 420, warn: 60, stop: 50, cycle: 600,
+	run: 420, warn: 60, stop: 40, cycle: 625,
+	home: 140, weave: 0.8, sway: 5,                     // ticks for all of it to get home; how far a shot's heading swings, and its half-swing in steps
+	walls: [18, 24, 26], wallEvery: 24, waves: [3, 4, 4], wallHang: 28,   // the last wave has the least time, so it is the fastest
+	wind: [34, 30, 24],                                  // it ticks at you, faster, while it winds up
+	burst: [[24, 6.2], [24, 4.6], [20, 3.2]],           // rings and their speeds, all at once
 	arms: [4, 3, 3], every: [8, 11, 10], turn: [0.075, 0.095, 0.105], speed: [4.6, 5.4, 5.6], dmg: 12,
-	beat: [48, 42, 34], hour: [110, 84, 66], hourN: [20, 20, 22], back: 1.25, home: 110,
+	beat: [48, 42, 34], hour: [110, 84, 66], hourN: [20, 20, 22],
 };
+
+/* Send a shot weaving back to the clock, there in `ticks`. Its heading swings either side
+ * of the way home (`way` says which first), which costs it some of its speed. */
+function rewind(st, art, b, e, hang, ticks, way) {
+	const dx = e.x - b.x, dy = e.y - b.y, k = 60 / ticks / 0.9, a = way * CLOCK.weave, c = art.dcos(a), s = art.dsin(a);
+	b.turns = 0;
+	hold(b, hang, (dx * c - dy * s) * k, (dx * s + dy * c) * k);
+	Object.assign(b, { air: 0, turns: 99, spin: -way * 2 * CLOCK.weave / CLOCK.sway, sway: CLOCK.sway, gx: 0, gy: 0, home: 1, hx: e.x, hy: e.y, life: Math.ceil(ticks) });
+}
+
+/* A short volley to one side of you, then the other. */
+function tick(st, art, e, k) {
+	k.tock = 1 - k.tock;
+	const p = art.target(st, e), [ux, uy] = art.aimFrom(e, p), side = k.tock ? 1.1 : -1.1;
+	volley(st, art, "crypt:tick", e, { x: p.x - uy * side, y: p.y + HIT_DY + ux * side }, 3, 0.15, 6.6, 13);
+}
 
 const pendulum = {
 	hp: 3200,
 	cycle: [CLOCK.cycle, CLOCK.cycle],
 	act(st, art, e, t) {
-		const c = st.crypt, k = c.clock ??= { a: art.rand(st) * TAU, b: 0, dir: 1, tock: 0, stopAt: 0, stopped: 0 };
+		const c = st.crypt, k = c.clock ??= { a: art.rand(st) * TAU, b: 0, dir: 1, tock: 0, stopAt: 0, stopped: 0, burstAt: 0 };
 		const lv = levelOf(st, e), i = lv - 1;
 		if (t === 0) k.stopAt = st.tick + CLOCK.run;
 		if (t < CLOCK.run) {
@@ -44,29 +66,39 @@ const pendulum = {
 					ring(st, art, "crypt:hand2", e, CLOCK.arms[i], k.b, CLOCK.speed[i], CLOCK.dmg);
 				}
 			}
-			if (t % CLOCK.beat[i] === 30) {
-				k.tock = 1 - k.tock;
-				const p = art.target(st, e), [ux, uy] = art.aimFrom(e, p), side = k.tock ? 1.1 : -1.1;
-				volley(st, art, "crypt:tick", e, { x: p.x - uy * side, y: p.y + HIT_DY + ux * side }, 3, 0.15, 6.6, 13);
-			}
+			if (t % CLOCK.beat[i] === 30) tick(st, art, e, k);
 			if (t % CLOCK.hour[i] === 50) ring(st, art, "crypt:chime", e, CLOCK.hourN[i], art.rand(st) * TAU, 3, 16, { r: 0.24, life: 420 });
 		}
 		if (t === CLOCK.run) {                                             // it stops, and then time runs back
+			let way = 1;
 			k.stopped = st.tick; k.dir = -k.dir;
 			for (const b of st.bullets) {
 				if (b.owner !== "e") continue;
-				// Back a quarter faster than it came, and home before the hands start again.
-				const far = Math.sqrt(sq(b.x - e.x) + sq(b.y - e.y)), speed = Math.sqrt(sq(b.vx) + sq(b.vy)) || 1;
-				const k = Math.max(CLOCK.back, far / speed * 60 / CLOCK.home);
-				hold(b, CLOCK.stop, -b.vx * k, -b.vy * k);
-				Object.assign(b, { home: 1, hx: e.x, hy: e.y, life: 400 });
+				const far = Math.sqrt(sq(b.x - e.x) + sq(b.y - e.y));
+				rewind(st, art, b, e, CLOCK.stop, Math.max(20, Math.min(CLOCK.home, far / 6 * 60)), way = -way);
 			}
+			k.burstAt = st.tick + CLOCK.stop + CLOCK.home;
+		}
+		const w = t - CLOCK.run;
+		if (w >= 0 && w % CLOCK.wallEvery === 0 && w / CLOCK.wallEvery < CLOCK.waves[i]) {   // and out of the walls
+			const n = CLOCK.walls[i], from = art.rand(st) * TAU, z = c.bounds;
+			for (let j = 0; j < n; j++) {
+				const a = from + j * TAU / n, ux = art.dcos(a), uy = art.dsin(a);
+				const far = Math.min(ux ? ((ux > 0 ? z.x1 : z.x0) - e.x) / ux : 1e9, uy ? ((uy > 0 ? z.y1 : z.y0) - e.y) / uy : 1e9) - 0.4;
+				shot(st, art, "crypt:rewind", e.x + ux * far, e.y + uy * far, a, 1, CLOCK.dmg);
+				rewind(st, art, st.bullets[st.bullets.length - 1], e, CLOCK.wallHang, CLOCK.stop + CLOCK.home - w - CLOCK.wallHang, j % 2 ? 1 : -1);
+			}
+		}
+		if (w > CLOCK.stop && w < CLOCK.stop + CLOCK.home && (w - CLOCK.stop) % CLOCK.wind[i] === 0) tick(st, art, e, k);
+		if (w === CLOCK.stop + CLOCK.home) {                               // all of it home: out it comes
+			const a = art.rand(st) * TAU;
+			CLOCK.burst.forEach(([n, speed], j) => { if (j < lv + 1) ring(st, art, "crypt:burst", e, n, a + j * TAU / n / 2, speed, 14, { r: 0.18 }); });
 		}
 	},
 	hint(st) {
 		const k = st.crypt.clock, left = k ? k.stopAt - st.tick : 1e9;
 		if (left > 0 && left <= CLOCK.warn) return "The clock is about to stop";
-		return left <= 0 && left > -CLOCK.stop - 100 ? "Its shots run backwards" : null;
+		return left <= 0 && k.burstAt > st.tick ? "Its shots run back, then burst" : null;
 	},
 };
 
@@ -74,16 +106,26 @@ const pendulum = {
  * It stalks you. A flurry of fans, odd then even: step off the line, then stand on it.
  * A circle of knives drawn round it that leave one after another, each at you. A ring of
  * knives that curves out and comes back. And the lunge, along a marked line,
- * which leaves knives hanging in its wake that fly out to both sides. THE RULE: a lunge
+ * which throws knives square off both sides as it passes, from every notch on that line,
+ * leaves more hanging between them that cross behind it, and lands in a ring of knives
+ * (owner, 2026-12-23: the dash was "too easy to avoid"). THE RULE: a lunge
  * that hits nobody leaves it off balance, and it takes half as much again. Phase two:
  * three lunges in a chain, and two rings of knives that cross. */
 export const DUEL = {
 	warn: 48, chainWarn: 34, dash: 14, past: 2, dmg: 22, pad: 1.3, chain: [1, 3, 3],
 	stagger: 100, takes: 1.5, walk: 1.7, near: 3.6,
-	wakeEvery: 2, wakeHang: 26, wakeSpeed: 5, wakeDmg: 12,
+	notch: 1.25, sideSpeed: 6.4, wakeHang: 20, wakeSpeed: 5, wakeLean: 0.3, wakeDmg: 12, land: [10, 12, 14],
 	flurry: [16, 14, 12], knives: [16, 14, 16], knifeSpeed: 8, knifeTurns: 23, knifeSpin: 0.067,
 	drawn: [10, 12, 14], drawHalt: 18, drawHang: 40, drawGap: 5, pulse: [76, 64, 52], pulseN: [13, 14, 15],
 };
+
+/* How far along a lunge its notches are: a knife goes out each side of every one. The
+ * drawing marks them on the warned line, so you can see where to stand. */
+export function notches(l) {
+	const len = Math.sqrt(sq(l.toX - l.fromX) + sq(l.toY - l.fromY)), at = [];
+	for (let d = DUEL.notch / 2; d < len; d += DUEL.notch) at.push(d);
+	return at;
+}
 
 function planLunge(st, art, e, warn) {
 	const b = st.crypt.bounds, p = art.target(st, e), [ux, uy] = art.aimFrom(e, p);
@@ -149,11 +191,23 @@ const duelist = {
 		const step = st.tick - s.start + 1, k = Math.min(1, step / DUEL.dash);
 		const dx = s.toX - s.fromX, dy = s.toY - s.fromY, len = Math.sqrt(dx * dx + dy * dy) || 1;
 		e.x = s.fromX + dx * k; e.y = s.fromY + dy * k;
-		if (step % DUEL.wakeEvery === 0) for (const side of [1, -1]) {   // knives left hanging in its wake
-			st.src = "crypt:wake";
-			art.shoot(st, "e", e.x, e.y, 0, 0, DUEL.wakeDmg, 0.16, 260);
-			hold(st.bullets[st.bullets.length - 1], DUEL.wakeHang + DUEL.dash - step,
-				-dy / len * side * DUEL.wakeSpeed, dx / len * side * DUEL.wakeSpeed);
+		const ux = dx / len, uy = dy / len, lean = levelOf(st, e) > 1 ? [DUEL.wakeLean, -DUEL.wakeLean] : [DUEL.wakeLean];
+		for (const at of notches(s)) for (const side of [1, -1]) {
+			const passed = (d) => d <= len * k && d > len * (step - 1) / DUEL.dash;
+			const nx = -uy * side, ny = ux * side;
+			if (passed(at)) {
+				st.src = "crypt:side";
+				const x = s.fromX + ux * at + nx * 0.4, y = s.fromY + uy * at + ny * 0.4;
+				art.shootAt(st, "e", x, y, x + nx, y + ny, DUEL.sideSpeed, DUEL.wakeDmg, 0.16, 220);
+			}
+			const mid = at + DUEL.notch / 2;                               // between two notches: knives that wait, then cross
+			if (passed(mid)) for (const q of lean) {
+				const c1 = art.dcos(q), s1 = art.dsin(q);
+				st.src = "crypt:wake";
+				art.shoot(st, "e", s.fromX + ux * mid, s.fromY + uy * mid, 0, 0, DUEL.wakeDmg, 0.16, 260);
+				hold(st.bullets[st.bullets.length - 1], DUEL.wakeHang + DUEL.dash - step,
+					(nx * c1 - ny * s1) * DUEL.wakeSpeed, (nx * s1 + ny * c1) * DUEL.wakeSpeed);
+			}
 		}
 		const was = st.active;
 		for (const i of art.livingIdx(st)) {
@@ -165,6 +219,7 @@ const duelist = {
 		art.useHero(st, was);
 		if (k < 1) return;
 		d.dash = null;
+		ring(st, art, "crypt:side", e, DUEL.land[levelOf(st, e) - 1], art.rand(st) * TAU, 4.4, DUEL.wakeDmg);   // it lands
 		if (--d.left > 0) planLunge(st, art, e, DUEL.chainWarn);
 		else if (d.missed) d.staggerUntil = st.tick + DUEL.stagger;
 	},
@@ -178,57 +233,66 @@ const duelist = {
 };
 
 /* ── the Hourglass ────────────────────────────────────────────────────────────
- * Everything falls. Sand drizzles across the whole room in a loose grid, then pours in
- * thick curtains with one winding way through, and the boss throws fountains that arc up
- * and come down. THE RULE: the glass turns over. Three quarters of a second of warning,
- * the sand in the air hangs, and then all of it falls the other way. Phase two turns it a
- * quarter at a time, so the sand can come from any wall. */
+ * Everything falls, and nothing falls straight: NO COLUMN IS EVER SAFE (owner, 2026-12-23:
+ * its curtain used to leave a way through that you could simply stand in). Sand rains in
+ * rows that lean left and right by turns, so two slants weave across the room. Then it
+ * pours from spouts that run back and forth along the wall, each laying a slanting string
+ * of sand to slip through. All the while clods drop on the column you are in and burst at
+ * your height, and the boss throws fountains that arc up and come down. THE RULE: the
+ * glass turns over. A second of warning, the sand in the air hangs, and then all of it
+ * falls the other way. Phase two turns it a quarter at a time, so from any wall. */
 export const SAND = {
-	cycle: [640, 560], drizzle: [330, 270], turnAt: [580, 500], warn: 60, hang: 40,
-	grid: [1.7, 1.6, 1.5], gridEvery: [32, 30, 27], speed: [3.2, 3.5, 3.8], dmg: 12,
-	slot: 0.72, gap: [4, 4, 4], curtainEvery: [40, 38, 35], wander: 2, reach: 4.5,
+	cycle: [640, 560], rain: [330, 270], turnAt: [580, 500], warn: 60, hang: 40,
+	grid: [1.8, 1.7, 1.6], gridEvery: [34, 32, 29], speed: [3.2, 3.5, 3.8], dmg: 12, lean: 0.38,
+	spouts: [2, 3, 3], grainEvery: [15, 14, 12], run: [4.2, 4.6, 5],      // the spouts' own speed along the wall
+	clodEvery: [100, 88, 70], clodN: [1, 2, 3], clodSpeed: 4.6, burst: [7, 8, 8],
 	jet: [64, 60, 46], jetN: [5, 7, 7], pull: 0.45, aim: [70, 62, 50],
 };
 /* Which way sand falls: down, left, up, right. One quarter turn is (x, y) -> (-y, x). */
 export const FALLS = [[0, 1], [-1, 0], [0, -1], [1, 0]];
 function quarter(x, y, n) { for (; n > 0; n--) [x, y] = [-y, x]; return [x, y]; }
 
-/* One row of sand from the wall it falls from, at each `u` along that wall. */
-function row(st, art, s, us, speed) {
+/* One grain from the wall the sand falls from, at `u` along it, leaning `lean` sideways. */
+function grain(st, art, s, u, lean, speed, src = "crypt:sand", r = 0.16) {
 	const b = st.crypt.bounds, [fx, fy] = FALLS[s.g];
-	const life = Math.ceil((fx ? b.x1 - b.x0 : b.y1 - b.y0) / speed * 60) + 10;
-	for (const u of us) {
-		const x = fx ? (fx > 0 ? b.x0 : b.x1) + fx * 0.25 : u, y = fy ? (fy > 0 ? b.y0 : b.y1) + fy * 0.25 : u;
-		st.src = "crypt:sand";
-		art.shootAt(st, "e", x, y, x + fx, y + fy, speed, SAND.dmg, 0.16, life);
-	}
+	const x = fx ? (fx > 0 ? b.x0 : b.x1) + fx * 0.25 : u, y = fy ? (fy > 0 ? b.y0 : b.y1) + fy * 0.25 : u;
+	const life = Math.ceil((fx ? b.x1 - b.x0 : b.y1 - b.y0) * (1 + Math.abs(lean)) / speed * 60) + 10;
+	st.src = src;
+	art.shootAt(st, "e", x, y, x + fx + (fy ? lean : 0), y + fy + (fx ? lean : 0), speed, SAND.dmg, r, life);
+	return st.bullets[st.bullets.length - 1];
 }
 
 const hourglass = {
 	hp: 3200,
 	cycle: SAND.cycle,
 	act(st, art, e, t) {
-		const c = st.crypt, s = c.sand ??= { g: 0, to: 0, turnAt: 0, from: 0, rows: 0, way: null };
+		const c = st.crypt, s = c.sand ??= { g: 0, to: 0, turnAt: 0, from: 0, rows: 0, pour: 0 };
 		const lv = levelOf(st, e), i = lv - 1, ph = lv > 1 ? 1 : 0, b = c.bounds;
-		const across = FALLS[s.g][1] !== 0, lo = across ? b.x0 : b.y0, hi = across ? b.x1 : b.y1, mid = across ? e.x : e.y;
-		if (t < SAND.drizzle[ph]) {
-			s.way = null;
-			if (t % SAND.gridEvery[i] === 0) {                             // the drizzle: a loose grid, every row offset
-				const us = [], g = SAND.grid[i];
-				for (let u = lo + 0.3 + (s.rows++ % 2 ? g / 2 : 0); u < hi - 0.2; u += g) us.push(u);
-				row(st, art, s, us, SAND.speed[i]);
+		const across = FALLS[s.g][1] !== 0, lo = (across ? b.x0 : b.y0) + 0.3, hi = (across ? b.x1 : b.y1) - 0.3;
+		const pouring = t < SAND.turnAt[ph] - SAND.warn;
+		if (t < SAND.rain[ph]) {
+			if (t % SAND.gridEvery[i] === 0) {                             // the rain: every other row leans the other way
+				const g = SAND.grid[i], lean = s.rows++ % 2 ? SAND.lean : -SAND.lean;
+				for (let u = lo + art.rand(st) * g; u < hi; u += g) grain(st, art, s, u, lean, SAND.speed[i]);
 			}
-		} else if (t < SAND.turnAt[ph] - SAND.warn && (t - SAND.drizzle[ph]) % SAND.curtainEvery[i] === 0) {
-			// The curtain: solid but for a way through that winds a step or two each row,
-			// and never strays out of shooting range of the boss.
-			const p = art.target(st, e), slots = Math.floor((hi - lo - 0.6) / SAND.slot) + 1, w = SAND.gap[i];
-			const min = Math.max(0, Math.ceil((mid - SAND.reach - lo) / SAND.slot)), max = Math.min(slots - w, Math.floor((mid + SAND.reach - lo) / SAND.slot) - w);
-			const near = s.way ?? Math.round(((across ? p.x : p.y) - lo - 0.3) / SAND.slot - (w - 1) / 2);
-			const step = s.way === null ? 0 : Math.floor(art.rand(st) * (2 * SAND.wander + 1)) - SAND.wander;
-			s.way = clamp(near + step, min, max);
-			const us = [];
-			for (let k = 0; k < slots; k++) if (k < s.way || k >= s.way + w) us.push(lo + 0.3 + k * SAND.slot);
-			row(st, art, s, us, SAND.speed[i]);
+			s.pour = 0;
+		} else if (pouring && (t - SAND.rain[ph]) % SAND.grainEvery[i] === 0) {
+			// The spouts, evenly spread and all running the same way, there and back again.
+			const wide = hi - lo, n = SAND.spouts[i];
+			if (!s.pour) s.pour = 1 + art.rand(st) * 2 * wide;
+			s.pour += SAND.run[i] * SAND.grainEvery[i] / 60;
+			for (let k = 0; k < n; k++) {
+				const q = (s.pour + k * 2 * wide / n) % (2 * wide);
+				grain(st, art, s, q < wide ? lo + q : hi - (q - wide), 0, SAND.speed[i] + 0.4);
+			}
+		}
+		if (pouring && t % SAND.clodEvery[i] === 40) {                     // clods, on your column first, then beside it
+			const p = art.target(st, e), [fx, fy] = FALLS[s.g], n = SAND.clodN[i];
+			const depth = fx ? (fx > 0 ? p.x - b.x0 : b.x1 - p.x) : fy > 0 ? p.y - b.y0 : b.y1 - p.y;
+			for (let k = 0; k < n; k++) {
+				const u = clamp((across ? p.x : p.y) + [0, 3.2, -3.2][k], lo, hi);
+				grain(st, art, s, u, 0, SAND.clodSpeed, "crypt:clod", 0.32).burstIn = Math.max(20, Math.round((depth - 0.25) / SAND.clodSpeed * 60));
+			}
 		}
 		if (t < SAND.turnAt[ph] - 20) {
 			const [fx, fy] = FALLS[s.g];
@@ -249,13 +313,21 @@ const hourglass = {
 		}
 		if (t === SAND.turnAt[ph]) {
 			const n = (s.to - s.g + 4) % 4;
-			s.g = s.to; s.way = null;
+			s.g = s.to;
 			for (const o of st.bullets) {
-				if (o.owner !== "e" || (o.src !== "crypt:sand" && o.src !== "crypt:jet")) continue;
+				if (o.owner !== "e" || !["crypt:sand", "crypt:jet", "crypt:clod"].includes(o.src)) continue;
 				const [x, y] = quarter(o.vx, o.vy, n), [gx, gy] = quarter(o.gx || 0, o.gy || 0, n);
 				hold(o, SAND.hang, x, y);
 				Object.assign(o, { life: 420 }, o.turns ? { gx, gy } : null);
 			}
+		}
+	},
+	hazards(st, art, e) {                                               // a clod bursts when its time is up
+		const n = SAND.burst[levelOf(st, e) - 1];
+		for (const o of st.bullets.filter((o) => o.src === "crypt:clod" && !(o.hang > 0))) {
+			if (--o.burstIn > 0) continue;
+			o.life = 0;
+			ring(st, art, "crypt:grit", o, n, art.rand(st) * TAU, 3.2, SAND.dmg, { r: 0.16, life: 130 });
 		}
 	},
 	hint(st) {

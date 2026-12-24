@@ -84,7 +84,7 @@ test("every boss can be hurt at any moment of its cycle", () => {
 	}
 });
 
-test("the Clockhand's clock stops: every shot hangs, then runs back into it", () => {
+test("the Clockhand's clock stops: every shot hangs, weaves back into it, and it bursts", () => {
 	const { st, boss } = fight("pendulum");
 	toAge(st, CLOCK.run - 1);
 	step(st, {});
@@ -92,12 +92,18 @@ test("the Clockhand's clock stops: every shot hangs, then runs back into it", ()
 	assert(air.length > 40);
 	hold(st, CLOCK.stop - 5);
 	const still = air.filter((b, i) => st.bullets.includes(b) && b.x === was[i][0] && b.y === was[i][1]);
-	assert.equal(still.length, foes(st).length, "nothing moves and nothing new is fired");
+	assert.equal(still.length, foes(st).filter((b) => b.src !== "crypt:rewind").length, "nothing that was in the air moves");
+	assert(foes(st, "crypt:rewind").length >= CLOCK.walls[0], "more come back out of the walls");
 	const far = (b) => Math.hypot(b.x - boss.x, b.y - boss.y), out = still.map(far);
 	hold(st, 20);
 	still.forEach((b, i) => { if (st.bullets.includes(b)) assert(far(b) < out[i], "back toward the clock"); });
-	toAge(st, CLOCK.cycle - 1);
-	assert.equal(foes(st).length, 0, "and they are gone when it starts again");
+	const weaver = foes(st, "crypt:rewind").find((b) => !(b.hang > 0)), side = [];
+	for (let i = 0; i < 60; i++) { step(st, {}); side.push(Math.sign(weaver.vx * (boss.y - weaver.y) - weaver.vy * (boss.x - weaver.x))); }
+	assert(side.includes(1) && side.includes(-1), "to one side of the way home, then the other");
+	toAge(st, CLOCK.run + CLOCK.stop + CLOCK.home - 1);
+	assert.equal(foes(st).filter((b) => b.src !== "crypt:tick").length, 0, "all of it is home");
+	step(st, {});
+	assert.equal(foes(st, "crypt:burst").length, CLOCK.burst[0][0] + CLOCK.burst[1][0], "and out it bursts");
 });
 
 test("a Duelist lunge that misses leaves it off balance; one that hits does not", () => {
@@ -109,6 +115,8 @@ test("a Duelist lunge that misses leaves it off balance; one that hits does not"
 		if (dodge) Object.assign(st.p, { x: l.fromX + nx / n * 4, y: l.fromY + ny / n * 4 });
 		hold(st, DUEL.warn + 4);
 		assert(foes(st, "crypt:wake").some((b) => b.hang > 0), "knives hang in its wake");
+		const sides = foes(st, "crypt:side"), lx = l.toX - l.fromX, ly = l.toY - l.fromY;
+		assert(sides.length >= 2 && sides.every((b) => Math.abs(b.vx * lx + b.vy * ly) < 1e-6), "and more fly square off its line while it dashes");
 		hold(st, DUEL.dash);
 		assert.equal(d().staggerUntil > st.tick, dodge);
 		const before = boss.hp;
@@ -129,25 +137,31 @@ test("the Duelist's drawn knives leave one at a time, each at you", () => {
 	assert(Math.abs(dx * knives[0].vy - dy * knives[0].vx) < 0.05 * Math.hypot(dx, dy) * 7.5 && dx * knives[0].vx + dy * knives[0].vy > 0);
 });
 
-test("the Hourglass's curtain always has a way through, and the glass turns the sand", () => {
-	for (const make of [fight, phaseTwo]) {
-		const { st } = make("hourglass"), two = st.crypt.phase2 ? 1 : 0, b = st.crypt.bounds;
-		for (let cycle = 0; cycle < 3; cycle++) {
-			let rows = 0;
-			until(st, () => st.crypt.age === SAND.drizzle[two] - 1);
-			const seen = new Set(st.bullets);
-			while (st.crypt.age < SAND.turnAt[two] - SAND.warn) {
+test("no column is safe from the Hourglass: standing still is hit in the rain and in the pour", () => {
+	for (const half of [0, 1]) for (const make of [fight, phaseTwo]) {
+		for (let x = 3; x <= 21; x += 1.5) {
+			const { st } = make("hourglass", { dmg: 1 }), two = st.crypt.phase2 ? 1 : 0;
+			const spent = [0, 0];
+			for (let i = 0; i < 3 * SAND.cycle[two]; i++) {
+				st.p.x = x; st.p.y = 12.5; st.p.hp = st.stats.maxHp;
 				step(st, {});
-				const fresh = foes(st, "crypt:sand").filter((o) => !seen.has(o));
-				fresh.forEach((o) => seen.add(o));
-				if (!fresh.length) continue;
-				rows++;
-				const across = FALLS[st.crypt.sand.g][1] !== 0, us = fresh.map((o) => (across ? o.x : o.y)).sort((p, q) => p - q);
-				const ends = [across ? b.x0 : b.y0, ...us, across ? b.x1 : b.y1], gaps = ends.slice(1).map((u, i) => u - ends[i]);
-				assert.equal(gaps.filter((g) => g > 1.5).length, 1, "one way through");
-				assert(Math.max(...gaps) > 2.5, "wide enough to stand in");
+				spent[st.crypt.age < SAND.rain[two] ? 0 : 1] += st.events.filter((v) => v.type === "damage").length;
 			}
-			assert(rows >= 4);
+			assert(spent[half] >= 3, `x ${x}, ${half ? "pour" : "rain"}, phase ${two + 1}: ${spent[half]} hits`);
+		}
+	}
+});
+
+test("a clod bursts at the height it was dropped at, and the glass turns all the sand", () => {
+	for (const make of [fight, phaseTwo]) {
+		const { st } = make("hourglass"), two = st.crypt.phase2 ? 1 : 0;
+		until(st, () => foes(st, "crypt:clod").length > 0);
+		const { x, y } = st.p, us = foes(st, "crypt:clod").map((o) => o.x);
+		assert(Math.abs(us[0] - x) < 0.01, "on the hero's column");
+		st.p.x = x < 6.5 ? x + 1.6 : x - 1.6;                         // step out from under it
+		until(st, () => foes(st, "crypt:grit").length > 0);
+		assert(foes(st, "crypt:grit").every((o) => Math.abs(o.y - y) < 0.6 && us.some((u) => Math.abs(o.x - u) < 0.6)));
+		for (let cycle = 0; cycle < 3; cycle++) {
 			until(st, () => st.crypt.age === SAND.turnAt[two] - 1);
 			const from = st.crypt.sand.g, to = st.crypt.sand.to;
 			assert.equal((to - from + 4) % 2, two, "over in phase one, a quarter turn in phase two");

@@ -6,6 +6,7 @@
  * co-op's prediction copies shots one level deep (prediction.js).
  *   air                  ticks flown so far
  *   spin, gx, gy, turns  every STEP ticks, `turns` times: turn by `spin`, add (gx, gy)
+ *   sway                 with `spin`: turn the other way every `sway` steps, so it weaves
  *   halt, hang, nx, ny   after `halt` ticks stop, hang for `hang`, leave at (nx, ny)
  *   home, hx, hy         vanish on getting back to (hx, hy)
  * FILMS STAY SMALL because a film stores nothing for a number that keeps moving as it
@@ -27,7 +28,8 @@ export function steer(b, travel, dsin, dcos) {
 	const steps = Math.floor(b.air / STEP);
 	b.air += travel;
 	if (steps < b.turns && Math.floor(b.air / STEP) > steps) {
-		const c = b.spin ? dcos(b.spin) : 1, s = b.spin ? dsin(b.spin) : 0, { vx, vy } = b;
+		const spin = b.sway && Math.floor(steps / b.sway) % 2 ? -b.spin : b.spin;
+		const c = spin ? dcos(spin) : 1, s = spin ? dsin(spin) : 0, { vx, vy } = b;
 		b.vx = vx * c - vy * s + (b.gx || 0);
 		b.vy = vx * s + vy * c + (b.gy || 0);
 	}

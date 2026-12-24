@@ -2,7 +2,7 @@
  * floor under the shots, their props, and the bosses whose sprite has a moving part. Drawing only: nothing here is in
  * the lockstep, so Math's trigonometry is fine. `sx`/`sy` turn tiles into screen pixels;
  * `px` is a tile. Keep fills small and thin: the shots already cover a lot of screen. */
-import { CLOCK, DUEL, FALLS, SAND } from "./clockwork.js";
+import { CLOCK, DUEL, FALLS, SAND, notches } from "./clockwork.js";
 import { STONES, SUN, images, moonsOf } from "./eclipse.js";
 import { bossSprite, drawBossSprite } from "./bossSprites.js";
 
@@ -22,6 +22,10 @@ function drawClock(g, st, sx, sy, px, e) {
 	hoop(g, X, Y, R, stopped ? "rgba(238,244,255,.8)" : "rgba(201,212,230,.28)", Math.max(1.5, px * 0.05));
 	for (let i = 0; i < 12; i++) disc(g, X + Math.cos(i * TAU / 12) * R, Y + Math.sin(i * TAU / 12) * R, px * (i % 3 ? 0.06 : 0.1), "rgba(201,212,230,.5)");
 	if (left > 0 && left <= CLOCK.warn) hoop(g, X, Y, R, "#ffe9a8", px * 0.14, -TAU / 4, -TAU / 4 + TAU * (1 - left / CLOCK.warn));   // it closes, and the clock stops
+	if (k.burstAt > st.tick && k.stopped) {                          // winding up: it closes on the clock, and bursts
+		const q = 1 - (k.burstAt - st.tick) / (CLOCK.stop + CLOCK.home);
+		hoop(g, X, Y, (3.6 - 2.4 * q) * px, `rgba(255,224,138,${0.15 + 0.75 * q})`, px * (0.05 + 0.1 * q));
+	}
 	if (stopped) {
 		const q = (st.tick - k.stopped) / CLOCK.stop;
 		if (q < 0.5) hoop(g, X, Y, R * (1 + 6 * q), `rgba(238,244,255,${0.6 - 1.2 * q})`, px * 0.08);
@@ -37,6 +41,14 @@ function drawDuel(g, st, sx, sy, px, e) {
 		g.beginPath(); g.moveTo(sx(l.fromX), sy(l.fromY)); g.lineTo(sx(l.toX), sy(l.toY)); g.stroke();
 		g.strokeStyle = "#ffd0c4"; g.lineWidth = Math.max(1.5, px * 0.05); g.stroke();
 		g.lineCap = "butt";
+		const dx = l.toX - l.fromX, dy = l.toY - l.fromY, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+		g.strokeStyle = `rgba(255,95,122,${0.35 + 0.5 * k})`; g.lineWidth = Math.max(2, px * 0.09);
+		g.beginPath();                                             // the notches: a knife goes out each side of every one
+		for (const d of notches(l)) for (const side of [1, -1]) {
+			const x = l.fromX + ux * d - uy * side * 1.05, y = l.fromY + uy * d + ux * side * 1.05;
+			g.moveTo(sx(x), sy(y)); g.lineTo(sx(x - uy * side * 0.7), sy(y + ux * side * 0.7));
+		}
+		g.stroke();
 	}
 	if (d?.staggerUntil > st.tick) {                               // off balance: how long is left, and dazed stars
 		const X = sx(e.x), Y = sy(e.y);
