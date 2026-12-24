@@ -73,3 +73,26 @@ def test_a_run_from_before_the_order_was_kept_meets_the_lowest_floor(rush):
         rush.clear(run["run_id"], 1)
     rush.clock[0] += 0.2
     assert rush.clear(run["run_id"], 1)["cleared"] == 1
+
+
+def test_the_new_trios_are_the_owners_and_only_for_a_page_that_knows_them(tmp_path, monkeypatch):
+    """The Clockwork and Eclipse Trios (2026-11-30) start in development: listed for the
+    site owner alone, and only to a page that asks with trios=true (a cached older page
+    has no code for their bosses). Everyone else is refused them outright."""
+    monkeypatch.setattr(api, "_is_owner", lambda conn, user: user["name"] == "Wren")
+    app = FastAPI()
+    api.setup_boss_rush(app, lambda: _Conn(sqlite3.connect(tmp_path / "runs.db")),
+                        lambda token: {"id": 7, "name": "Wren"} if token == "wren" else None, lambda: None)
+    ep = {route.path: route.endpoint for route in app.routes if route.path.startswith("/bossrush")}
+    listed = lambda **k: [s["id"] for s in ep["/bossrush/sets"](crypt=True, **k)["sets"]]
+    assert "clockwork-trio" not in listed(token=None, trios=True)
+    assert "clockwork-trio" not in listed(token="wren")                 # an old page, even the owner's
+    owner = {s["id"]: s for s in ep["/bossrush/sets"](crypt=True, trios=True, token="wren")["sets"]}
+    assert owner["clockwork-trio"]["playable"] and owner["eclipse-trio"]["playable"]
+    assert owner["eclipse-trio"]["bosses"] == ["The Eclipse", "The Mirror", "The Collector"]
+    request = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"))
+    with pytest.raises(HTTPException) as hidden:
+        ep["/bossrush/runs"](api.StartIn(character="ranger", set_id="eclipse-trio"), request, None)
+    assert hidden.value.status_code == 404
+    run = ep["/bossrush/runs"](api.StartIn(character="ranger", set_id="clockwork-trio"), request, "wren")
+    assert {s["boss_kind"] for s in run["stages"]} == {"pendulum", "duelist", "hourglass"}

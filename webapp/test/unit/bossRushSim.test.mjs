@@ -23,7 +23,8 @@ function advance(st, until, input = () => ({})) {
 const aimAt = (st, boss) => ({ fire: true, ax: boss.x - st.p.x, ay: boss.y - st.p.y });
 
 test("every boss has a full second between the seal and its attack schedule", () => {
-	for (const kind of ["tidewarden", "breach", "pyre", "orrery", "glassweaver", "cantor", "warden", "bellkeeper", "cinderwake"]) {
+	for (const kind of ["tidewarden", "breach", "pyre", "orrery", "glassweaver", "cantor", "warden", "bellkeeper", "cinderwake",
+		"pendulum", "duelist", "hourglass", "eclipse", "mirror", "collector"]) {
 		const st = encounter(kind);
 		const [boss] = st.enemies;
 		step(st, {});

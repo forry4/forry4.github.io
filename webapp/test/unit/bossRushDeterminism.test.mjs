@@ -7,7 +7,7 @@ import test from "node:test";
 // are not rounded alike by every engine, so the fight code must not use them: the
 // trig goes through dsin/dcos/rotate, a length through Math.sqrt, a square through
 // sq(). `**` is Math.pow. Comments are stripped first: the files explain the rule.
-const FIGHT = ["sim.js", "crypt.js"];
+const FIGHT = ["sim.js", "motion.js", "crypt.js", "clockwork.js", "eclipse.js", "hurtbox.js"];
 const BANNED = /Math\.(sin|cos|tan|asin|acos|atan2?|sinh|cosh|tanh|hypot|exp|expm1|pow|log|log2|log10|log1p|cbrt|random)\b|\*\*/g;
 
 const code = (file) => readFileSync(new URL(`../../../bossrush/${file}`, import.meta.url), "utf8")

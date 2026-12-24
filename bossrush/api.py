@@ -49,8 +49,12 @@ _film_uploads = SlidingWindowLimiter(max_hits=10, window_seconds=60 * 60)
 # its fights are never shorter. A real fight also includes walking to the portal.
 # An honest run only meets it when the entry reached the server late (a dropped
 # connection held it back), and that fight could not be timed anyway.
+# The Clockwork and Eclipse Trios (redesigned 2026-12-22), measured in their real arenas by
+# an undying bot standing INSIDE the boss: Simon's whole ring lands there, 6.0 s on each
+# (the other classes take 21-30 s).
 MIN_CLEAR_S = {"tidewarden": 6.0, "breach": 12.0, "pyre": 6.0, "orrery": 12.0, "glassweaver": 6.0,
-               "cantor": 6.0, "warden": 4.5, "bellkeeper": 4.5, "cinderwake": 4.5}
+               "cantor": 6.0, "warden": 4.5, "bellkeeper": 4.5, "cinderwake": 4.5,
+               "pendulum": 3.0, "duelist": 3.0, "hourglass": 3.0, "eclipse": 3.0, "mirror": 3.0, "collector": 3.0}
 # The render gate cuts boss HP to clear three bosses in seconds; it sets this to 0.
 MIN_CLEAR_SCALE = float(os.environ.get("BOSS_RUSH_MIN_CLEAR_SCALE") or 1)
 
@@ -71,7 +75,10 @@ Character = Literal["ranger", "paladin", "diviner", "ninja", "simon"]
 # Sets still being built: listed, played and ranked only for the site owner (owner,
 # 2026-11-21: "hide the lantern trio from anyone but me"). Everyone else never sees
 # them — not greyed out, not at all — and the routes refuse them.
-IN_DEVELOPMENT = {"lantern-trio"}
+IN_DEVELOPMENT = {"lantern-trio", "clockwork-trio", "eclipse-trio"}
+# Sets only a page that knows their bosses may be offered (a cached older bundle would
+# open a fight it has no code for): it asks with `trios=true` (2026-11-30).
+NEW_TRIO_SETS = {"clockwork-trio", "eclipse-trio"}
 
 
 def _is_owner(conn, user) -> bool:
@@ -203,7 +210,7 @@ def setup_boss_rush(app, connect, user_by_session, token_resolver) -> None:
             raise HTTPException(404, "Boss set not found.")
 
     @app.get("/bossrush/sets")
-    def sets(lantern: bool = False, crypt: bool = False, crypt_coop: bool = False,
+    def sets(lantern: bool = False, crypt: bool = False, crypt_coop: bool = False, trios: bool = False,
              token: str | None = Depends(token_resolver)):
         # Older bundles may know the Crypt bosses but still have the old co-op simulation.
         user = session_user(token)
@@ -215,6 +222,7 @@ def setup_boss_rush(app, connect, user_by_session, token_resolver) -> None:
             for set_id, (name, bosses) in BOSS_SETS.items()
             if set_id not in IN_DEVELOPMENT or owner
             if set_id != "crypt-trio" or crypt
+            if set_id not in NEW_TRIO_SETS or trios
         ]}
 
     @app.get("/bossrush/leaderboard")

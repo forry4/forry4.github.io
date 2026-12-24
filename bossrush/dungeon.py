@@ -139,6 +139,14 @@ BOSSES = {
     "orrery-hall": ("The Orrery Hall", "The Orrery", "orrery", ORRERY_HALL),
     "prism-court": ("The Prism Court", "The Glassweaver", "glassweaver", CRYPT_ROOM),
     "hush-vault": ("The Hush Vault", "The Null Cantor", "cantor", CRYPT_ROOM),
+    # The Clockwork Trio and the Eclipse Trio (owner's ask, 2026-11-30): bosses on the
+    # Crypt Trio's framework (bossrush/clockwork.js, bossrush/eclipse.js).
+    "pendulum-hall": ("The Clock Tower", "The Clockhand", "pendulum", CRYPT_ROOM),
+    "dueling-floor": ("The Dueling Floor", "The Duelist", "duelist", CRYPT_ROOM),
+    "sand-vault": ("The Sand Vault", "The Hourglass", "hourglass", CRYPT_ROOM),
+    "umbral-court": ("The Umbral Court", "The Eclipse", "eclipse", CRYPT_ROOM),
+    "glass-hall": ("The Hall of Glass", "The Mirror", "mirror", CRYPT_ROOM),
+    "reliquary": ("The Reliquary", "The Collector", "collector", CRYPT_ROOM),
 }
 
 
@@ -147,6 +155,8 @@ BOSS_SETS = {
     DEFAULT_BOSS_SET: ("Rift Trio", ("shallows", "fracture", "ashen")),
     "lantern-trio": ("Lantern Trio", ("fen", "seal-court", "bell-court")),
     "crypt-trio": ("Crypt Trio", ("orrery-hall", "prism-court", "hush-vault")),
+    "clockwork-trio": ("Clockwork Trio", ("pendulum-hall", "dueling-floor", "sand-vault")),
+    "eclipse-trio": ("Eclipse Trio", ("umbral-court", "glass-hall", "reliquary")),
 }
 
 

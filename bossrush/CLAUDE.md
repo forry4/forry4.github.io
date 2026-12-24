@@ -8,7 +8,11 @@ are opened by the co-op room socket (`coop.py`).
 | File | What it owns |
 |---|---|
 | `sim.js` | the fight: one tick of 1/60 s, `step(state, input)`, every boss |
-| `crypt.js` | the Crypt Trio's attack schedules, telegraphs, and area hits |
+| `crypt.js` | the Crypt Trio's attack schedules, telegraphs, and area hits — and the framework the two newer trios plug into |
+| `clockwork.js` / `eclipse.js` | the Clockwork Trio (Clockhand, Duelist, Hourglass) and the Eclipse Trio (Eclipse, Mirror, Collector) |
+| `motion.js` | how those two trios' shots move (curve, fall, hang, come home), and their pattern helpers |
+| `trioRender.js` | drawing those two trios' floor marks and bodies |
+| `hurtbox.js` | the hero's hitbox, one circle for every attack |
 | `render.js` | drawing a state (live, replay and film alike) |
 | `replay.js` / `film.js` | a run rebuilt from its controls / a run kept as its frames (the boards' replays) |
 | `lockstep.js` | co-op: each seat's controls, tick by tick |
@@ -88,7 +92,7 @@ comes back for the next boss on the recovery margin.
 
 Every attack (shots, the Pyre's arms, round and square mortars, fire pools, the
 Crypt Trio's mines and beams) hits a 0.22-tile circle 0.10 tiles below the hero's
-position: `hitbox.js` (`HIT_R`, `HIT_DY`), read by sim.js and crypt.js. It was the
+position: `hurtbox.js` (`HIT_R`, `HIT_DY`), read by sim.js and crypt.js. It was the
 whole body (`PLAYER_R` 0.32, centred, about 85% of the sprite), so a Null Cantor
 mine that only crossed the top of the hat hit for 19 (owner's report). The new
 circle drops the hat, face and weapons and reaches exactly as low as the body did.
@@ -97,6 +101,12 @@ position, so the walk bounce and facing left (drawing only) never move it. Walls
 doors, pickups, the lantern, room sealing and the Schism's cracks (a tile under the
 hero) keep `PLAYER_R`. No hitbox is drawn (owner, 2026-11-25).
 `bossRushHitbox.test.mjs` pins it for every attack kind, and the hat case.
+**The file is `hurtbox.js`, never `hitbox.js`** (2026-11-30): "HitBox" is an old web
+tracker, so a tracker blocker blocks any request for `hitbox.js`. Under `npm run dev`
+every module is its own request, and Boss Rush failed to load in the owner's browser
+("Failed to fetch dynamically imported module …/BossRush.jsx"); a clean headless browser
+loaded it fine. The production build merges the modules, so the name never reaches the
+live site. Keep module names clear of tracker words.
 
 ## Whole-number damage (owner, 2026-11-28)
 
@@ -135,6 +145,58 @@ Ninja 5, Ranger 4, Mage 3, Simon 2) with the 40% floor. `bossRushWholeDamage.tes
   Rules. It lists the classes as literals (the rules-shape gate reads them as text);
   `bossRushRules.test.mjs` holds them to `CLASS_INFO`. `test_rules_kit_shapes.py` globs
   `bossrush/rules.jsx` beside the games' rules.
+
+## The Clockwork and Eclipse Trios (redesigned 2026-12-22)
+
+Owner: "redesign them with end game darza's dominion and end game rotmg in mind. they
+should have mild mechanics while it being a bullet hell". This is their THIRD design. The
+first was the Crypt Trio's stock attacks plus a gimmick you could wait out ("lame"); the
+second went the other way, all rules (immune unless lit, shots reflected, shields) over
+thin patterns. **Do not go back to either.** What every one of the six keeps:
+- **The pattern is the fight**: two or three layers overlap nearly all the time, one slow
+  one that shapes where you can stand and a faster one aimed at you.
+- **The boss can always be hurt** (but for the phase break). No shields, no reflected shots.
+- **One light rule each**, which changes how you move or pays a bonus.
+- **Three levels**: phase one, phase two, and enraged under a fifth of its health
+  (`levelOf`). Every per-level number is a three-item array on the boss's constants.
+
+**Owner-only** (`IN_DEVELOPMENT`) until played, and listed only to a page that asks with
+`trios=true` (`NEW_TRIO_SETS`), so a cached older bundle never meets a boss it has no code for.
+
+- **Clockhand** (kind `pendulum`): turning arms of shots, tick-tock volleys left and right
+  of you, hour rings. The clock STOPS: every shot hangs, then runs backwards into it.
+  Phase two: arms both ways.
+- **Duelist**: odd and even fans, a circle of drawn knives that leave one at a time at you,
+  knives that curve out and back, and a marked lunge that leaves knives hanging in its wake.
+  A lunge that hits nobody puts it off balance (x1.5 for 1.7 s). Phase two: three in a chain.
+- **Hourglass**: sand drizzles in a loose grid, then pours in curtains with a winding way
+  through; fountains arc up and fall. The glass turns and all the sand falls the other way.
+  Phase two: a quarter turn at a time, so from any wall.
+- **Eclipse**: petals that curve and cross, and a moon that circles, firing at you. The sun
+  FLARES and only the moon's shadow is safe. Phase two: two moons, which turn back mid-flare.
+- **Mirror**: it and its reflection (three in phase two) fire every pattern together, and
+  some rings bounce off the walls once. Shots pass through reflections; the real one has a
+  shadow, and may change places each time the glass shatters.
+- **Collector**: ruby (volleys), sapphire (rings), emerald (a curving whip). Breaking a stone
+  stops its attack for 8 s, and the boss takes the 200 it took. The hoard: rings of coins
+  that hang round you, then fly home (phase two: whirl away).
+
+**How they plug in.** A boss is an object in clockwork.js / eclipse.js: `hp`, `cycle`
+[phase one, phase two], `act(st, art, e, t, kit)`, and optional `hazards` (every tick),
+`takes` (damage multiplier), `catchShot` (the stones), `onTransition`, `hint`. All state is on
+`st.crypt`. **A moving shot's fields are flat numbers** (motion.js): co-op's prediction copies
+shots one level deep, so a nested object would be shared with the confirmed fight. Patterns on
+`t % every === offset` need `offset < every` at ALL THREE levels, or the layer never fires.
+
+**Tuned with a dodging bot** that looks 40 ticks ahead: it clears each almost untouched
+(so every pattern has a way through), and with a 0.2 s delay it takes somewhat less than
+from the Crypt Trio. 50-150 shots in the air on average, against the Crypt Trio's 30-40.
+**Their sprites** (2026-12-23) are drawn by `tools/trio_art.py` on the other bosses' 32 px
+grid: flat colors in two or three steps, lit from the upper left, a black outline. A boss
+with a moving part is composed in trioRender.js `BODY`, always on whole art pixels: the
+Clockhand's hands over `pendulum-dial`, the Hourglass's turn (`hourglass-turn`, three steps
+a quarter), the Collector's emptied sockets. `bossRushTrios.test.mjs` holds each rule, the shot counts
+and that each boss can be hurt all through its cycle; the co-op parity test plays all six.
 
 ## The look of the pages (owner's ask, 2026-11-26)
 

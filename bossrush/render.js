@@ -2,7 +2,8 @@
 // This is a standalone copy for Boss Rush balance changes.
 import { recoveryLimit, STARFALL_DELAY, TPS, ABILITY_COST, MORTAR, FAULT,
 	inFocusZone, inCrack, WARDEN, BELL, FEN, wardenBehind, PYRE, pyreArmAngle, heroView } from "./sim.js";
-import { CANTOR_ECHO_RANGE, orreryTracePreview } from "./crypt.js";
+import { CANTOR_ECHO_RANGE, cryptHint, orreryTracePreview } from "./crypt.js";
+import { drawTrio, drawTrioBody } from "./trioRender.js";
 import { bossSprite, drawBossSprite, heroSprite, propSprite } from "./bossSprites.js";
 import { ARENA_SHADE, noteFrame, shadeArena, drawGlow, drawBossLight, drawImpacts, drawDeaths, drawVignette, drawPixelShadow } from "./juice.js";
 
@@ -32,12 +33,21 @@ const ASHEN = { floor: "#3b322d", wall: "#2b221f", cap: "#805444", accent: { kin
 const FEN_PAL = { floor: "#354547", wall: "#233138", cap: "#566c67", accent: { kind: "moss", color: "#4b6a47", wet: "#2b3d40" } };
 const SEAL_COURT = { floor: "#44424a", wall: "#302d37", cap: "#64616c", accent: { kind: "inlay", color: "#5c5966" } };
 const BELL_COURT = { floor: "#49413a", wall: "#342b29", cap: "#785c4d", accent: { kind: "rust", color: "#6e4b36" } };
-const CRYPT_COLORS = { orrery: "#76ebc6", glassweaver: "#ffb762", cantor: "#dcb0ff" };
+const CRYPT_COLORS = { orrery: "#76ebc6", glassweaver: "#ffb762", cantor: "#dcb0ff",
+	// The Clockwork and Eclipse Trios
+	pendulum: "#c9d4e6", duelist: "#ff7a6b", hourglass: "#e6c27a", eclipse: "#ffe08a", mirror: "#9fe8ff", collector: "#b99bff" };
 const PALETTES = { shallows: SHALLOWS, fracture: FRACTURE, ashen: ASHEN, fen: FEN_PAL,
 	"seal-court": SEAL_COURT, "bell-court": BELL_COURT,
 	"orrery-hall": { floor: "#293f39", wall: "#20332e", cap: "#526e62", accent: { kind: "moss", color: "#3d6553", wet: "#22362f" } },
 	"prism-court": { floor: "#393248", wall: "#262337", cap: "#635878", accent: { kind: "glass", color: "#b4a6e0" } },
-	"hush-vault": { floor: "#393344", wall: "#2b2332", cap: "#68576f", accent: { kind: "inlay", color: "#4d4458" } } };
+	"hush-vault": { floor: "#393344", wall: "#2b2332", cap: "#68576f", accent: { kind: "inlay", color: "#4d4458" } },
+	// Dark, quiet floors: these rooms fill with shots.
+	"pendulum-hall": { floor: "#2f3440", wall: "#20242e", cap: "#5e6778", accent: { kind: "inlay", color: "#414858" } },
+	"dueling-floor": { floor: "#3a2c30", wall: "#291e22", cap: "#74535a", accent: { kind: "inlay", color: "#4d383d" } },
+	"sand-vault": { floor: "#37322a", wall: "#27231d", cap: "#6f6450", accent: { kind: "inlay", color: "#494235" } },
+	"umbral-court": { floor: "#282639", wall: "#1c1a2a", cap: "#575178", accent: { kind: "inlay", color: "#38344f" } },
+	"glass-hall": { floor: "#26363f", wall: "#1b272e", cap: "#4f6f7d", accent: { kind: "glass", color: "#6fa3b5" } },
+	"reliquary": { floor: "#322b40", wall: "#231e2f", cap: "#635680", accent: { kind: "inlay", color: "#433a57" } } };
 const TAU = Math.PI * 2;
 const MAP_TILE_PIXELS = 32;                 // the stone details' grid, in units of a tile
 const MAP_BAKE_PIXELS = 96, MAP_BAKE_AREA = 4_000_000;   // the baked arena: per tile, and its pixel budget
@@ -635,7 +645,7 @@ export function draw(g, st, { width, height, px, aim, aims, at = here, calm = fa
 		const sprite = boss ? bossSprite(g.canvas?.ownerDocument, e.form) : undefined;
 		if (sprite) {
 			const tint = e.flash > 0 ? (calm ? 0.25 : 0.7) : 0;
-			drawBossSprite(g, sprite, X, Y, r, tint);
+			if (!drawTrioBody(g, st, e, X, Y, r, tint)) drawBossSprite(g, sprite, X, Y, r, tint);
 		} else if (e.type === "chaser") {
 			g.save(); g.translate(X, Y); g.rotate(Math.PI / 4); g.fillStyle = col; g.fillRect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6); g.restore();
 		} else if (e.type === "shooter") {
@@ -856,6 +866,7 @@ function trioHint(st, b) {
 		if (c.carrying) return "Walk the lantern into a dark brazier";
 		if (c.lantern) return "It dropped a lantern — carry it to a brazier to burn it";
 	}
+	if (st.crypt) return cryptHint(st, b);
 	return null;
 }
 
@@ -972,6 +983,7 @@ function drawOrreryTower(g, sprite, x, y, px, mode) {
 function drawCrypt(g, st, sx, sy, px) {
 	const { towers, bounds, marks } = st.crypt;
 	const sprite = towers.length ? propSprite(g.canvas?.ownerDocument, "orrery-tower") : undefined;
+	drawTrio(g, st, sx, sy, px);                         // the Clockwork and Eclipse Trios' hazards
 	const preview = orreryTracePreview(st.crypt);
 	for (let i = 0; i < towers.length; i++) {
 		const tower = towers[i];
@@ -1248,6 +1260,13 @@ function drawPowerTrail(g, X, Y, b, px) {
 const ENEMY_SHOT_COLORS = {
 	"boss:sweep": "#d591fa", "crypt:needles": "#76ebc6", "crypt:curtain": "#ffb762",
 	"crypt:diagonal": "#f2a0dd", "crypt:echo": "#ffc577", "crypt:spokes": "#dcb0ff",
+	// The Clockwork and Eclipse Trios: each boss's own attacks in its own colour.
+	"crypt:hand": "#e8c478", "crypt:hand2": "#8fb8ff", "crypt:tick": "#ff9d8a", "crypt:chime": "#c9a0ff",
+	"crypt:flurry": "#ff7a6b", "crypt:wake": "#ffd0c4", "crypt:knife": "#ffb84d", "crypt:drawn": "#f2a0dd", "crypt:pulse": "#d99a6c",
+	"crypt:sand": "#e6c27a", "crypt:jet": "#ff9a5c",
+	"crypt:corona": "#ffc95c", "crypt:moon": "#b9a2ff", "crypt:flare": "#fff0b0",
+	"crypt:glass": "#8fe4ff", "crypt:shard": "#e3b8ff",
+	"crypt:ruby": "#ff7d8f", "crypt:sapphire": "#7fb4ff", "crypt:emerald": "#7deda5", "crypt:gold": "#ffd66b",
 };
 const pixelSprites = new WeakMap();
 const PELLET_PIXELS = [
@@ -1527,7 +1546,9 @@ function drawShots(g, bullets, views, sx, sy, px, at, width, height) {
 			drawGlow(g, X, Y, enemySize * SHOT_GLOW, COLORS.enemyShotHeavy, 0.5);
 			drawPixelSprite(g, doc, SHARD_PIXELS, COLORS.enemyShotHeavy, X, Y, enemySize);
 		} else {
-			const color = ENEMY_SHOT_COLORS[b.src] ?? (b.dmg >= 30 ? COLORS.enemyShotHeavy : COLORS.enemyShot);
+			// A shot hanging in the air (motion.js) pales, and warms up again just before it leaves.
+			const hung = b.hang > 12 && !(b.halt > 0);
+			const color = hung ? "#eef4ff" : ENEMY_SHOT_COLORS[b.src] ?? (b.dmg >= 30 ? COLORS.enemyShotHeavy : COLORS.enemyShot);
 			drawGlow(g, X, Y, enemySize * SHOT_GLOW, color, 0.5);
 			drawPixelSprite(g, doc, PELLET_PIXELS, color, X, Y, enemySize);
 		}

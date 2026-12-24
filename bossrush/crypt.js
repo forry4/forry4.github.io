@@ -1,7 +1,15 @@
 // The Crypt Trio. Enemy shots and floor hazards share a short, readable
 // tell, then overlap in the room. All times are simulation ticks.
 import { HIT_DY, HIT_R } from "./hurtbox.js";
-export const CRYPT_HP = { orrery: 3200, glassweaver: 3200, cantor: 3200 };
+import { CLOCKWORK } from "./clockwork.js";
+import { ECLIPSE } from "./eclipse.js";
+/* The Clockwork and Eclipse Trios (2026-11-30) plug into this framework: a cycle of
+ * `act` calls like the Crypt Trio's, plus optional hooks — `hazards` every tick,
+ * `takes` (the boss's damage multiplier), `catchShot` (an object that stops a hero's
+ * shot), `onTransition` and `hint`. See clockwork.js. */
+const TRIOS = { ...CLOCKWORK, ...ECLIPSE };
+export const CRYPT_HP = { orrery: 3200, glassweaver: 3200, cantor: 3200,
+	...Object.fromEntries(Object.entries(TRIOS).map(([kind, form]) => [kind, form.hp])) };
 const TAU = 6.283185307179586;
 // A square as one multiply: `**` is Math.pow, which engines need not round alike (co-op).
 const sq = (v) => v * v;
@@ -276,7 +284,10 @@ const CYCLES = {
 	orrery: [...ORRERY_PERIODS, orrery],
 	glassweaver: [165, GLASS_PHASE_TWO_CYCLE, glassweaver],
 	cantor: [174, 170, cantor],
+	...Object.fromEntries(Object.entries(TRIOS).map(([kind, form]) => [kind, [...form.cycle, form.act]])),
 };
+// What the trios' bosses build their attacks from (passed in, so they never import crypt.js).
+const KIT = { mark, fan, markAimedFan, spokes, mines };
 
 /* A mark hits the hero's hitbox (hurtbox.js), not its whole body. */
 function touches(mark, p) {
@@ -337,6 +348,7 @@ export function beginCryptTransition(st, e) {
 	// own walls (owner, 2026-11-26). Walls already flying stay, and so do its mines and
 	// needle fans; a fired wall's mark lingers a few ticks for drawing and stays too.
 	if (e.form === "glassweaver") st.crypt.marks = st.crypt.marks.filter((m) => m.kind !== "comb" || m.at <= st.tick);
+	TRIOS[e.form]?.onTransition?.(st, e);
 }
 
 export function stepCrypt(st, e, art) {
@@ -360,11 +372,34 @@ export function stepCrypt(st, e, art) {
 	const [normal, harder, act] = CYCLES[e.form], period = c.phase2 ? harder : normal;
 	c.age++;
 	if (c.age >= period) { c.age = 0; c.beat++; }
-	act(st, art, e, c.age);
+	act(st, art, e, c.age, KIT);
+	TRIOS[e.form]?.hazards?.(st, art, e, KIT);
 	resolve(st, art);
 }
 
 export function endCrypt(c) {
 	c.marks = [];
+	c.ended = true;                                     // a trio's hazards stop with the boss
 	for (const tower of c.towers) tower.mode = "idle";
 }
+
+const liveBoss = (st) => st.enemies.find((e) => e.type === "boss" && e.hp > 0);
+
+/* How much of a hit the boss takes: a Duelist off balance takes more. */
+export function cryptDamageScale(st, e) {
+	return st.crypt.ended ? 1 : TRIOS[e.form]?.takes?.(st, e) ?? 1;
+}
+
+/* Does something of the boss's stop this hero's shot (the Collector's stones)? */
+export function cryptCatchesShot(st, b, art) {
+	const e = liveBoss(st), form = e && TRIOS[e.form];
+	if (!form?.catchShot || st.crypt.ended || !e.active || e.startsAt > st.tick) return false;
+	return form.catchShot(st, b, art, e);
+}
+
+/* The line under a trio boss's health bar. */
+export function cryptHint(st, e) {
+	return st.crypt.ended ? null : TRIOS[e.form]?.hint?.(st, e) ?? null;
+}
+
+export const isTrioForm = (form) => Object.hasOwn(TRIOS, form);

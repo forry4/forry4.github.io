@@ -1,0 +1,235 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { CHARACTERS } from "../../../bossrush/loadouts.js";
+import { TPS, createSim, fingerprint, step } from "../../../bossrush/sim.js";
+import { FightPrediction } from "../../../bossrush/prediction.js";
+import { Lockstep } from "../../../bossrush/lockstep.js";
+import { CLOCK, DUEL, FALLS, SAND } from "../../../bossrush/clockwork.js";
+import { GLASS, STONES, SUN, images, moonsOf } from "../../../bossrush/eclipse.js";
+
+// THE CLOCKWORK AND ECLIPSE TRIOS (redesigned 2026-12-22): bullet hell first. Every boss
+// can always be hurt, keeps the room full of shots, and has one light rule of its own.
+const KINDS = ["pendulum", "duelist", "hourglass", "eclipse", "mirror", "collector"];
+const MATH = { dsin: Math.sin, dcos: Math.cos };
+const border = "#".repeat(24);
+
+function fight(kind, { dmg = 0, cls = "ranger", at = { x: 6, y: 8.5 }, partner = null } = {}) {
+	const st = createSim({ id: kind, boss_kind: kind, seed: "trios", width: 24, height: 17,
+		tiles: [border, ...Array(15).fill("#" + ".".repeat(22) + "#"), border], rooms: [{ kind: "boss", x0: 1, x1: 23 }], start: at,
+		enemies: { boss: { type: "boss", room: 0, x: 11.5, y: 8.5 } }, drops: {}, pickups: [], objectives: [], scale: { dmg } },
+	CHARACTERS[cls].gear, { classId: cls }, partner);
+	const boss = st.enemies[0];
+	step(st, {});
+	while (st.tick <= boss.startsAt + 1) step(st, {});         // the seal, and the first beat of its schedule
+	return { st, boss };
+}
+const hold = (st, ticks, input = () => ({})) => { for (let i = 0; i < ticks && st.status === "play"; i++) step(st, input()); };
+const until = (st, done, limit = 1500) => { for (let i = 0; i < limit; i++) { if (done()) return; step(st, {}); } assert.fail("never happened"); };
+const toAge = (st, age) => until(st, () => st.crypt.age === age);
+const shot = (st, x, y, tx, ty, dmg = 50) => {
+	const dx = tx - x, dy = ty - y, d = Math.sqrt(dx * dx + dy * dy);
+	st.bullets.push({ owner: "p", x, y, vx: dx / d * 20, vy: dy / d * 20, dmg, r: 0.15, life: 60, pierce: 0, hit: [] });
+};
+const foes = (st, src) => st.bullets.filter((b) => b.owner === "e" && (!src || b.src === src));
+const phaseTwo = (kind) => {
+	const f = fight(kind);
+	f.boss.hp = f.boss.maxHp / 2;
+	until(f.st, () => f.st.crypt.phase2);
+	return f;
+};
+
+test("every new boss runs the same twice, and reaches its second phase", () => {
+	for (const kind of KINDS) {
+		const run = () => {
+			const { st, boss } = fight(kind);
+			hold(st, TPS * 20, () => ({ fire: true, ax: boss.x - st.p.x, ay: boss.y - st.p.y, my: st.tick % 80 < 40 ? 0.6 : -0.6 }));
+			return fingerprint(st);
+		};
+		assert.equal(run(), run(), `${kind} is deterministic`);
+		assert.equal(phaseTwo(kind).boss.phase, 2, `${kind} reaches phase two`);
+	}
+});
+
+test("it is bullet hell: the room is seldom empty, and each level is thicker than the last", () => {
+	for (const kind of KINDS) {
+		const perTick = ({ st, boss }, hp) => {
+			let sum = 0, thin = 0;
+			hold(st, 120);
+			for (let i = 0; i < 1200; i++) {
+				boss.hp = boss.maxHp * hp;
+				step(st, {});
+				sum += foes(st).length;
+				if (foes(st).length < 10) thin++;
+			}
+			assert(thin < 1200 * 0.12, `${kind}: under ten shots for ${thin} of 1200 ticks`);
+			return sum / 1200;
+		};
+		const one = perTick(fight(kind), 1), two = perTick(phaseTwo(kind), 0.5), rage = perTick(phaseTwo(kind), 0.15);
+		assert(one > 35, `${kind}: ${one.toFixed(0)} shots on average`);
+		assert(two > one * 0.85 && rage > two, `${kind}: ${one.toFixed(0)}, ${two.toFixed(0)}, ${rage.toFixed(0)}`);
+	}
+});
+
+test("every boss can be hurt at any moment of its cycle", () => {
+	for (const kind of KINDS) for (const make of [fight, phaseTwo]) {
+		const { st, boss } = make(kind);
+		for (let i = 0; i < 14; i++) {
+			hold(st, 47);
+			boss.hp = boss.maxHp * (st.crypt.phase2 ? 0.45 : 0.9);
+			const before = boss.hp;
+			shot(st, boss.x - 1, boss.y, boss.x, boss.y, 10);
+			hold(st, 4);
+			assert(before - boss.hp >= 10, `${kind} took a shot at ${st.crypt.age}`);
+		}
+	}
+});
+
+test("the Clockhand's clock stops: every shot hangs, then runs back into it", () => {
+	const { st, boss } = fight("pendulum");
+	toAge(st, CLOCK.run - 1);
+	step(st, {});
+	const air = foes(st), was = air.map((b) => [b.x, b.y]);
+	assert(air.length > 40);
+	hold(st, CLOCK.stop - 5);
+	const still = air.filter((b, i) => st.bullets.includes(b) && b.x === was[i][0] && b.y === was[i][1]);
+	assert.equal(still.length, foes(st).length, "nothing moves and nothing new is fired");
+	const far = (b) => Math.hypot(b.x - boss.x, b.y - boss.y), out = still.map(far);
+	hold(st, 20);
+	still.forEach((b, i) => { if (st.bullets.includes(b)) assert(far(b) < out[i], "back toward the clock"); });
+	toAge(st, CLOCK.cycle - 1);
+	assert.equal(foes(st).length, 0, "and they are gone when it starts again");
+});
+
+test("a Duelist lunge that misses leaves it off balance; one that hits does not", () => {
+	for (const dodge of [false, true]) {
+		const { st, boss } = fight("duelist", { dmg: 0.01 });
+		const d = () => st.crypt.duel;
+		until(st, () => d().lunge);
+		const l = d().lunge, nx = -(l.toY - l.fromY), ny = l.toX - l.fromX, n = Math.hypot(nx, ny);
+		if (dodge) Object.assign(st.p, { x: l.fromX + nx / n * 4, y: l.fromY + ny / n * 4 });
+		hold(st, DUEL.warn + 4);
+		assert(foes(st, "crypt:wake").some((b) => b.hang > 0), "knives hang in its wake");
+		hold(st, DUEL.dash);
+		assert.equal(d().staggerUntil > st.tick, dodge);
+		const before = boss.hp;
+		shot(st, boss.x - 1, boss.y, boss.x, boss.y, 40);
+		hold(st, 3);
+		assert.equal(before - boss.hp, dodge ? 40 * DUEL.takes : 40);
+	}
+});
+
+test("the Duelist's drawn knives leave one at a time, each at you", () => {
+	const { st } = fight("duelist", { at: { x: 4, y: 4 } });
+	until(st, () => foes(st, "crypt:drawn").some((b) => b.hang > 0 && b.halt === 0));
+	const knives = foes(st, "crypt:drawn");
+	assert.equal(knives.length, DUEL.drawn[0]);
+	until(st, () => knives[0].hang === 0 && knives[0].vx !== 0);
+	assert(knives[1].hang > 0, "the next still waits");
+	const dx = st.p.x - knives[0].x, dy = st.p.y + 0.1 - knives[0].y;
+	assert(Math.abs(dx * knives[0].vy - dy * knives[0].vx) < 0.05 * Math.hypot(dx, dy) * 7.5 && dx * knives[0].vx + dy * knives[0].vy > 0);
+});
+
+test("the Hourglass's curtain always has a way through, and the glass turns the sand", () => {
+	for (const make of [fight, phaseTwo]) {
+		const { st } = make("hourglass"), two = st.crypt.phase2 ? 1 : 0, b = st.crypt.bounds;
+		for (let cycle = 0; cycle < 3; cycle++) {
+			let rows = 0;
+			until(st, () => st.crypt.age === SAND.drizzle[two] - 1);
+			const seen = new Set(st.bullets);
+			while (st.crypt.age < SAND.turnAt[two] - SAND.warn) {
+				step(st, {});
+				const fresh = foes(st, "crypt:sand").filter((o) => !seen.has(o));
+				fresh.forEach((o) => seen.add(o));
+				if (!fresh.length) continue;
+				rows++;
+				const across = FALLS[st.crypt.sand.g][1] !== 0, us = fresh.map((o) => (across ? o.x : o.y)).sort((p, q) => p - q);
+				const ends = [across ? b.x0 : b.y0, ...us, across ? b.x1 : b.y1], gaps = ends.slice(1).map((u, i) => u - ends[i]);
+				assert.equal(gaps.filter((g) => g > 1.5).length, 1, "one way through");
+				assert(Math.max(...gaps) > 2.5, "wide enough to stand in");
+			}
+			assert(rows >= 4);
+			until(st, () => st.crypt.age === SAND.turnAt[two] - 1);
+			const from = st.crypt.sand.g, to = st.crypt.sand.to;
+			assert.equal((to - from + 4) % 2, two, "over in phase one, a quarter turn in phase two");
+			hold(st, SAND.hang + 3);
+			const [fx, fy] = FALLS[to], sand = foes(st, "crypt:sand").filter((o) => !(o.hang > 0));
+			assert(sand.length > 20 && sand.every((o) => o.vx * fx + o.vy * fy > 1), "all of it falls the new way");
+		}
+	}
+});
+
+test("the Eclipse's flare is a wall everywhere but in a moon's shadow", () => {
+	for (const make of [fight, phaseTwo]) {
+		const { st, boss } = make("eclipse");
+		const spent = (shelter) => {
+			toAge(st, SUN.flareAt - 1);
+			let hits = 0;
+			for (let i = 0; i < SUN.flares[0] * SUN.flareEvery + 30; i++) {
+				const L = st.crypt.sun, a = moonsOf(MATH, boss, L)[0].a + (shelter ? 0 : Math.PI / 2);
+				Object.assign(st.p, { x: boss.x + 5.5 * Math.cos(a), y: boss.y + 5.5 * Math.sin(a), hp: 100 });
+				st.scale.dmg = 0.01;
+				step(st, {});
+				if (st.lastHit?.tick === st.tick && st.lastHit.src === "crypt:flare") hits++;
+			}
+			return hits;
+		};
+		assert.equal(spent(true), 0, "nothing reaches the shadow");
+		assert(spent(false) >= 5, "and out of it, it hits again and again");
+	}
+});
+
+test("the Mirror: shots pass through its reflections, which fire everything it does", () => {
+	for (const [make, count] of [[fight, 2], [phaseTwo, 4]]) {
+		const { st, boss } = make("mirror");
+		hold(st, 5);
+		const m = st.crypt.mirror, all = images(m);
+		assert.equal(all.length, count);
+		assert(all[0].x === boss.x && all[0].y === boss.y, "the real one is first");
+		const before = boss.hp;
+		shot(st, all[1].x - 1, all[1].y, all[1].x, all[1].y);
+		hold(st, 3);
+		assert.equal(boss.hp, before);
+		until(st, () => foes(st, "crypt:needles").length > 0);
+		assert.equal(foes(st, "crypt:needles").length, count * GLASS.fan[count === 2 ? 0 : 1]);
+		const places = new Set();
+		for (let i = 0; i < 12; i++) { toAge(st, GLASS.breakAt); step(st, {}); places.add(m.real); }
+		assert.equal(places.size, count, "after a shatter it may be any of them");
+	}
+});
+
+test("the Collector: a broken stone stops its attack for a while, and the boss takes what it took", () => {
+	const { st, boss } = fight("collector", { at: { x: 2, y: 2 } });
+	hold(st, 2);
+	const [ruby] = st.crypt.coll.stones, before = boss.hp;
+	while (ruby.hp > 0) {
+		const ux = (ruby.x - boss.x) / STONES.ring, uy = (ruby.y - boss.y) / STONES.ring;
+		shot(st, ruby.x + ux * 0.7, ruby.y + uy * 0.7, ruby.x, ruby.y, 60);
+		hold(st, 2);
+	}
+	assert.equal(before - boss.hp, STONES.hp);
+	until(st, () => !foes(st, "crypt:ruby").length);
+	let fired = 0;
+	while (ruby.hp <= 0) { step(st, {}); fired += foes(st, "crypt:ruby").length; }
+	assert.equal(fired, 0, "no volleys while it is broken");
+	hold(st, STONES.ruby[0] + 5);
+	assert(foes(st, "crypt:ruby").length, "and they start again");
+});
+
+test("a predicted co-op fight never moves the confirmed one's curving and hanging shots", () => {
+	for (const kind of KINDS) {
+		const partner = { gear: CHARACTERS.ninja.gear, classId: "ninja" };
+		const { st } = fight(kind, { partner });
+		hold(st, 330);
+		const before = JSON.stringify(st.bullets), prediction = new FightPrediction(new Lockstep({ seat: 0 }));
+		for (let i = 1; i < 12; i++) prediction.view(st, i);
+		assert.equal(JSON.stringify(st.bullets), before, kind);
+	}
+});
+
+test("every boss, stone and moon has its sprite file", async () => {
+	const { bossArtUrl, SPRITE_FILES } = await import("../../../bossrush/bossSprites.js");
+	const { existsSync } = await import("node:fs");
+	const missing = SPRITE_FILES.filter((name) => !existsSync(new URL(`../../public/art/bossrush/${name}.png`, import.meta.url)));
+	assert.deepEqual(missing, []);
+	for (const arena of ["pendulum-hall", "dueling-floor", "sand-vault", "umbral-court", "glass-hall", "reliquary"]) assert.ok(bossArtUrl(arena), arena);
+});

@@ -20,8 +20,9 @@
  * GREYBOX: every number below is a placeholder to tune by playing (design §23).
  */
 
-import { CRYPT_HP, beginCryptTransition, createCrypt, endCrypt, stepCrypt } from "./crypt.js";
+import { CRYPT_HP, beginCryptTransition, createCrypt, cryptCatchesShot, cryptDamageScale, endCrypt, stepCrypt } from "./crypt.js";
 import { HIT_DY, HIT_R } from "./hurtbox.js";
+import { isHome, steer } from "./motion.js";
 
 export const TPS = 60;
 export const DT = 1 / TPS;
@@ -1273,7 +1274,7 @@ function fanAt(st, e, ux, uy, n, spread, speed, dmg, offset = 0) {
 
 // Crypt attacks choose one living hero per source so their counts match solo.
 const cryptTarget = (st, source) => st.heroes ? st.heroes[nearestHero(st, source)].p : st.p;
-const CRYPT_COMBAT = { target: cryptTarget, aimFrom, livingIdx, useHero, hurtPlayer, shoot, shootAt, fanAt, dsin, dcos, rand };
+const CRYPT_COMBAT = { target: cryptTarget, aimFrom, livingIdx, useHero, hurtPlayer, hurtEnemy, shoot, shootAt, fanAt, dsin, dcos, rand };
 
 // ── the Warden ──────────────────────────────────────────────────────────────
 /* Stand in the glowing seal. Every few seconds one of the three seals glows with a
@@ -1899,7 +1900,10 @@ function worldPhase(st) {
 			travel = Math.min(travel, b.travelTicks);
 			b.travelTicks -= travel;
 		}
+		// The newer trios' shots curve, fall, hang and come home (motion.js).
+		const hung = b.fly === 1 && steer(b, travel, dsin, dcos);
 		b.x += b.vx * DT * travel; b.y += b.vy * DT * travel;
+		if (b.fly === 1 && isHome(b)) continue;
 		if (b.owner === "e" && shields) {
 			const h = shields.find((h) => h.shield && sq(h.shield.x - b.x) + sq(h.shield.y - b.y) < sq(h.shield.r + b.r));
 			if (h) { if (--h.shield.hits <= 0) { h.shield = null; if (h === st.heroes[st.active]) st.shield = null; } continue; }
@@ -1921,7 +1925,7 @@ function worldPhase(st) {
 		// bullet ages as slowly as it moves, so it still covers its whole range: the
 		// sweep's life is cut to just reach the far wall, and a Paladin's field used
 		// to make it vanish short of it (owner's report, 2026-11-21).
-		if ((b.life -= speedScale) <= 0 || (b.src !== "boss:sweep" && wallHit(b, solidAt))) {
+		if ((!hung && (b.life -= speedScale) <= 0) || (b.src !== "boss:sweep" && wallHit(b, solidAt))) {
 			if (b.comet) cometBurst(st, b, b.x - b.vx * DT, b.y - b.vy * DT);
 			if (b.flare) flareLand(st, b, b.x - b.vx * DT, b.y - b.vy * DT);
 			continue;
@@ -1931,6 +1935,8 @@ function worldPhase(st) {
 			const i = st.bellkeeper.bells.findIndex((bell) => near(b, bell, bell.r + b.r));
 			if (i >= 0 && ringBell(st, i)) continue;
 		}
+		// The Collector's stones can take the shot first (crypt.js).
+		if (b.owner === "p" && st.crypt && cryptCatchesShot(st, b, CRYPT_COMBAT)) continue;
 		if (b.owner === "p") {
 			for (const e of st.enemies) {
 				if (e.hp <= 0 || b.hit.includes(e.id)) continue;
@@ -2193,6 +2199,11 @@ function hurtEnemy(st, e, dmg, flash) {
 	const cryptBoss = st.crypt && e.type === "boss";
 	const riftBoss = RIFT_BOSSES.has(e.form);
 	if (protectedOpening(st, e) || ((cryptBoss || riftBoss) && e.phase === 0)) return;
+	if (cryptBoss) {                                // a Duelist off balance takes more
+		const k = cryptDamageScale(st, e);
+		if (k <= 0) return;
+		dmg *= k;
+	}
 	if (e.form === "warden") {                      // double in the chains; weak at his back
 		const w = st.warden;
 		if (w.chainedUntil > st.tick) dmg *= WARDEN.bound;

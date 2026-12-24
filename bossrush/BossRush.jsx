@@ -209,7 +209,7 @@ export default function BossRush({ authUser, onExit }) {
 		setSetsError(false);
 		// Signed in, the session goes along: a set still in development is listed for the owner only.
 		const headers = authUser?.session_token ? { Authorization: `Bearer ${authUser.session_token}` } : {};
-		request("/sets?lantern=true&crypt=true&crypt_coop=true", { signal: controller.signal, headers }).then(({ sets: list }) => {
+		request("/sets?lantern=true&crypt=true&crypt_coop=true&trios=true", { signal: controller.signal, headers }).then(({ sets: list }) => {
 			if (controller.signal.aborted) return;
 			setSets(list);
 			setBoardSet((current) => current || list.find((set) => set.playable)?.id || list[0]?.id || "");

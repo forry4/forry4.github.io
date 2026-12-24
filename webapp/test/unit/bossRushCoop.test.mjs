@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { CHARACTERS } from "../../../bossrush/loadouts.js";
 import { BOSS_HP, COOP_BOSS_HP, createSim, fingerprint, heroView, step } from "../../../bossrush/sim.js";
+import { CRYPT_HP } from "../../../bossrush/crypt.js";
 import { EMPTY_ROW, Lockstep } from "../../../bossrush/lockstep.js";
 import { FightPrediction, stepPair } from "../../../bossrush/prediction.js";
 
@@ -112,7 +113,8 @@ test("late auto-fire aim during cooldown is used for the next predicted shot", (
 	assert(guessed.bullets.some((shot) => shot.pi === 1 && shot.vy < 0));
 });
 
-const CRYPT_KINDS = ["orrery", "glassweaver", "cantor"];
+// Every boss on the Crypt framework: the Crypt Trio and the Clockwork and Eclipse Trios.
+const CRYPT_KINDS = Object.keys(CRYPT_HP);
 const PARTY_KINDS = ["tidewarden", "breach", "pyre", ...CRYPT_KINDS];
 const party = (dungeon, count) => createSim(dungeon, CHARACTERS.ranger.gear, { classId: "ranger" },
 	Array.from({ length: count - 1 }, () => ({ gear: CHARACTERS.ranger.gear, classId: "ranger" })));
