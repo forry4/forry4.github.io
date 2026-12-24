@@ -3,7 +3,7 @@
 import { recoveryLimit, STARFALL_DELAY, TPS, ABILITY_COST, MORTAR, FAULT,
 	inFocusZone, inCrack, WARDEN, BELL, FEN, wardenBehind, PYRE, pyreArmAngle, heroView } from "./sim.js";
 import { CANTOR_ECHO_RANGE, cryptHint, orreryTracePreview } from "./crypt.js";
-import { drawTrio, drawTrioBody } from "./trioRender.js";
+import { decoysOf, drawTrio, drawTrioBody } from "./trioRender.js";
 import { bossSprite, drawBossSprite, heroSprite, propSprite } from "./bossSprites.js";
 import { ARENA_SHADE, noteFrame, shadeArena, drawGlow, drawBossLight, drawImpacts, drawDeaths, drawVignette, drawPixelShadow } from "./juice.js";
 
@@ -604,12 +604,14 @@ export function draw(g, st, { width, height, px, aim, aims, at = here, calm = fa
 	if (st.portal) drawPortal(g, sx(st.portal.x), sy(st.portal.y), px, st.tick, calm);
 	for (const e of st.enemies) {                        // each boss lights the floor around it
 		if (e.type !== "boss" || e.hp <= 0 || e.dormant) continue;
-		const ep = at(e);
-		drawBossLight(g, sx(ep.x), sy(ep.y), e.r * px, bossLight(e));
+		for (const o of [e.form === "mirror" ? e : at(e), ...decoysOf(st, e)]) drawBossLight(g, sx(o.x), sy(o.y), e.r * px, bossLight(e));
 	}
 	for (const e of st.enemies) {
 		if (e.hp <= 0 || e.dormant) continue;
-		const ep = at(e), X = sx(ep.x), Y = sy(ep.y), r = e.r * px;
+		// The Mirror and its false images stand on the tick's own places, all alike: smoothed,
+		// the real one alone would be seen crossing the room as it changes places.
+		const ep = e.form === "mirror" ? e : at(e), X = sx(ep.x), Y = sy(ep.y), r = e.r * px;
+		const decoys = decoysOf(st, e);
 		const boss = e.type === "boss";
 		const transitioning = boss && bossTransitioning(st, e);
 		// The Breach's fault lines: dashed, thickening until they tear.
@@ -646,6 +648,7 @@ export function draw(g, st, { width, height, px, aim, aims, at = here, calm = fa
 		if (sprite) {
 			const tint = e.flash > 0 ? (calm ? 0.25 : 0.7) : 0;
 			if (!drawTrioBody(g, st, e, X, Y, r, tint)) drawBossSprite(g, sprite, X, Y, r, tint);
+			for (const o of decoys) drawBossSprite(g, sprite, sx(o.x), sy(o.y), r, o.flash > 0 ? (calm ? 0.25 : 0.7) : 0);
 		} else if (e.type === "chaser") {
 			g.save(); g.translate(X, Y); g.rotate(Math.PI / 4); g.fillStyle = col; g.fillRect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6); g.restore();
 		} else if (e.type === "shooter") {
@@ -731,10 +734,11 @@ export function draw(g, st, { width, height, px, aim, aims, at = here, calm = fa
 			circle(g, X, Y, r, col);
 			circle(g, X, Y, r * 0.55, "#5a1424");
 		}
-		if (transitioning) {
-			circle(g, X, Y, r * 1.46, "#83dcff35");
+		const spots = [[X, Y], ...decoys.map((o) => [sx(o.x), sy(o.y)])];
+		if (transitioning) for (const [x, y] of spots) {
+			circle(g, x, y, r * 1.46, "#83dcff35");
 			g.strokeStyle = "#b8f2ff"; g.lineWidth = Math.max(2, px * 0.08);
-			g.beginPath(); g.arc(X, Y, r * 1.46, 0, Math.PI * 2); g.stroke();
+			g.beginPath(); g.arc(x, y, r * 1.46, 0, Math.PI * 2); g.stroke();
 		}
 		if (e.ward > 0) {                                 // Warded: one pip per hit it will still ignore
 			const n = e.ward, gap = px * 0.16, w0 = (n - 1) * gap, py = Y + r + px * 0.2;
@@ -742,8 +746,10 @@ export function draw(g, st, { width, height, px, aim, aims, at = here, calm = fa
 		}
 		if (e.active && e.hp < e.maxHp) {
 			const w = Math.max(px * 0.8, r * 2);
-			g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(X - w / 2, Y - r - px * 0.28, w, px * 0.09);
-			g.fillStyle = COLORS.hp; g.fillRect(X - w / 2, Y - r - px * 0.28, w * (e.hp / e.maxHp), px * 0.09);
+			for (const [x, y] of spots) {
+				g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(x - w / 2, y - r - px * 0.28, w, px * 0.09);
+				g.fillStyle = COLORS.hp; g.fillRect(x - w / 2, y - r - px * 0.28, w * (e.hp / e.maxHp), px * 0.09);
+			}
 		}
 	}
 
@@ -1265,7 +1271,7 @@ const ENEMY_SHOT_COLORS = {
 	"crypt:flurry": "#ff7a6b", "crypt:rewind": "#a9d4ff", "crypt:burst": "#ffe08a", "crypt:wake": "#ffd0c4", "crypt:side": "#ff5f7a", "crypt:knife": "#ffb84d", "crypt:drawn": "#f2a0dd", "crypt:pulse": "#d99a6c",
 	"crypt:sand": "#e6c27a", "crypt:jet": "#ff9a5c", "crypt:clod": "#ffd98a", "crypt:grit": "#f0a860",
 	"crypt:corona": "#ffc95c", "crypt:moon": "#b9a2ff", "crypt:flare": "#fff0b0",
-	"crypt:glass": "#8fe4ff", "crypt:shard": "#e3b8ff",
+	"crypt:glass": "#8fe4ff", "crypt:shard": "#e3b8ff", "crypt:answer": "#ff8fc6",
 	"crypt:ruby": "#ff7d8f", "crypt:sapphire": "#7fb4ff", "crypt:emerald": "#7deda5", "crypt:gold": "#ffd66b",
 };
 const pixelSprites = new WeakMap();

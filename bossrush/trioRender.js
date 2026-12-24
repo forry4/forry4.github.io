@@ -116,16 +116,8 @@ function drawMirror(g, st, sx, sy, px, e) {
 	g.moveTo(sx(m.cx), sy(b.y0)); g.lineTo(sx(m.cx), sy(b.y1));
 	if (m.count > 2) { g.moveTo(sx(b.x0), sy(m.cy)); g.lineTo(sx(b.x1), sy(m.cy)); }
 	g.stroke();
-	const [, ...others] = images(m);
-	g.globalAlpha = lit ? 0.25 : 0.5;
-	const art = bossSprite(g.canvas?.ownerDocument, "mirror");   // no shadow: only the real one has one
-	for (const o of others) {
-		if (art) drawBossSprite(g, art, sx(o.x), sy(o.y), e.r * px, 0, { shadow: false });
-		else disc(g, sx(o.x), sy(o.y), e.r * px, "#9fe8ff");
-	}
-	g.globalAlpha = 1;
 	const since = st.tick - m.broke;
-	if (since < 24) for (const o of [e, ...others]) hoop(g, sx(o.x), sy(o.y), px * (1 + since * 0.09), `rgba(227,184,255,${1 - since / 24})`, px * 0.1);
+	if (since < 24) for (const o of images(m)) hoop(g, sx(o.x), sy(o.y), px * (1 + since * 0.09), `rgba(227,184,255,${1 - since / 24})`, px * 0.1);
 }
 
 const GEMS = [["ruby", "#ff7d8f"], ["sapphire", "#7fb4ff"], ["emerald", "#7deda5"]];
@@ -214,4 +206,11 @@ const BODY = {
 export function drawTrioBody(g, st, e, X, Y, r, tint) {
 	const body = st.crypt && BODY[e.form];
 	return !!body && body(g, g.canvas?.ownerDocument, st, e, X, Y, r, tint);
+}
+
+/* The Mirror's false images: where each stands, and its flash when it is struck. The
+ * arena draws them exactly as it draws the real one, so nothing tells them apart. */
+export function decoysOf(st, e) {
+	const m = e.form === "mirror" && !st.crypt?.ended && st.crypt?.mirror;
+	return m ? images(m).slice(1).map((o) => ({ x: o.x, y: o.y, flash: m.flash[o.k] })) : [];
 }

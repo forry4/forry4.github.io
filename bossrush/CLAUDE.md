@@ -180,8 +180,11 @@ thin patterns. **Do not go back to either.** What every one of the six keeps:
 - **Eclipse**: petals that curve and cross, and a moon that circles, firing at you. The sun
   FLARES and only the moon's shadow is safe. Phase two: two moons, which turn back mid-flare.
 - **Mirror**: it and its reflection (three in phase two) fire every pattern together, and
-  some rings bounce off the walls once. Shots pass through reflections; the real one has a
-  shadow, and may change places each time the glass shatters.
+  some rings bounce off the walls once. All look EXACTLY alike and all can be hit (owner,
+  2026-12-23): a false one takes nothing, shows a 0 and throws a shard back at the shooter
+  (three when enraged). The glass shatters each cycle and any of them may be real next. Nothing
+  drawn may give the real one away: `decoysOf` gives the arena the false ones to draw with
+  the same light, shadow, flash and health bar, and none of them is smoothed between ticks.
 - **Collector**: ruby (volleys), sapphire (rings), emerald (a curving whip). Breaking a stone
   stops its attack for 8 s, and the boss takes the 200 it took. The hoard: rings of coins
   that hang round you, then fly home (phase two: whirl away).

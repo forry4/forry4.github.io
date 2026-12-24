@@ -65,13 +65,17 @@ const eclipse = {
 /* ── the Mirror ───────────────────────────────────────────────────────────────
  * A kaleidoscope. The Mirror and its reflection stand on opposite sides of the room and
  * fire every pattern together, mirrored: turning arms, volleys that meet where you stand,
- * and rings that glance off the walls once. THE RULE: only the one with a shadow is real;
- * shots pass through the others. Every nine seconds the glass shatters and the real one
- * may be any of them. Phase two: three reflections. */
+ * and rings that glance off the walls once. THE RULE: they look exactly alike and only one
+ * is real (owner, 2026-12-23). A hit on a false one does nothing, shows a 0, and the glass
+ * throws a shard back at whoever fired: try each, then stay on the one that bleeds. Every
+ * eight or nine seconds they all shatter and the real one may be any of them, so you look
+ * again. NOTHING DRAWN MAY TELL THEM APART (render.js): one sprite, shadow, light and
+ * health bar for all. Phase two: three reflections. */
 export const GLASS = {
 	cycle: 540, breakAt: 480, warn: 55, x: 5.2, dx: 0.9, y: 2.9, dy: 0.8, drift: 0.011,
 	arms: [3, 2, 2], every: [10, 13, 11], turn: [0.13, 0.15, 0.17], armSpeed: 4.4,
 	fan: [3, 2, 2], bounce: [11, 7, 8], shards: [16, 9, 10],
+	answer: [1, 2, 3], answerEvery: [30, 28, 24],        // what a false one throws back, and how often at most
 };
 const PLACES = [[1, 1], [-1, -1], [1, -1], [-1, 1]];
 
@@ -80,7 +84,7 @@ export function images(m) {
 	const n = m.count, out = [];
 	for (let i = 0; i < n; i++) {
 		const [sx, sy] = PLACES[(m.real + i) % n];
-		out.push({ x: m.cx + sx * m.ox, y: m.cy + sy * m.oy, sign: sx * sy });
+		out.push({ k: (m.real + i) % n, x: m.cx + sx * m.ox, y: m.cy + sy * m.oy, sign: sx * sy });
 	}
 	return out;
 }
@@ -91,14 +95,16 @@ const mirror = {
 	act(st, art, e, t) {
 		const c = st.crypt, b = c.bounds, lv = levelOf(st, e), i = lv - 1;
 		const m = c.mirror ??= { cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, ox: GLASS.x, oy: GLASS.y, phi: 0, a: 0,
-			real: art.rand(st) < 0.5 ? 1 : 0, count: 2, breakAt: 0, broke: -1e9 };
-		m.count = lv > 1 ? 4 : 2;
+			real: art.rand(st) < 0.5 ? 1 : 0, count: 2, breakAt: 0, broke: -1e9, answerAt: 0, flash: [0, 0, 0, 0] };
+		if (lv > 1 && m.count === 2) { m.count = 4; m.real = Math.floor(art.rand(st) * 4); }
+		m.flash = m.flash.map((f) => Math.max(0, f - 1));
 		m.phi += GLASS.drift;
 		m.ox = GLASS.x + GLASS.dx * art.dcos(m.phi); m.oy = GLASS.y + GLASS.dy * art.dsin(m.phi * 1.4);
 		if (t === 0) m.breakAt = st.tick + GLASS.breakAt;
 		if (t === GLASS.breakAt) {                                         // shards where they stood; then anyone may be real
 			for (const s of images(m)) ring(st, art, "crypt:shard", s, GLASS.shards[i], art.rand(st) * TAU, 3.8, 13);
-			m.real = Math.floor(art.rand(st) * m.count); m.broke = st.tick;
+			m.real = Math.floor(art.rand(st) * m.count); m.broke = st.tick; m.flash = [0, 0, 0, 0];
+			e.flash = 0; e.burnUntil = 0;                                      // neither a flash nor a burning ring follows the real one
 		}
 		const all = images(m);
 		e.x = all[0].x; e.y = all[0].y;
@@ -112,9 +118,23 @@ const mirror = {
 		if (t === 300 || t === (lv === 1 ? 370 : 420)) for (const s of all)
 			ring(st, art, "crypt:shard", s, GLASS.bounce[i], art.rand(st) * TAU, 4.8, 13, { bounce: 1, life: 330 });
 	},
+	catchShot(st, bullet, art, e) {
+		const m = st.crypt.mirror;
+		if (!m || e.phase === 0) return false;
+		const s = images(m).slice(1).find((o) => sq(bullet.x - o.x) + sq(bullet.y - o.y) < sq(e.r + bullet.r));
+		if (!s) return false;
+		m.flash[s.k] = 4;
+		(st.damageNumbers ||= []).push({ x: s.x, y: s.y - e.r, amount: 0, until: st.tick + 36, foe: true });
+		if (st.tick >= m.answerAt) {
+			const i = levelOf(st, e) - 1;
+			m.answerAt = st.tick + GLASS.answerEvery[i];
+			volley(st, art, "crypt:answer", s, st.p.dead ? art.target(st, s) : st.p, GLASS.answer[i], 0.26, 6.2, 12);
+		}
+		return true;
+	},
 	hint(st) {
 		const m = st.crypt.mirror;
-		return m && m.breakAt > st.tick && m.breakAt - st.tick <= GLASS.warn ? "The glass is about to shatter" : "Only the one with a shadow is real";
+		return m && m.breakAt > st.tick && m.breakAt - st.tick <= GLASS.warn ? "The glass is about to shatter" : "Only one is real · the others throw shards back";
 	},
 };
 

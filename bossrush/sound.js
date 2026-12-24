@@ -158,7 +158,7 @@ export function createHearing() {
 		const bosses = new Map();
 		for (const e of st.enemies) if (e.type === "boss") bosses.set(e.id, e.phase);
 		let foe = 0;
-		for (const n of st.damageNumbers || []) if (n.foe && n.until > foe) foe = n.until;
+		for (const n of st.damageNumbers || []) if (n.foe && n.amount && n.until > foe) foe = n.until;
 		const now = { fireCd: p.fireCd || 0, abilityCd: p.abilityCd || 0, hurt: p.hurt || 0, foe, bosses, portal: !!st.portal, dead: !!p.dead };
 		if (last && !muted) {
 			if (!now.dead) {

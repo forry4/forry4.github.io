@@ -192,7 +192,7 @@ test("the Eclipse's flare is a wall everywhere but in a moon's shadow", () => {
 	}
 });
 
-test("the Mirror: shots pass through its reflections, which fire everything it does", () => {
+test("the Mirror: a false image takes nothing and throws a shard back, and fires everything the real one does", () => {
 	for (const [make, count] of [[fight, 2], [phaseTwo, 4]]) {
 		const { st, boss } = make("mirror");
 		hold(st, 5);
@@ -203,10 +203,22 @@ test("the Mirror: shots pass through its reflections, which fire everything it d
 		shot(st, all[1].x - 1, all[1].y, all[1].x, all[1].y);
 		hold(st, 3);
 		assert.equal(boss.hp, before);
+		assert(!st.bullets.some((o) => o.owner === "p"), "it stops the shot");
+		assert.equal(st.damageNumbers.at(-1).amount, 0);
+		const back = foes(st, "crypt:answer"), answers = GLASS.answer[count === 2 ? 0 : 1];
+		assert.equal(back.length, answers);
+		assert(back.every((o) => o.vx * (st.p.x - all[1].x) + o.vy * (st.p.y - all[1].y) > 0), "back at whoever fired");
+		shot(st, all[1].x - 1, all[1].y, all[1].x, all[1].y);
+		hold(st, 3);
+		assert.equal(foes(st, "crypt:answer").length, answers, "but not for every shot");
 		until(st, () => foes(st, "crypt:needles").length > 0);
 		assert.equal(foes(st, "crypt:needles").length, count * GLASS.fan[count === 2 ? 0 : 1]);
 		const places = new Set();
-		for (let i = 0; i < 12; i++) { toAge(st, GLASS.breakAt); step(st, {}); places.add(m.real); }
+		for (let i = 0; i < 12; i++) {
+			toAge(st, GLASS.breakAt - 1); boss.burnUntil = st.tick + 500; boss.flash = 4;
+			step(st, {}); assert(st.tick - m.broke <= 1, "it shattered on this tick"); places.add(m.real);
+			assert(!(boss.burnUntil > st.tick) && !boss.flash, "no fire or flash follows the real one");
+		}
 		assert.equal(places.size, count, "after a shatter it may be any of them");
 	}
 });
