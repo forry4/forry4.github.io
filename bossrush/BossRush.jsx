@@ -11,10 +11,10 @@ import { arenaCanvas } from "./arenaCanvas.js";
 import ArenaTouch, { clearTouchActions, suppressTouchMouse, updateTouchPortal, useArenaTouch } from "./ArenaTouch.jsx";
 import { createSim, fingerprint, step, TPS } from "./sim.js";
 import { newRecording, recordInput, startStage } from "./replay.js";
-import { canPackFilms, filmRun, packFilm, unpackFilm } from "./film.js";
+import { canPackFilms, unpackFilm } from "./film.js";
 import Replay from "./Replay.jsx";
 import { bossArtUrl } from "./bossSprites.js";
-import { AUTO_FIRE_KEY, DIRECTIONS, HeroGlyph, KeyHints, MuteToggle, RESTART_HOLD_MS, RunClock, RunTrail, formatTime, movementOf, request } from "./common.jsx";
+import { AUTO_FIRE_KEY, DIRECTIONS, FILM_SAVED, HeroGlyph, KeyHints, MuteToggle, RESTART_HOLD_MS, RunClock, RunTrail, formatTime, movementOf, request, saveFilm } from "./common.jsx";
 import { createHearing, playSound, primeSound } from "./sound.js";
 import { CoopRoom, markRoomToCreate, newRoomCode } from "./Coop.jsx";
 import BossRushRules from "./rules.jsx";
@@ -81,11 +81,16 @@ function Leaderboard({ sets, setId, onSet, character, onCharacter, authUser, mod
 			setLoading(null);
 		}
 	};
+	useEffect(() => {                                   // a replay that finished uploading while you read the board
+		const again = () => setRetry((n) => n + 1);
+		window.addEventListener(FILM_SAVED, again);
+		return () => window.removeEventListener(FILM_SAVED, again);
+	}, []);
 	const films = canPackFilms() && entries?.some((entry) => entry.film_id);
 	useEffect(() => {
 		const controller = new AbortController();
 		setError("");
-		setFetched(null);
+		setFetched((was) => (was?.key === queryKey ? was : null));   // the same board again stays up while it loads
 		const query = new URLSearchParams({ set_id: setId });
 		if (coop) query.set("mode", "coop");
 		if (character) query.set("character", character);
@@ -489,10 +494,7 @@ function RushRun({ run, onLeave, onRestart }) {
 				// made here, from this run's controls, under the rules it was played with.
 				if (result.film_wanted && canPackFilms()) {
 					setFilmNote("Saving your replay to the leaderboard…");
-					filmRun(recording.current).then(packFilm).then((body) => fetch(`${BACKEND_HTTP}/bossrush${runPath}/film`, {
-						method: "POST", headers: { "Content-Type": "application/octet-stream" }, body,
-					})).then((res) => setFilmNote(res.ok ? "Top 5 for this character: your replay is on the leaderboard."
-						: "Could not save your replay to the leaderboard."))
+					saveFilm(recording.current, runPath).then(() => setFilmNote("Top 5 for this character: your replay is on the leaderboard."))
 						.catch(() => setFilmNote("Could not save your replay to the leaderboard."));
 				}
 			}

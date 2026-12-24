@@ -3,6 +3,19 @@ import { useEffect, useState } from "react";
 import { BACKEND_HTTP, markBackendAwake } from "../shared/backend.js";
 import { bossArtUrl, heroArtUrl } from "./bossSprites.js";
 import { isMuted, playSound, setMuted } from "./sound.js";
+import { filmRun, packFilm } from "./film.js";
+
+/* Film a finished run and store it for the leaderboard. It takes a few seconds after the
+ * time is posted, and the player may already be reading the board by then, so the board
+ * listens for FILM_SAVED and loads itself again (owner, 2026-12-24). */
+export const FILM_SAVED = "bossrush:film";
+export async function saveFilm(recording, runPath) {
+	const body = await packFilm(await filmRun(recording));
+	const res = await fetch(`${BACKEND_HTTP}/bossrush${runPath}/film`, {
+		method: "POST", headers: { "Content-Type": "application/octet-stream" }, body });
+	if (!res.ok) throw new Error(`The replay was refused (${res.status})`);
+	window.dispatchEvent(new Event(FILM_SAVED));
+}
 
 export const AUTO_FIRE_KEY = "bossrush.autoFire";
 export const RESTART_HOLD_MS = 750;

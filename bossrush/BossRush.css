@@ -105,8 +105,8 @@
 /* A hero card: the class's sprite at 4x on a little tile of floor, above its name. */
 .br-hero .br-glyph { box-sizing: content-box; width: 48px; height: 48px; padding: 6px; margin-bottom: 4px;
 	background: radial-gradient(ellipse 50% 14% at 50% 88%, rgba(4,2,10,.45), transparent 100%), #221c1d; border: 1px solid #45372f; border-radius: 6px;
-	object-fit: contain; object-position: 50% 0; transition: object-position .15s steps(3, end); }
-.br-hero:hover:enabled .br-glyph, .br-hero[aria-pressed="true"] .br-glyph { object-position: 50% -3px; }
+	object-fit: contain; object-position: 50% 0; transition: transform .15s steps(3, end); }
+.br-hero:hover:enabled .br-glyph, .br-hero[aria-pressed="true"] .br-glyph { transform: translateY(-3px); }
 .br-hero[aria-pressed="true"] .br-glyph { border-color: var(--lby-accent); }
 @media (prefers-reduced-motion: reduce) { .br-hero .br-glyph { transition: none; } }
 /* A phone's two narrow columns: a 3x sprite, so the words start sooner. */
@@ -136,7 +136,7 @@
 	display: grid; justify-items: center; gap: 6px; padding: 10px 4px 8px;
 	font: inherit; color: var(--br-ink); cursor: pointer;
 }
-.br-hero-tile .br-glyph { width: 48px; height: 48px; object-fit: contain; object-position: 50% 0; transition: object-position .15s steps(3, end); }
+.br-hero-tile .br-glyph { width: 48px; height: 48px; object-fit: contain; object-position: 50% 0; transition: transform .15s steps(3, end); }
 .br-hero-tile span { font-size: .95rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .br-hero-tile:hover:enabled, .br-hero-tile:focus-visible { --br-slot-frame: var(--br-cap-hi); }
 .br-hero-tile:focus-visible { outline: 2px solid var(--lby-accent); outline-offset: 4px; }
@@ -144,7 +144,7 @@
 	--br-slot-frame: var(--lby-accent);
 	background: radial-gradient(ellipse 70% 60% at 50% 100%, color-mix(in srgb, var(--lby-accent) 22%, transparent), transparent), var(--br-slot);
 }
-.br-hero-tile:hover:enabled .br-glyph, .br-hero-tile[aria-pressed="true"] .br-glyph { object-position: 50% -3px; }
+.br-hero-tile:hover:enabled .br-glyph, .br-hero-tile[aria-pressed="true"] .br-glyph { transform: translateY(-3px); }
 .br-hero-tile:disabled { cursor: wait; opacity: .63; }
 .br-hero-detail {
 	display: flex; align-items: center; gap: 14px; min-height: 76px; margin: 2px 2px 24px; padding: 10px 14px;

@@ -25,6 +25,11 @@ import { installCrashReporting } from '../shared/crashReport.js'
 
 installCrashReporting()
 
+// No keyboard ring left on a dropdown that was opened by mouse or touch.
+import { installSelectFocus } from '../shared/selectFocus.js'
+
+installSelectFocus()
+
 createRoot(document.getElementById('root')).render(
   React.createElement(React.StrictMode, null,
     React.createElement(AppBoundary, null,

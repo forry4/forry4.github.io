@@ -59,7 +59,7 @@
 /* 16px: iOS zooms the whole page on focusing a control under it and never zooms back. */
 .pf-filter select{font:inherit;font-size:1rem;color:var(--text);background:var(--surface);border:1px solid var(--border);
 	border-radius:var(--radius,8px);padding:8px 10px;min-width:0;color-scheme:dark}
-.pf-filter select:focus-visible{outline:1px solid var(--gold);outline-offset:1px;border-color:var(--gold)}
+.pf-filter select:focus-visible:not([data-pointer]){outline:1px solid var(--gold);outline-offset:1px;border-color:var(--gold)}
 @media(max-width:600px){.pf-filter{max-width:none}}
 .pf-list{display:flex;flex-direction:column;gap:8px}
 .pf-row-game{font-family:'Cinzel','Cinzel Fallback',serif;font-size:.84rem;color:var(--text)}

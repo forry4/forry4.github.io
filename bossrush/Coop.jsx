@@ -9,7 +9,7 @@
  * shares the saved time with the guest. There is no pause in co-op — Esc opens the menu
  * over a fight that keeps going. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BACKEND_HTTP, openSocket } from "../shared/backend.js";
+import { openSocket } from "../shared/backend.js";
 import { WaitingRoom } from "../shared/lobby.jsx";
 import { useAutoReconnect } from "../shared/useAutoReconnect.js";
 import { CHARACTERS } from "./loadouts.js";
@@ -19,12 +19,12 @@ import { arenaCanvas } from "./arenaCanvas.js";
 import ArenaTouch, { clearTouchActions, suppressTouchMouse, updateTouchPortal, useArenaTouch } from "./ArenaTouch.jsx";
 import { createSim, fingerprint, TPS } from "./sim.js";
 import { newRecording, recordInput, simFor, startStage } from "./replay.js";
-import { canPackFilms, filmRun, packFilm } from "./film.js";
+import { canPackFilms } from "./film.js";
 import { FP_EVERY, Lockstep, hashText } from "./lockstep.js";
 import { FightPrediction, stepParty } from "./prediction.js";
 import { restoreRun } from "./resume.js";
 import Replay from "./Replay.jsx";
-import { AUTO_FIRE_KEY, DIRECTIONS, HeroGlyph, KeyHints, MuteToggle, RESTART_HOLD_MS, RunClock, RunTrail, formatTime, movementOf, request } from "./common.jsx";
+import { AUTO_FIRE_KEY, DIRECTIONS, HeroGlyph, KeyHints, MuteToggle, RESTART_HOLD_MS, RunClock, RunTrail, formatTime, movementOf, request, saveFilm } from "./common.jsx";
 import { createHearing, playSound, primeSound } from "./sound.js";
 
 const WS_RAW = import.meta.env.VITE_WS_URL || "ws://localhost:8000/ws";
@@ -371,10 +371,7 @@ function CoopRun({ run, seat, net, connected, resume, toast, onBack, onAgain }) 
 				net.send({ action: "result", run_id: run.run_id, elapsed_ms: result.elapsed_ms });
 				if (result.film_wanted && canPackFilms()) {
 					setFilmNote("Saving your replay to the leaderboard…");
-					filmRun(recording.current).then(packFilm).then((body) => fetch(`${BACKEND_HTTP}/bossrush${runPath}/film`, {
-						method: "POST", headers: { "Content-Type": "application/octet-stream" }, body,
-					})).then((res) => setFilmNote(res.ok ? "Top 5 in co-op: your replay is on the leaderboard."
-						: "Could not save your replay to the leaderboard."))
+					saveFilm(recording.current, runPath).then(() => setFilmNote("Top 5 in co-op: your replay is on the leaderboard."))
 						.catch(() => setFilmNote("Could not save your replay to the leaderboard."));
 				}
 			} else net.send({ action: "stage", run_id: run.run_id, stage: stage + 1 });

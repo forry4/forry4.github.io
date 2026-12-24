@@ -62,6 +62,7 @@ export async function bossRushPlay(log) {
 	});
 	try {
 		await page.clock.install();
+		await page.addInitScript(() => { window.__films = 0; window.addEventListener("bossrush:film", () => window.__films++); });
 		await page.goto(`http://localhost:${PORT}/bossrush`);
 		// A fresh device: nothing remembered, so the Ranger, the first set and a random order.
 		const startRun = page.getByRole("button", { name: "Start run" });
@@ -291,9 +292,23 @@ export async function bossRushPlay(log) {
 		const endedButtons = await page.locator(".br-result button").allInnerTexts();
 		if (endedButtons.join("|") !== "Play again|Watch replay" || await page.getByRole("button", { name: "Choose character" }).count())
 			throw new Error(`Run ended offers: ${endedButtons.join(", ")}`);
+		// A board opened before the replay has finished uploading gets its button when the
+		// upload lands (owner, 2026-12-24: "no replay available for my recent run").
+		if (await page.evaluate(() => window.__films) !== 1) throw new Error("Saving the film was not announced to the board");
+		let early = true;
+		await page.route("**/bossrush/leaderboard?*", async (route) => {
+			if (!early) return route.fallback();
+			const response = await route.fetch(), json = await response.json();
+			for (const entry of json.entries) entry.film_id = null;
+			await route.fulfill({ response, json });
+		});
 		await page.getByRole("button", { name: "Main menu" }).click();
 		const row = page.locator(".br-board tbody tr").filter({ hasText: "Guest" }).filter({ hasText: time });
 		await row.first().waitFor();
+		if (await row.first().getByRole("button", { name: /^Watch / }).count()) throw new Error("The early board already had the replay");
+		early = false;
+		await page.evaluate(() => window.dispatchEvent(new Event("bossrush:film")));
+		await row.first().getByRole("button", { name: /^Watch / }).waitFor({ timeout: 10_000 });
 		// The damage the run took is beside its time: a number, not "—" (unrecorded).
 		const taken = (await row.first().locator("td.br-taken").innerText()).trim();
 		if (!/^\d+$/.test(taken)) throw new Error(`The board's damage taken for this run reads "${taken}"`);
@@ -327,6 +342,23 @@ export async function bossRushPlay(log) {
 		if (await page.getByRole("button", { name: "My best" }).getAttribute("aria-pressed") !== "true" || await rows.count() > 5)
 			throw new Error(`My best: ${await rows.count()} rows`);
 		await page.getByRole("button", { name: "Top 5" }).click();
+		// The picked character lifts whole: its art stays inside its picture, so no head is cut off.
+		const lift = await page.locator('.br-hero-tile[aria-pressed="true"] .br-glyph').evaluate((el) => {
+			const cs = getComputedStyle(el);
+			return { art: cs.objectPosition, up: new DOMMatrix(cs.transform).m42 };
+		});
+		if (lift.art !== "50% 0px" || !(lift.up < 0)) throw new Error(`The picked character: ${JSON.stringify(lift)}`);
+		// A dropdown opened by mouse and closed again keeps no ring; reached by keyboard it has one.
+		const menu = page.locator("#br-board-character");
+		const ring = () => menu.evaluate((el) => ({ focused: document.activeElement === el, visible: el.matches(":focus-visible"), outline: getComputedStyle(el).outlineStyle }));
+		await menu.click();
+		await page.keyboard.press("Escape");
+		const byMouse = await ring();
+		await page.locator("#br-board-set").focus();
+		await page.keyboard.press("Tab");
+		const byKey = await ring();
+		if (!byMouse.focused || byMouse.outline !== "none" || !byKey.focused || byKey.outline !== "solid")
+			throw new Error(`The board's menu ring: mouse ${JSON.stringify(byMouse)}, keyboard ${JSON.stringify(byKey)}`);
 		if (errors.length) throw new Error(errors.join(", "));
 		log("  OK   Boss Rush clears three arenas by portal, posts its time, films it for the board, plays the film there inside a board that fits, finds it under My best, and replays the run; Play again and holding R restart it; a hidden tab pauses it; End run shows the run's end; How to play opens from the header; the board says where your best ranks");
 	} catch (error) {
