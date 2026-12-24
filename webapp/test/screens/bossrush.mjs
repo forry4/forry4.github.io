@@ -226,7 +226,12 @@ export async function bossRushPlay(log) {
 		// A top-5 time films the run (it yields to the page as it goes, so the
 		// page's clock has to run) and uploads it for the leaderboard.
 		const filmed = page.getByText("your replay is on the leaderboard");
-		for (let i = 0; i < 100 && !(await filmed.count()); i++) await page.clock.runFor(200);
+		// Packing and uploading take REAL time, which running the page's clock does not
+		// wait for: a hundred steps of it once ran out before the upload answered.
+		for (const until = Date.now() + 30000; Date.now() < until && !(await filmed.count());) {
+			await page.clock.runFor(200);
+			await new Promise((r) => setTimeout(r, 20));
+		}
 		if (!(await filmed.count())) throw new Error(`The film was not saved: ${await page.locator(".br-result").innerText()}`);
 		// The replay rebuilds the whole run from its recorded controls, all three fights.
 		await page.getByRole("button", { name: "Watch replay" }).click();
