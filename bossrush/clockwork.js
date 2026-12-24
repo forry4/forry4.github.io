@@ -22,23 +22,26 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
  * left of you, then right, and hour rings roll out behind. THE RULE: every seven seconds
  * the clock STOPS and time runs back, and you go IN, THEN OUT (owner, 2026-12-23: with every
  * shot weaving its own way home at once it "feels impossible to dodge"; before that it was
- * "a free damage phase"). In: what was in the air goes back exactly the way it came, and
- * rings come off the walls, almost solid out there; most of their shots wear away halfway, so
- * it is close to the clock that the gaps open and that you have time to read them. Each ring
- * sways as ONE, so its gaps stay gaps. Out: when the last is nearly home, get away, because
- * the clock BURSTS, too close-set to slip through near it. Phase two: hands both ways at once. */
+ * "a free damage phase"). In: the hands go back exactly the way they came (the rest fades),
+ * and rings come off the walls, five of them. Most of a ring's shots wear away early on, so by the
+ * time it reaches you its gaps are wide, and it sways as ONE, so they stay gaps. Out: ON THE
+ * BEAT. Each ring that gets home knocks a burst straight back out while the next is still
+ * coming in, so for two seconds shots go both ways at once (owner), and you back off through them. Phase two: hands both ways at once. */
 export const CLOCK = {
-	run: 420, warn: 60, stop: 40, cycle: 740,
-	back: 1.35, backBy: 90,                             // how much faster than it came a shot goes back, and the longest it may take
-	rings: [13, 16, 18], ringAt: [60, 98, 136], ringHang: 32, ringTicks: 105,   // off the walls: when each shows, how long it hangs, and its way home
-	filler: [3, 2, 2], wear: 0.5,                               // shots in each gap that wear away, and how far in
-	outAt: 70,                                          // this long before the burst, it is time to get away: the last ring has just opened
-	weave: 0.5, sway: 5,                                // how far a ring's heading swings, and its half-swing in steps
-	burstAt: 292, wind: [0, 46, 38],                    // from the stop; from phase two it ticks at you while it winds up
-	burst: [[20, 6], [20, 4], [20, 2.8]],             // rings and their speeds, all at once
+	run: 420, warn: 60, stop: 34, cycle: 740,
+	back: 1.35, backBy: 66,                             // how much faster than it came a hand goes back, and the longest it may take
+	rings: [9, 11, 12], ringAt: [16, 50, 84, 118, 152], ringHang: 24, ringTicks: 96,   // off the walls: when each shows, how long it hangs, and its way home
+	filler: 2, wear: 0.28,                              // shots in each gap that wear away, and how far in
+	outAt: 40,                                          // this long before the first burst, it is time to back off
+	weave: 0.35, sway: 5,                               // how far a ring's heading swings, and its half-swing in steps
+	wind: [0, 46, 38],                                  // from phase two it ticks at you meanwhile
+	burst: [12, 15, 17], burstSpeed: 5, last: 3.6,     // a ring out for each ring home, and from phase two a slower one behind the last
 	arms: [4, 3, 3], every: [8, 11, 10], turn: [0.075, 0.095, 0.105], speed: [4.6, 5.4, 5.6], dmg: 12,
 	beat: [48, 42, 34], hour: [110, 84, 66], hourN: [14, 14, 15],
 };
+
+/* When ring `n` gets home, counted from the stop: the beat its burst goes out on. */
+export const beatAt = (n) => CLOCK.ringAt[n] + CLOCK.ringHang + CLOCK.ringTicks;
 
 /* Send a shot home to the clock in `ticks`, swaying to the side `way` says first (0: straight). */
 function rewind(st, art, b, e, hang, ticks, way) {
@@ -76,16 +79,17 @@ const pendulum = {
 			if (t % CLOCK.hour[i] === 50) ring(st, art, "crypt:chime", e, CLOCK.hourN[i], art.rand(st) * TAU, 3, 16, { r: 0.24, life: 420 });
 		}
 		if (t === CLOCK.run) {                                             // it stops, and then time runs back
-			k.stopped = st.tick; k.dir = -k.dir; k.burstAt = st.tick + CLOCK.burstAt;
+			k.stopped = st.tick; k.dir = -k.dir; k.burstAt = st.tick + beatAt(0);
 			for (const b of st.bullets) {
 				if (b.owner !== "e") continue;
+				if (!b.src.startsWith("crypt:hand")) { hold(b, CLOCK.stop, 0, 0); b.life = 1; continue; }   // it fades where it hangs
 				const far = Math.sqrt(sq(b.x - e.x) + sq(b.y - e.y)), speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy) * CLOCK.back;
 				rewind(st, art, b, e, CLOCK.stop, Math.max(10, Math.min(CLOCK.backBy, far / speed * 60)), 0);
 			}
 		}
 		const w = t - CLOCK.run, nth = CLOCK.ringAt.indexOf(w);
 		if (nth >= 0) {                                                    // and rings off the walls, each swaying as one
-			const every = CLOCK.filler[i] + 1, n = CLOCK.rings[i] * every, from = art.rand(st) * TAU, z = c.bounds, wave = newWave(st);
+			const every = CLOCK.filler + 1, n = CLOCK.rings[i] * every, from = art.rand(st) * TAU, z = c.bounds, wave = newWave(st);
 			for (let j = 0; j < n; j++) {
 				const a = from + j * TAU / n, ux = art.dcos(a), uy = art.dsin(a);
 				const far = Math.min(ux ? ((ux > 0 ? z.x1 : z.x0) - e.x) / ux : 1e9, uy ? ((uy > 0 ? z.y1 : z.y0) - e.y) / uy : 1e9) - 0.4;
@@ -96,16 +100,19 @@ const pendulum = {
 				inWave(st, wave);
 			}
 		}
-		if (CLOCK.wind[i] && w > CLOCK.stop && w < CLOCK.burstAt && (w - CLOCK.stop) % CLOCK.wind[i] === 0) tick(st, art, e, k);
-		if (w === CLOCK.burstAt) {                               // all of it home: out it comes
-			const a = art.rand(st) * TAU;
-			CLOCK.burst.forEach(([n, speed], j) => { if (j < lv + 1) ring(st, art, "crypt:burst", e, n, a + j * TAU / n / 2, speed, 14, { r: 0.18 }); });
+		if (CLOCK.wind[i] && w > CLOCK.stop && w < beatAt(CLOCK.ringAt.length - 1) && (w - CLOCK.stop) % CLOCK.wind[i] === 0) tick(st, art, e, k);
+		const beat = CLOCK.ringAt.findIndex((_, n) => beatAt(n) === w);
+		if (beat >= 0) {                                                   // a ring is home: out it comes again
+			ring(st, art, "crypt:burst", e, CLOCK.burst[i], art.rand(st) * TAU, CLOCK.burstSpeed, 14, { r: 0.18 });
+			if (beat === CLOCK.ringAt.length - 1 && lv > 1) ring(st, art, "crypt:burst", e, CLOCK.burst[i], art.rand(st) * TAU, CLOCK.last, 14, { r: 0.18 });
+			if (beat < CLOCK.ringAt.length - 1) k.burstAt = st.tick + beatAt(beat + 1) - beatAt(beat);
 		}
 	},
 	hint(st) {
 		const k = st.crypt.clock, left = k ? k.stopAt - st.tick : 1e9;
 		if (left > 0 && left <= CLOCK.warn) return "The clock is about to stop";
-		return left <= 0 && k.burstAt > st.tick ? (k.burstAt - st.tick > CLOCK.outAt ? "Get in close" : "Get away from the clock") : null;
+		if (left > 0 || k.burstAt <= st.tick) return null;
+		return st.tick - k.stopped < beatAt(0) - CLOCK.outAt ? "Get in close" : "Back away from the clock";
 	},
 };
 

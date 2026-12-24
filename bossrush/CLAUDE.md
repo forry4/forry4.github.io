@@ -165,11 +165,12 @@ thin patterns. **Do not go back to either.** What every one of the six keeps:
 
 - **Clockhand** (kind `pendulum`): turning arms of shots, tick-tock volleys left and right
   of you, hour rings. The clock STOPS and time runs back, and you go IN, THEN OUT (owner,
-  2026-12-23). What was in the air goes back the way it came; rings come off the walls nearly
-  solid, and most of their shots wear away halfway in, so the gaps are close to the clock;
-  then it BURSTS, too close-set to dodge near it. Each ring sways as one: shots that weave
-  separately leave no gap to read ("impossible to dodge"), and a plain rewind was "a free
-  damage phase". A bot does not need reading time, so it undervalues standing close.
+  2026-12-23, four passes). The hands go back the way they came and the rest fades; five rings
+  come off the walls, and most of a ring's shots wear away early, so its gaps are wide by the
+  time it reaches you; each ring that gets home knocks a burst out ON THAT BEAT, so for two
+  seconds shots go in and out AT ONCE. What failed: shots that weave separately or rings that
+  stay solid to half way in ("dont seem dodgeable"), one burst after everything is home ("too
+  late"), and a plain rewind ("a free damage phase").
   Phase two: arms both ways.
 - **Duelist**: odd and even fans, a circle of drawn knives that leave one at a time at you,
   knives that curve out and back, and a marked lunge that throws knives square off both sides from every notch on its line

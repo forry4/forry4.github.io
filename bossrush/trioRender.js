@@ -2,7 +2,7 @@
  * floor under the shots, their props, and the bosses whose sprite has a moving part. Drawing only: nothing here is in
  * the lockstep, so Math's trigonometry is fine. `sx`/`sy` turn tiles into screen pixels;
  * `px` is a tile. Keep fills small and thin: the shots already cover a lot of screen. */
-import { CLOCK, DUEL, FALLS, SAND, notches } from "./clockwork.js";
+import { CLOCK, beatAt, DUEL, FALLS, SAND, notches } from "./clockwork.js";
 import { STONES, SUN, images, moonsOf } from "./eclipse.js";
 import { bossSprite, drawBossSprite } from "./bossSprites.js";
 
@@ -23,7 +23,7 @@ function drawClock(g, st, sx, sy, px, e) {
 	for (let i = 0; i < 12; i++) disc(g, X + Math.cos(i * TAU / 12) * R, Y + Math.sin(i * TAU / 12) * R, px * (i % 3 ? 0.06 : 0.1), "rgba(201,212,230,.5)");
 	if (left > 0 && left <= CLOCK.warn) hoop(g, X, Y, R, "#ffe9a8", px * 0.14, -TAU / 4, -TAU / 4 + TAU * (1 - left / CLOCK.warn));   // it closes, and the clock stops
 	if (k.burstAt > st.tick && k.stopped) {                          // winding up: it closes on the clock, and bursts
-		const q = 1 - (k.burstAt - st.tick) / CLOCK.burstAt;
+		const q = Math.max(0, 1 - (k.burstAt - st.tick) / (beatAt(1) - beatAt(0)));   // once for every beat
 		hoop(g, X, Y, (3.6 - 2.4 * q) * px, `rgba(255,224,138,${0.15 + 0.75 * q})`, px * (0.05 + 0.1 * q));
 	}
 	if (stopped) {
