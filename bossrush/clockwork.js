@@ -11,7 +11,7 @@
  * Every number is part of the co-op lockstep: `art.dsin`/`art.dcos`, `Math.sqrt` and plain
  * arithmetic only. All state is on `st.crypt`, so the fingerprint and films carry it. */
 import { HIT_DY, HIT_R } from "./hurtbox.js";
-import { hold, levelOf, ring, shot, volley } from "./motion.js";
+import { hold, inWave, levelOf, newWave, ring, shot, volley } from "./motion.js";
 
 const TAU = 6.283185307179586;
 const sq = (v) => v * v;
@@ -31,7 +31,7 @@ export const CLOCK = {
 	wind: [34, 30, 24],                                  // it ticks at you, faster, while it winds up
 	burst: [[24, 6.2], [24, 4.6], [20, 3.2]],           // rings and their speeds, all at once
 	arms: [4, 3, 3], every: [8, 11, 10], turn: [0.075, 0.095, 0.105], speed: [4.6, 5.4, 5.6], dmg: 12,
-	beat: [48, 42, 34], hour: [110, 84, 66], hourN: [20, 20, 22],
+	beat: [48, 42, 34], hour: [110, 84, 66], hourN: [14, 14, 15],
 };
 
 /* Send a shot weaving back to the clock, there in `ticks`. Its heading swings either side
@@ -81,12 +81,13 @@ const pendulum = {
 		}
 		const w = t - CLOCK.run;
 		if (w >= 0 && w % CLOCK.wallEvery === 0 && w / CLOCK.wallEvery < CLOCK.waves[i]) {   // and out of the walls
-			const n = CLOCK.walls[i], from = art.rand(st) * TAU, z = c.bounds;
+			const n = CLOCK.walls[i], from = art.rand(st) * TAU, z = c.bounds, wave = newWave(st);
 			for (let j = 0; j < n; j++) {
 				const a = from + j * TAU / n, ux = art.dcos(a), uy = art.dsin(a);
 				const far = Math.min(ux ? ((ux > 0 ? z.x1 : z.x0) - e.x) / ux : 1e9, uy ? ((uy > 0 ? z.y1 : z.y0) - e.y) / uy : 1e9) - 0.4;
 				shot(st, art, "crypt:rewind", e.x + ux * far, e.y + uy * far, a, 1, CLOCK.dmg);
 				rewind(st, art, st.bullets[st.bullets.length - 1], e, CLOCK.wallHang, CLOCK.stop + CLOCK.home - w - CLOCK.wallHang, j % 2 ? 1 : -1);
+				inWave(st, wave);
 			}
 		}
 		if (w > CLOCK.stop && w < CLOCK.stop + CLOCK.home && (w - CLOCK.stop) % CLOCK.wind[i] === 0) tick(st, art, e, k);
@@ -245,7 +246,7 @@ export const SAND = {
 	cycle: [640, 560], rain: [330, 270], turnAt: [580, 500], warn: 60, hang: 40,
 	grid: [1.8, 1.7, 1.6], gridEvery: [34, 32, 29], speed: [3.2, 3.5, 3.8], dmg: 12, lean: 0.38,
 	spouts: [2, 3, 3], grainEvery: [15, 14, 12], run: [4.2, 4.6, 5],      // the spouts' own speed along the wall
-	clodEvery: [100, 88, 70], clodN: [1, 2, 3], clodSpeed: 4.6, burst: [7, 8, 8],
+	clodEvery: [100, 88, 70], clodN: [1, 2, 3], clodSpeed: 4.6, clodDmg: 22, burst: [7, 8, 8],
 	jet: [64, 60, 46], jetN: [5, 7, 7], pull: 0.45, aim: [70, 62, 50],
 };
 /* Which way sand falls: down, left, up, right. One quarter turn is (x, y) -> (-y, x). */
@@ -253,12 +254,12 @@ export const FALLS = [[0, 1], [-1, 0], [0, -1], [1, 0]];
 function quarter(x, y, n) { for (; n > 0; n--) [x, y] = [-y, x]; return [x, y]; }
 
 /* One grain from the wall the sand falls from, at `u` along it, leaning `lean` sideways. */
-function grain(st, art, s, u, lean, speed, src = "crypt:sand", r = 0.16) {
+function grain(st, art, s, u, lean, speed, src = "crypt:sand", r = 0.16, dmg = SAND.dmg) {
 	const b = st.crypt.bounds, [fx, fy] = FALLS[s.g];
 	const x = fx ? (fx > 0 ? b.x0 : b.x1) + fx * 0.25 : u, y = fy ? (fy > 0 ? b.y0 : b.y1) + fy * 0.25 : u;
 	const life = Math.ceil((fx ? b.x1 - b.x0 : b.y1 - b.y0) * (1 + Math.abs(lean)) / speed * 60) + 10;
 	st.src = src;
-	art.shootAt(st, "e", x, y, x + fx + (fy ? lean : 0), y + fy + (fx ? lean : 0), speed, SAND.dmg, r, life);
+	art.shootAt(st, "e", x, y, x + fx + (fy ? lean : 0), y + fy + (fx ? lean : 0), speed, dmg, r, life);
 	return st.bullets[st.bullets.length - 1];
 }
 
@@ -291,7 +292,7 @@ const hourglass = {
 			const depth = fx ? (fx > 0 ? p.x - b.x0 : b.x1 - p.x) : fy > 0 ? p.y - b.y0 : b.y1 - p.y;
 			for (let k = 0; k < n; k++) {
 				const u = clamp((across ? p.x : p.y) + [0, 3.2, -3.2][k], lo, hi);
-				grain(st, art, s, u, 0, SAND.clodSpeed, "crypt:clod", 0.32).burstIn = Math.max(20, Math.round((depth - 0.25) / SAND.clodSpeed * 60));
+				grain(st, art, s, u, 0, SAND.clodSpeed, "crypt:clod", 0.32, SAND.clodDmg).burstIn = Math.max(20, Math.round((depth - 0.25) / SAND.clodSpeed * 60));
 			}
 		}
 		if (t < SAND.turnAt[ph] - 20) {

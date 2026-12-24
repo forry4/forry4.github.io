@@ -6,6 +6,7 @@ import { FightPrediction } from "../../../bossrush/prediction.js";
 import { Lockstep } from "../../../bossrush/lockstep.js";
 import { CLOCK, DUEL, FALLS, SAND } from "../../../bossrush/clockwork.js";
 import { GLASS, STONES, SUN, images, moonsOf } from "../../../bossrush/eclipse.js";
+import { ring } from "../../../bossrush/motion.js";
 
 // THE CLOCKWORK AND ECLIPSE TRIOS (redesigned 2026-12-22): bullet hell first. Every boss
 // can always be hurt, keeps the room full of shots, and has one light rule of its own.
@@ -159,7 +160,9 @@ test("a clod bursts at the height it was dropped at, and the glass turns all the
 		const { x, y } = st.p, us = foes(st, "crypt:clod").map((o) => o.x);
 		assert(Math.abs(us[0] - x) < 0.01, "on the hero's column");
 		st.p.x = x < 6.5 ? x + 1.6 : x - 1.6;                         // step out from under it
+		const [big] = foes(st, "crypt:clod");
 		until(st, () => foes(st, "crypt:grit").length > 0);
+		assert(big.dmg > 1.5 * foes(st, "crypt:grit")[0].dmg, "the clod hits harder than what it throws out");
 		assert(foes(st, "crypt:grit").every((o) => Math.abs(o.y - y) < 0.6 && us.some((u) => Math.abs(o.x - u) < 0.6)));
 		for (let cycle = 0; cycle < 3; cycle++) {
 			until(st, () => st.crypt.age === SAND.turnAt[two] - 1);
@@ -221,6 +224,21 @@ test("the Mirror: a false image takes nothing and throws a shard back, and fires
 		}
 		assert.equal(places.size, count, "after a shatter it may be any of them");
 	}
+});
+
+test("a ring hurts you once as it goes past, even one fired from on top of you", () => {
+	const { st, boss } = fight("duelist", { dmg: 1 });
+	hold(st, 2);
+	const art = { ...MATH, shoot: (s, owner, x, y, a, speed, dmg, r, life) => s.bullets.push({ owner, x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, dmg, r, life, src: s.src, hit: [] }) };
+	const hits = (rings) => {
+		st.bullets = []; st.p.hp = st.stats.maxHp; let n = 0;
+		for (let i = 0; i < rings; i++) ring(st, art, "crypt:test", { x: st.p.x, y: st.p.y }, 16, i * 0.1, 4, 10);
+		for (let i = 0; i < 12; i++) { step(st, {}); n += st.events.filter((o) => o.type === "damage" && st.lastHit.src === "crypt:test").length; st.p.hp = st.stats.maxHp; }
+		return n;
+	};
+	assert(boss.active);
+	assert.equal(hits(1), 1);
+	assert.equal(hits(2), 2, "two rings are two hits");
 });
 
 test("the Collector: a broken stone stops its attack for a while, and the boss takes what it took", () => {

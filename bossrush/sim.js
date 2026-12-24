@@ -22,7 +22,7 @@
 
 import { CRYPT_HP, beginCryptTransition, createCrypt, cryptCatchesShot, cryptDamageScale, endCrypt, stepCrypt } from "./crypt.js";
 import { HIT_DY, HIT_R } from "./hurtbox.js";
-import { isHome, steer } from "./motion.js";
+import { isHome, steer, sameWave } from "./motion.js";
 
 export const TPS = 60;
 export const DT = 1 / TPS;
@@ -1962,11 +1962,11 @@ function worldPhase(st) {
 				const h = st.heroes[i].p;
 				if (h.dead) continue;
 				const dx = h.x - b.x, dy = h.y + HIT_DY - b.y, rr = HIT_R + b.r;
-				if (dx * dx + dy * dy < rr * rr) { useHero(st, i); hurtPlayer(st, b.dmg, b.src || null); gone = true; break; }
+				if (dx * dx + dy * dy < rr * rr && !sameWave(h, b, st.tick)) { useHero(st, i); hurtPlayer(st, b.dmg, b.src || null); gone = true; break; }
 			}
 		} else {
 			const p = st.p, dx = p.x - b.x, dy = p.y + HIT_DY - b.y, rr = HIT_R + b.r;   // the hero's hitbox (hurtbox.js)
-			if (dx * dx + dy * dy < rr * rr) { hurtPlayer(st, b.dmg, b.src || null); gone = true; }
+			if (dx * dx + dy * dy < rr * rr && !sameWave(p, b, st.tick)) { hurtPlayer(st, b.dmg, b.src || null); gone = true; }
 		}
 		ownShots(st, from);                                   // thorns, shards: the hero acting
 		if (!gone) keep.push(b);

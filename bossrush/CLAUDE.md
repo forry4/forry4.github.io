@@ -185,6 +185,14 @@ thin patterns. **Do not go back to either.** What every one of the six keeps:
   (three when enraged). The glass shatters each cycle and any of them may be real next. Nothing
   drawn may give the real one away: `decoysOf` gives the arena the false ones to draw with
   the same light, shadow, flash and health bar, and none of them is smoothed between ticks.
+- **A ring hurts you once as it goes past** (`wave` on its shots, `sameWave` in motion.js):
+  all of it starts at one point, so a boss standing on you used to land the whole ring in a
+  tick, up to three health bars. A pattern that leaves one point together must be a `ring`
+  or call `inWave`. The clod does nearly double its grit (owner, 2026-12-23).
+- **Tune against ALL FIVE characters** (owner, 2026-12-23), not the Ranger: Simon reaches 4
+  tiles from the boss's middle, the Paladin 5. A ring of n shots has no gap to pass nearer
+  than about n x (shot + hero width) / 6.3, which is why the Clockhand's chimes are 14 shots
+  and not 20, and the Eclipse's moon circles at 4.8, outside where Simon has to stand.
 - **Collector**: ruby (volleys), sapphire (rings), emerald (a curving whip). Breaking a stone
   stops its attack for 8 s, and the boss takes the 200 it took. The hoard: rings of coins
   that hang round you, then fly home (phase two: whirl away).

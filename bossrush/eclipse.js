@@ -1,6 +1,6 @@
 /* THE ECLIPSE TRIO: the Eclipse, the Mirror and the Collector (redesigned 2026-12-22;
  * the rules both trios keep are at the top of clockwork.js, the shots in motion.js). */
-import { levelOf, ring, shot, volley } from "./motion.js";
+import { inWave, levelOf, newWave, ring, shot, volley } from "./motion.js";
 
 const TAU = 6.283185307179586;
 const sq = (v) => v * v;
@@ -12,7 +12,7 @@ const sq = (v) => v * v;
  * the only shelter is the moon's shadow, which keeps moving. Phase two: two moons, and
  * they turn back halfway through the flare. */
 export const SUN = {
-	orbit: 3.5, moonR: 1, turn: [0.005, 0.0055, 0.0065], half: 0.36,
+	orbit: 4.8, moonR: 1, turn: [0.005, 0.0055, 0.0065], half: 0.36,
 	cycle: [600, 580], flareAt: 420, warn: 70, flares: [8, 9, 10], flareEvery: 14, rays: 44, raySpeed: 7, rayDmg: 11,
 	petal: [40, 36, 30], petalN: [13, 15, 16], petalSpeed: 4.4, petalSpin: 0.075, petalTurns: 17,
 	fan: [64, 76, 60], fanN: [5, 4, 5], burst: [150, 130, 100],
@@ -48,11 +48,12 @@ const eclipse = {
 		if (t === flare - SUN.warn) { L.warnAt = st.tick; L.flareAt = st.tick + SUN.warn; L.until = L.flareAt + SUN.flares[i] * SUN.flareEvery; }
 		if (t >= flare && t < end && (t - flare) % SUN.flareEvery === 0) {
 			// A ray is stopped by the moon it will MEET, so the shadow lies behind the drawn moon.
-			const a0 = art.rand(st) * TAU, lead = L.dir * SUN.turn[i] * SUN.orbit / SUN.raySpeed * 60, cosHalf = art.dcos(SUN.half);
+			const a0 = art.rand(st) * TAU, lead = L.dir * SUN.turn[i] * SUN.orbit / SUN.raySpeed * 60, cosHalf = art.dcos(SUN.half), wave = newWave(st);
 			for (let k = 0; k < SUN.rays; k++) {
 				const a = a0 + k * TAU / SUN.rays;
 				if (moons.some((m) => art.dcos(a - m.a - lead) > cosHalf)) continue;
 				shot(st, art, "crypt:flare", e.x, e.y, a, SUN.raySpeed, SUN.rayDmg, { life: 200 });
+				inWave(st, wave);
 			}
 		}
 	},
@@ -177,11 +178,12 @@ const collector = {
 		if (t === STONES.hoardAt - 40) k.hoardAt = st.tick + 40;
 		if (t === STONES.hoardAt) {                                        // the hoard: coins thrown out to hang in rings
 			const a0 = art.rand(st) * TAU, n = STONES.coins[i];
-			for (let j = 0; j < STONES.rows[i]; j++) for (let q = 0; q < n; q++) {
+			for (let j = 0; j < STONES.rows[i]; j++) for (let q = 0, wave = newWave(st); q < n; q++) {
 				const a = a0 + (q + j / 2) * TAU / n, away = lv > 1, turn = j % 2 ? 1 : -1;
 				const out = away ? 4.2 : 4.6, dir = away ? a + turn * 1.1 : a + TAU / 2;
 				shot(st, art, "crypt:gold", e.x, e.y, a, 6, 13, { halt: 26 + 17 * j, hang: STONES.hang + 8 * (STONES.rows[i] - j),
 					nx: art.dcos(dir) * out, ny: art.dsin(dir) * out, life: 260, ...(away ? {} : { home: 1, hx: e.x, hy: e.y }) });
+				inWave(st, wave);
 			}
 		}
 	},

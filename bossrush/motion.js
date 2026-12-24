@@ -60,9 +60,30 @@ export function shot(st, art, src, x, y, a, speed, dmg, { r = 0.16, life = 300, 
 	set(st, Object.keys(motion).length ? motion : null);
 }
 
-/* `n` shots evenly round a circle, from `a`. */
+/* A new ring's number, and the shot just fired made part of it. */
+export const newWave = (st) => (st.crypt.waves = (st.crypt.waves || 0) + 1);
+export function inWave(st, wave) { st.bullets[st.bullets.length - 1].wave = wave; }
+
+/* `n` shots evenly round a circle, from `a`. They share a `wave`: see `sameWave`. */
 export function ring(st, art, src, o, n, a, speed, dmg, opts) {
-	for (let i = 0; i < n; i++) shot(st, art, src, o.x, o.y, a + i * TAU / n, speed, dmg, opts);
+	const wave = newWave(st);
+	for (let i = 0; i < n; i++) {
+		shot(st, art, src, o.x, o.y, a + i * TAU / n, speed, dmg, opts);
+		inWave(st, wave);
+	}
+}
+
+/* A RING HURTS YOU ONCE AS IT GOES PAST (owner, 2026-12-23: every character has a fair
+ * fight). All of its shots start at one point, so a boss that fired one while standing on
+ * you landed the whole ring in a tick: three health bars from the Duelist's landing. True
+ * when hero `p` was just hit by this shot's ring, and the shot passes through. */
+const WAVE_TICKS = 15;
+export function sameWave(p, b, tick) {
+	if (!b.wave) return false;
+	p.waves = (p.waves || []).filter((w) => tick - w[1] < WAVE_TICKS);   // [ring, when]: several can cross at once
+	if (p.waves.some((w) => w[0] === b.wave)) return true;
+	p.waves.push([b.wave, tick]);
+	return false;
 }
 
 /* `n` shots spread round the line from `o` to `p`. An even fan leaves that line open. */

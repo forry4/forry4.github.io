@@ -144,7 +144,8 @@ test("four-player Rift and Crypt keep the solo attack counts in both phases", ()
 		st.scale.dmg = 0;
 		const boss = st.enemies[0];
 		if (phase === 2) boss.hp = boss.maxHp / 2;
-		Object.assign(st.p, { x: 8, y: 8.5 });
+		// Clear of the Eclipse's moon: a shot that hits on the tick it is fired is not counted below.
+		Object.assign(st.p, boss.form === "eclipse" ? { x: 3, y: 3 } : { x: 8, y: 8.5 });
 		for (let i = 1; i < (st.heroes?.length || 0); i++) place(st, i, st.p.x, st.p.y);
 		const result = [];
 		for (let tick = 0; tick < 900; tick++) {
