@@ -164,9 +164,12 @@ thin patterns. **Do not go back to either.** What every one of the six keeps:
 `trios=true` (`NEW_TRIO_SETS`), so a cached older bundle never meets a boss it has no code for.
 
 - **Clockhand** (kind `pendulum`): turning arms of shots, tick-tock volleys left and right
-  of you, hour rings. The clock STOPS: every shot hangs, then weaves back into it, more come
-  back out of the walls, and once all of it is home it BURSTS (owner, 2026-12-23: the plain
-  rewind was "a free damage phase").
+  of you, hour rings. The clock STOPS and time runs back, and you go IN, THEN OUT (owner,
+  2026-12-23). What was in the air goes back the way it came; rings come off the walls nearly
+  solid, and most of their shots wear away halfway in, so the gaps are close to the clock;
+  then it BURSTS, too close-set to dodge near it. Each ring sways as one: shots that weave
+  separately leave no gap to read ("impossible to dodge"), and a plain rewind was "a free
+  damage phase". A bot does not need reading time, so it undervalues standing close.
   Phase two: arms both ways.
 - **Duelist**: odd and even fans, a circle of drawn knives that leave one at a time at you,
   knives that curve out and back, and a marked lunge that throws knives square off both sides from every notch on its line

@@ -23,7 +23,7 @@ function drawClock(g, st, sx, sy, px, e) {
 	for (let i = 0; i < 12; i++) disc(g, X + Math.cos(i * TAU / 12) * R, Y + Math.sin(i * TAU / 12) * R, px * (i % 3 ? 0.06 : 0.1), "rgba(201,212,230,.5)");
 	if (left > 0 && left <= CLOCK.warn) hoop(g, X, Y, R, "#ffe9a8", px * 0.14, -TAU / 4, -TAU / 4 + TAU * (1 - left / CLOCK.warn));   // it closes, and the clock stops
 	if (k.burstAt > st.tick && k.stopped) {                          // winding up: it closes on the clock, and bursts
-		const q = 1 - (k.burstAt - st.tick) / (CLOCK.stop + CLOCK.home);
+		const q = 1 - (k.burstAt - st.tick) / CLOCK.burstAt;
 		hoop(g, X, Y, (3.6 - 2.4 * q) * px, `rgba(255,224,138,${0.15 + 0.75 * q})`, px * (0.05 + 0.1 * q));
 	}
 	if (stopped) {

@@ -1268,7 +1268,7 @@ const ENEMY_SHOT_COLORS = {
 	"crypt:diagonal": "#f2a0dd", "crypt:echo": "#ffc577", "crypt:spokes": "#dcb0ff",
 	// The Clockwork and Eclipse Trios: each boss's own attacks in its own colour.
 	"crypt:hand": "#e8c478", "crypt:hand2": "#8fb8ff", "crypt:tick": "#ff9d8a", "crypt:chime": "#c9a0ff",
-	"crypt:flurry": "#ff7a6b", "crypt:rewind": "#a9d4ff", "crypt:burst": "#ffe08a", "crypt:wake": "#ffd0c4", "crypt:side": "#ff5f7a", "crypt:knife": "#ffb84d", "crypt:drawn": "#f2a0dd", "crypt:pulse": "#d99a6c",
+	"crypt:flurry": "#ff7a6b", "crypt:rewind": "#a9d4ff", "crypt:worn": "#6f8fb8", "crypt:burst": "#ffe08a", "crypt:wake": "#ffd0c4", "crypt:side": "#ff5f7a", "crypt:knife": "#ffb84d", "crypt:drawn": "#f2a0dd", "crypt:pulse": "#d99a6c",
 	"crypt:sand": "#e6c27a", "crypt:jet": "#ff9a5c", "crypt:clod": "#ffd98a", "crypt:grit": "#f0a860",
 	"crypt:corona": "#ffc95c", "crypt:moon": "#b9a2ff", "crypt:flare": "#fff0b0",
 	"crypt:glass": "#8fe4ff", "crypt:shard": "#e3b8ff", "crypt:answer": "#ff8fc6",

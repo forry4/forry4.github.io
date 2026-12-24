@@ -85,26 +85,37 @@ test("every boss can be hurt at any moment of its cycle", () => {
 	}
 });
 
-test("the Clockhand's clock stops: every shot hangs, weaves back into it, and it bursts", () => {
-	const { st, boss } = fight("pendulum");
+test("the Clockhand's rewind: in close while the rings thin out, then away before it bursts", () => {
+	const { st, boss } = fight("pendulum"), far = (b) => Math.hypot(b.x - boss.x, b.y - boss.y);
+	const off = (b) => Math.abs((b.x - boss.x) * b.vy - (b.y - boss.y) * b.vx) / Math.hypot(b.vx, b.vy);
 	toAge(st, CLOCK.run - 1);
 	step(st, {});
 	const air = foes(st), was = air.map((b) => [b.x, b.y]);
 	assert(air.length > 40);
 	hold(st, CLOCK.stop - 5);
-	const still = air.filter((b, i) => st.bullets.includes(b) && b.x === was[i][0] && b.y === was[i][1]);
-	assert.equal(still.length, foes(st).filter((b) => b.src !== "crypt:rewind").length, "nothing that was in the air moves");
-	assert(foes(st, "crypt:rewind").length >= CLOCK.walls[0], "more come back out of the walls");
-	const far = (b) => Math.hypot(b.x - boss.x, b.y - boss.y), out = still.map(far);
-	hold(st, 20);
-	still.forEach((b, i) => { if (st.bullets.includes(b)) assert(far(b) < out[i], "back toward the clock"); });
-	const weaver = foes(st, "crypt:rewind").find((b) => !(b.hang > 0)), side = [];
-	for (let i = 0; i < 60; i++) { step(st, {}); side.push(Math.sign(weaver.vx * (boss.y - weaver.y) - weaver.vy * (boss.x - weaver.x))); }
-	assert(side.includes(1) && side.includes(-1), "to one side of the way home, then the other");
-	toAge(st, CLOCK.run + CLOCK.stop + CLOCK.home - 1);
-	assert.equal(foes(st).filter((b) => b.src !== "crypt:tick").length, 0, "all of it is home");
+	assert(air.every((b, i) => b.x === was[i][0] && b.y === was[i][1]), "everything in the air hangs");
+	hold(st, 8);
+	assert(air.filter((b) => st.bullets.includes(b)).every((b) => off(b) < 1e-6 && b.vx * (boss.x - b.x) + b.vy * (boss.y - b.y) > 0), "then goes straight back");
+
+	const at = (w) => toAge(st, CLOCK.run + w), n = CLOCK.rings[0], first = CLOCK.ringAt[0];
+	at(first);
+	const lasting = foes(st, "crypt:rewind"), worn = foes(st, "crypt:worn");
+	assert.deepEqual([lasting.length, worn.length], [n, n * CLOCK.filler[0]], "a ring is mostly filler at the wall");
+	const side = [];
+	at(first + CLOCK.ringHang + Math.round(CLOCK.ringTicks * CLOCK.wear) + 5);
+	assert(!worn.some((b) => st.bullets.includes(b)) && lasting.every((b) => st.bullets.includes(b)), "which wears away halfway in");
+	const turn = (b) => Math.sign(b.vx * (boss.y - b.y) - b.vy * (boss.x - b.x));
+	for (let i = 0; i < 36; i++) { step(st, {}); const now = lasting.filter((b) => st.bullets.includes(b)); if (now.length === n) side.push(...new Set(now.map(turn))); }
+	assert(side.includes(1) && side.includes(-1), "it sways one way, then the other");
+
+	at(CLOCK.burstAt - CLOCK.outAt);
+	assert.equal(foes(st, "crypt:worn").length, 0, "the last ring has opened by the time you are told to leave");
+	at(CLOCK.burstAt - 1);
+	assert.equal(foes(st).length, 0, "all of it is home, and nothing else was fired in phase one");
 	step(st, {});
-	assert.equal(foes(st, "crypt:burst").length, CLOCK.burst[0][0] + CLOCK.burst[1][0], "and out it bursts");
+	const burst = foes(st, "crypt:burst");
+	assert.equal(burst.length, CLOCK.burst[0][0] + CLOCK.burst[1][0], "and out it bursts");
+	assert(burst.every((b) => far(b) < 0.5));
 });
 
 test("a Duelist lunge that misses leaves it off balance; one that hits does not", () => {

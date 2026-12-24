@@ -19,28 +19,34 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /* ── the Clockhand ────────────────────────────────────────────────────────────
  * Its hands are arms of shots that turn: walk round with them. Tick-tock volleys come
- * left of you, then right, and hour rings roll out behind. THE RULE: every ten seconds
- * the clock STOPS. Every shot hangs where it is, then weaves backwards into the clock, and
- * the ones the walls had stopped come back out of the walls. When all of it is home the
- * clock BURSTS, and the hands start again the other way. (Owner, 2026-12-23: the rewind
- * was "essentially just a free damage phase".) Phase two: hands both ways at once. */
+ * left of you, then right, and hour rings roll out behind. THE RULE: every seven seconds
+ * the clock STOPS and time runs back, and you go IN, THEN OUT (owner, 2026-12-23: with every
+ * shot weaving its own way home at once it "feels impossible to dodge"; before that it was
+ * "a free damage phase"). In: what was in the air goes back exactly the way it came, and
+ * rings come off the walls, almost solid out there; most of their shots wear away halfway, so
+ * it is close to the clock that the gaps open and that you have time to read them. Each ring
+ * sways as ONE, so its gaps stay gaps. Out: when the last is nearly home, get away, because
+ * the clock BURSTS, too close-set to slip through near it. Phase two: hands both ways at once. */
 export const CLOCK = {
-	run: 420, warn: 60, stop: 40, cycle: 625,
-	home: 140, weave: 0.8, sway: 5,                     // ticks for all of it to get home; how far a shot's heading swings, and its half-swing in steps
-	walls: [18, 24, 26], wallEvery: 24, waves: [3, 4, 4], wallHang: 28,   // the last wave has the least time, so it is the fastest
-	wind: [34, 30, 24],                                  // it ticks at you, faster, while it winds up
-	burst: [[24, 6.2], [24, 4.6], [20, 3.2]],           // rings and their speeds, all at once
+	run: 420, warn: 60, stop: 40, cycle: 740,
+	back: 1.35, backBy: 90,                             // how much faster than it came a shot goes back, and the longest it may take
+	rings: [13, 16, 18], ringAt: [60, 98, 136], ringHang: 32, ringTicks: 105,   // off the walls: when each shows, how long it hangs, and its way home
+	filler: [3, 2, 2], wear: 0.5,                               // shots in each gap that wear away, and how far in
+	outAt: 70,                                          // this long before the burst, it is time to get away: the last ring has just opened
+	weave: 0.5, sway: 5,                                // how far a ring's heading swings, and its half-swing in steps
+	burstAt: 292, wind: [0, 46, 38],                    // from the stop; from phase two it ticks at you while it winds up
+	burst: [[20, 6], [20, 4], [20, 2.8]],             // rings and their speeds, all at once
 	arms: [4, 3, 3], every: [8, 11, 10], turn: [0.075, 0.095, 0.105], speed: [4.6, 5.4, 5.6], dmg: 12,
 	beat: [48, 42, 34], hour: [110, 84, 66], hourN: [14, 14, 15],
 };
 
-/* Send a shot weaving back to the clock, there in `ticks`. Its heading swings either side
- * of the way home (`way` says which first), which costs it some of its speed. */
+/* Send a shot home to the clock in `ticks`, swaying to the side `way` says first (0: straight). */
 function rewind(st, art, b, e, hang, ticks, way) {
-	const dx = e.x - b.x, dy = e.y - b.y, k = 60 / ticks / 0.9, a = way * CLOCK.weave, c = art.dcos(a), s = art.dsin(a);
+	const dx = e.x - b.x, dy = e.y - b.y, k = 60 / ticks / (way ? 0.96 : 1), a = way * CLOCK.weave, c = art.dcos(a), s = art.dsin(a);
 	b.turns = 0;
 	hold(b, hang, (dx * c - dy * s) * k, (dx * s + dy * c) * k);
-	Object.assign(b, { air: 0, turns: 99, spin: -way * 2 * CLOCK.weave / CLOCK.sway, sway: CLOCK.sway, gx: 0, gy: 0, home: 1, hx: e.x, hy: e.y, life: Math.ceil(ticks) });
+	Object.assign(b, { home: 1, hx: e.x, hy: e.y, life: Math.ceil(ticks) });
+	if (way) Object.assign(b, { air: 0, turns: 99, spin: -way * 2 * CLOCK.weave / CLOCK.sway, sway: CLOCK.sway, gx: 0, gy: 0 });
 }
 
 /* A short volley to one side of you, then the other. */
@@ -70,28 +76,28 @@ const pendulum = {
 			if (t % CLOCK.hour[i] === 50) ring(st, art, "crypt:chime", e, CLOCK.hourN[i], art.rand(st) * TAU, 3, 16, { r: 0.24, life: 420 });
 		}
 		if (t === CLOCK.run) {                                             // it stops, and then time runs back
-			let way = 1;
-			k.stopped = st.tick; k.dir = -k.dir;
+			k.stopped = st.tick; k.dir = -k.dir; k.burstAt = st.tick + CLOCK.burstAt;
 			for (const b of st.bullets) {
 				if (b.owner !== "e") continue;
-				const far = Math.sqrt(sq(b.x - e.x) + sq(b.y - e.y));
-				rewind(st, art, b, e, CLOCK.stop, Math.max(20, Math.min(CLOCK.home, far / 6 * 60)), way = -way);
+				const far = Math.sqrt(sq(b.x - e.x) + sq(b.y - e.y)), speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy) * CLOCK.back;
+				rewind(st, art, b, e, CLOCK.stop, Math.max(10, Math.min(CLOCK.backBy, far / speed * 60)), 0);
 			}
-			k.burstAt = st.tick + CLOCK.stop + CLOCK.home;
 		}
-		const w = t - CLOCK.run;
-		if (w >= 0 && w % CLOCK.wallEvery === 0 && w / CLOCK.wallEvery < CLOCK.waves[i]) {   // and out of the walls
-			const n = CLOCK.walls[i], from = art.rand(st) * TAU, z = c.bounds, wave = newWave(st);
+		const w = t - CLOCK.run, nth = CLOCK.ringAt.indexOf(w);
+		if (nth >= 0) {                                                    // and rings off the walls, each swaying as one
+			const every = CLOCK.filler[i] + 1, n = CLOCK.rings[i] * every, from = art.rand(st) * TAU, z = c.bounds, wave = newWave(st);
 			for (let j = 0; j < n; j++) {
 				const a = from + j * TAU / n, ux = art.dcos(a), uy = art.dsin(a);
 				const far = Math.min(ux ? ((ux > 0 ? z.x1 : z.x0) - e.x) / ux : 1e9, uy ? ((uy > 0 ? z.y1 : z.y0) - e.y) / uy : 1e9) - 0.4;
-				shot(st, art, "crypt:rewind", e.x + ux * far, e.y + uy * far, a, 1, CLOCK.dmg);
-				rewind(st, art, st.bullets[st.bullets.length - 1], e, CLOCK.wallHang, CLOCK.stop + CLOCK.home - w - CLOCK.wallHang, j % 2 ? 1 : -1);
+				const lasts = j % every === 0;
+				shot(st, art, lasts ? "crypt:rewind" : "crypt:worn", e.x + ux * far, e.y + uy * far, a, 1, CLOCK.dmg, lasts ? {} : { r: 0.13 });
+				rewind(st, art, st.bullets[st.bullets.length - 1], e, CLOCK.ringHang, CLOCK.ringTicks, nth % 2 ? 1 : -1);
+				if (!lasts) st.bullets[st.bullets.length - 1].life = Math.round(CLOCK.ringTicks * CLOCK.wear);
 				inWave(st, wave);
 			}
 		}
-		if (w > CLOCK.stop && w < CLOCK.stop + CLOCK.home && (w - CLOCK.stop) % CLOCK.wind[i] === 0) tick(st, art, e, k);
-		if (w === CLOCK.stop + CLOCK.home) {                               // all of it home: out it comes
+		if (CLOCK.wind[i] && w > CLOCK.stop && w < CLOCK.burstAt && (w - CLOCK.stop) % CLOCK.wind[i] === 0) tick(st, art, e, k);
+		if (w === CLOCK.burstAt) {                               // all of it home: out it comes
 			const a = art.rand(st) * TAU;
 			CLOCK.burst.forEach(([n, speed], j) => { if (j < lv + 1) ring(st, art, "crypt:burst", e, n, a + j * TAU / n / 2, speed, 14, { r: 0.18 }); });
 		}
@@ -99,7 +105,7 @@ const pendulum = {
 	hint(st) {
 		const k = st.crypt.clock, left = k ? k.stopAt - st.tick : 1e9;
 		if (left > 0 && left <= CLOCK.warn) return "The clock is about to stop";
-		return left <= 0 && k.burstAt > st.tick ? "Its shots run back, then burst" : null;
+		return left <= 0 && k.burstAt > st.tick ? (k.burstAt - st.tick > CLOCK.outAt ? "Get in close" : "Get away from the clock") : null;
 	},
 };
 
