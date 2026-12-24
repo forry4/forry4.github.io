@@ -25,6 +25,13 @@ fight to where it was and carries on from the first row it had not sent. That on
 works if every live peer holds exactly the rows the server stored, so a seat whose
 rows were relayed past a gap, or a run past `RESUME_MAX_BYTES`, ends as before.
 
+A NETWORK THAT DIES DOES NOT CLOSE ITS SOCKET (2026-12-24), so a fighter not heard from
+for `SILENT_S` is made away here (`watch`), before the others' own 15 s stall limit ends
+the run. A hidden tab is let off: its timers may run once a minute.
+
+AN EMPTY ROOM IS KEPT for `EMPTY_ROOM_S`: a phone drops its socket while its owner is in
+another app sending the invite, and a reload closes one too.
+
 SENDS NEVER WAIT (2026-11-28). Each socket has its own outbound queue and writer task,
 so the room lock and the input relay never wait on a slow or half-dead connection
 (a 3 s send timeout under the one lock used to hold up every room).
@@ -56,6 +63,8 @@ GRACE_S = 30                     # how long a dropped seat's fight waits for it
 RESUME_MAX_BYTES = 6_000_000     # stored input per run; past it, a dropped seat ends the run
 OUT_QUEUE_MAX = 2000             # messages waiting for one socket before it is given up on
 SEND_TIMEOUT_S = 10
+SILENT_S = 8                     # a fighter's page pings every 1.5 s: quiet this long, its network is gone
+EMPTY_ROOM_S = 600               # how long a room with nobody connected is kept
 
 COOP_ROOMS: dict[str, dict] = {}
 # Your seat, from a browser that cannot prove it (another device, or cleared site data).
@@ -136,9 +145,16 @@ def setup_coop(app, connect, user_by_session, create_run, playable) -> None:
     """`create_run(set_id, first, seats)` opens a run row (bossrush/api.py);
     `playable(set_id, user)` says whether that player may open a run on the set."""
     COOP_LOCK = asyncio.Lock()           # one per app: a test's app runs on a loop of its own
+    tasks: set = set()                   # the loop itself keeps only weak references
+
+    def later(coro) -> None:
+        task = asyncio.ensure_future(coro)
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
 
     async def open_run(room: dict) -> dict | str:
-        """Both seated, both picked, one build: a new run for the pair. A string is why not."""
+        """Both seated, both picked, one build: a new run for the pair. A string is why not.
+        Called WITHOUT the lock: it writes to the database, and every room shares the lock."""
         seats = [pid for pid in room["seats"] if pid is not None]
         if len(seats) < 2:
             return "Waiting for a second player."
@@ -155,21 +171,22 @@ def setup_coop(app, connect, user_by_session, create_run, playable) -> None:
         players = [{"name": room["names"][pid], "character": room["chars"][pid],
                     "player_id": f"u:{room['users'][pid]['id']}" if room["users"].get(pid) else f"g:{pid}"}
                    for pid in seats]
+        # Everything the run needs is read now: a player may leave or re-pick during the writes.
+        host, set_id, first = room["users"].get(seats[0]), room["set_id"], room["first"]
+        party = {"characters": [p["character"] for p in players], "names": [p["name"] for p in players],
+                 "slots": [room["seats"].index(pid) for pid in seats],
+                 "analog_movement": room["protocol"] == PROTOCOL,
+                 "prediction_window": prediction_window([room["rtt"].get(pid) for pid in seats]), "protocol": room["protocol"]}
         try:
-            host = room["users"].get(seats[0])
-            if not await asyncio.to_thread(playable, room["set_id"], host):
+            if not await asyncio.to_thread(playable, set_id, host):
                 return "That boss set cannot be played."
-            run = await asyncio.to_thread(create_run, room["set_id"], room["first"], players)
+            run = await asyncio.to_thread(create_run, set_id, first, players)
         except ValueError as exc:
             return str(exc)
         except Exception:
             log.exception("Could not open a Boss Rush co-op run")
             return "Could not start the run. Try again."
-        return {**run, "characters": [room["chars"][pid] for pid in seats],
-                "names": [room["names"][pid] for pid in seats],
-                "slots": [room["seats"].index(pid) for pid in seats],
-                "analog_movement": room["protocol"] == PROTOCOL,
-                "prediction_window": prediction_window([room["rtt"].get(pid) for pid in seats]), "protocol": room["protocol"]}
+        return {**run, **party}
 
     @app.websocket("/bossrush/coop/{room}/{player}")
     async def coop_socket(websocket: WebSocket, room: str, player: str):
@@ -178,6 +195,8 @@ def setup_coop(app, connect, user_by_session, create_run, playable) -> None:
         if await _rooms.reject_if_connecting_too_fast(websocket):
             return
         writer = _open_outbox(websocket)
+        heard = [time.monotonic()]
+        watcher = asyncio.create_task(watch(websocket, code, pid, heard))
         throttle = _rooms.MessageThrottle(COOP_MESSAGES_PER_MIN)
         # SEAT IDENTITY IS BOUND BEFORE ANYTHING ELSE: `player` is the client's own
         # word, so until create/join proves the seat this socket is not in the room.
@@ -185,6 +204,7 @@ def setup_coop(app, connect, user_by_session, create_run, playable) -> None:
         try:
             while True:
                 raw = await websocket.receive_text()
+                heard[0] = time.monotonic()
                 if not throttle.allow():
                     await websocket.close(code=1008)
                     return
@@ -211,12 +231,30 @@ def setup_coop(app, connect, user_by_session, create_run, playable) -> None:
         except WebSocketDisconnect:
             pass
         finally:
+            watcher.cancel()
             await release(code, pid, websocket)
             _close_outbox(websocket)
             try:
                 await asyncio.wait_for(writer, timeout=1)   # flush what was queued, briefly
             except Exception:
                 writer.cancel()
+
+    async def watch(ws, code, pid, heard) -> None:
+        """Make a fighter whose connection went silent away, as if its socket had closed."""
+        last = time.monotonic()
+        while True:
+            await asyncio.sleep(SILENT_S / 4)
+            now = time.monotonic()
+            if now - last > SILENT_S / 2:          # we were the ones asleep, not the player
+                heard[0] = now
+            last = now
+            room = COOP_ROOMS.get(code)
+            run = room and room.get("run")
+            if (now - heard[0] > SILENT_S and run and not run.get("over") and room["protocol"] == PROTOCOL
+                    and room["sockets"].get(pid) is ws and pid not in run["hidden"]):
+                await release(code, pid, ws)
+                await ws.close(code=1011)
+                return
 
     async def seat(ws, code, pid, msg, create) -> bool:
         protocol = msg.get("protocol")
@@ -235,14 +273,18 @@ def setup_coop(app, connect, user_by_session, create_run, playable) -> None:
         # the browser makes up: it goes on the public co-op board, as solo's "Guest" does.
         name = user["name"] if user else guest_name(msg.get("name"))
         build = str(msg.get("build") or "")[:64]
+        key = msg.get("create_key")
+        key = key if isinstance(key, str) and 8 <= len(key) <= 64 else None
         async with COOP_LOCK:
             room = COOP_ROOMS.get(code)
-            if create:
+            # The same page asking again: its room was made but the answer never reached it.
+            again = bool(create and room and key and room["create_key"] == key and room["seats"][0] == pid)
+            if create and not again:
                 if room is not None:
                     await _send(ws, {"type": "error", "message": "That room already exists."})
                     return False
                 room = COOP_ROOMS[code] = {
-                    "code": code, "protocol": protocol, "seats": [pid] + [None] * (MAX_SEATS - 1 if protocol == PROTOCOL else 1),
+                    "code": code, "protocol": protocol, "create_key": key, "opening": False, "seats": [pid] + [None] * (MAX_SEATS - 1 if protocol == PROTOCOL else 1),
                     "names": {}, "users": {}, "chars": {}, "builds": {},
                     "rtt": {}, "meta": {}, "sockets": {}, "set_id": "rift-trio", "first": None, "run": None,
                     "created": time.time(),
@@ -259,8 +301,8 @@ def setup_coop(app, connect, user_by_session, create_run, playable) -> None:
                                                                  session_uid=str(user["id"]) if user else None):
                     await _send(ws, {"type": "error", "message": SEAT_HELD})
                     return False
-            elif room.get("run") and not room["run"].get("over"):
-                await _send(ws, {"type": "error", "message": "The room is in a fight. Try again after the run."})
+            elif room["opening"] or (room.get("run") and not room["run"].get("over")):
+                await _send(ws, {"type": "error", "retry": True, "message": "The room is in a fight. You will join when it ends."})
                 return False
             elif None in room["seats"]:
                 room["seats"][room["seats"].index(None)] = pid
@@ -278,6 +320,7 @@ def setup_coop(app, connect, user_by_session, create_run, playable) -> None:
             if run and not run.get("over") and pid in _fighters(room, run):
                 if _resumable(run, _sim_seat(room, run, pid)):
                     run["away"].pop(pid, None)
+                    run["hidden"].discard(pid)          # its page says so again if it still is
                     resume = _resume_text(room, run, pid)
                 else:                              # this seat cannot be caught up: start again
                     run["over"] = True
@@ -290,7 +333,45 @@ def setup_coop(app, connect, user_by_session, create_run, playable) -> None:
             await _broadcast(room)
         return True
 
+    async def start(ws, code, pid, msg) -> None:
+        async with COOP_LOCK:
+            room = COOP_ROOMS.get(code)
+            if room is None or pid not in room["seats"] or room["sockets"].get(pid) is not ws:
+                await _send(ws, {"type": "error", "message": "not seated in this room"})
+                return
+            # The host starts the first run; after that either player may start the
+            # next one (Play again, or holding R mid-fight).
+            if room["seats"][0] != pid and not room.get("ran"):
+                await _send(ws, {"type": "error", "message": "The host starts the first run."})
+                return
+            before = room.get("run")
+            if room["opening"] or msg.get("run_id") != (before["run_id"] if before else None):
+                return        # a second restart click for the previous run
+            room["opening"] = True
+            players = [p for p in room["seats"] if p]
+        try:
+            opened = await open_run(room)
+        finally:
+            room["opening"] = False
+        async with COOP_LOCK:
+            if COOP_ROOMS.get(code) is not room:
+                return
+            # Somebody may have left or dropped while the run was being written.
+            if not isinstance(opened, str) and (
+                    [p for p in room["seats"] if p] != players or any(p not in room["sockets"] for p in players)):
+                opened = "A player is not connected."
+            if isinstance(opened, str):
+                await _send(ws, {"type": "error", "message": opened})
+                return
+            room["run"], room["ran"] = {**opened, "public": opened, "stage": 0, "ready": set(), "finishes": {},
+                                        "log": {}, "bytes": 0, "away": {}, "hidden": set()}, True
+            await _broadcast(room, {"type": "run", "run": opened})
+            await _broadcast(room)
+
     async def act(ws, code, pid, action, msg) -> None:
+        if action == "start":
+            await start(ws, code, pid, msg)
+            return
         async with COOP_LOCK:
             room = COOP_ROOMS.get(code)
             if room is None or pid not in room["seats"] or room["sockets"].get(pid) is not ws:
@@ -319,21 +400,6 @@ def setup_coop(app, connect, user_by_session, create_run, playable) -> None:
                 if isinstance(value, (int, float)) and 0 < value < 5000:
                     room["rtt"][pid] = float(value)
                 return
-            elif action == "start":
-                # The host starts the first run; after that either player may start the
-                # next one (Play again, or holding R mid-fight).
-                if not host and not room.get("ran"):
-                    await _send(ws, {"type": "error", "message": "The host starts the first run."})
-                    return
-                if msg.get("run_id") != (run["run_id"] if run else None):
-                    return    # a second restart click for the previous run
-                opened = await open_run(room)
-                if isinstance(opened, str):
-                    await _send(ws, {"type": "error", "message": opened})
-                    return
-                room["run"], room["ran"] = {**opened, "public": opened, "stage": 0, "ready": set(), "finishes": {},
-                                            "log": {}, "bytes": 0, "away": {}}, True
-                await _broadcast(room, {"type": "run", "run": opened})
             elif action == "ready":
                 if not live or msg.get("run_id") != run["run_id"] or msg.get("stage") != run["stage"]:
                     return
@@ -393,6 +459,7 @@ def setup_coop(app, connect, user_by_session, create_run, playable) -> None:
                 # A player switched away from the tab: the others stop counting down
                 # their stall limit, and say why the fight is waiting.
                 if live and msg.get("run_id") == run["run_id"] and pid in _fighters(room, run):
+                    (run["hidden"].add if msg.get("hidden") else run["hidden"].discard)(pid)
                     await _broadcast_others(room, pid, {"type": "hidden", "run_id": run["run_id"],
                                                         "seat": _sim_seat(room, run, pid), "hidden": bool(msg.get("hidden"))})
                 return
@@ -461,7 +528,24 @@ def setup_coop(app, connect, user_by_session, create_run, playable) -> None:
         room["seats"][room["seats"].index(pid)] = None
         for key in ("names", "users", "chars", "builds", "rtt", "meta", "sockets"):
             room[key].pop(pid, None)
+        rest_if_empty(room)
         await _broadcast(room)
+
+    def rest_if_empty(room) -> None:
+        """Nobody is connected: keep the room a while for them, then drop it."""
+        if room["sockets"]:
+            return
+        if room.get("run"):
+            room["run"]["log"] = None                  # up to RESUME_MAX_BYTES, for a run that is over
+        room["empty_since"] = time.monotonic()
+        later(reap(room))
+
+    async def reap(room) -> None:
+        await asyncio.sleep(EMPTY_ROOM_S)
+        async with COOP_LOCK:
+            if (COOP_ROOMS.get(room["code"]) is room and not room["sockets"]
+                    and time.monotonic() - room["empty_since"] > EMPTY_ROOM_S - 0.5):
+                del COOP_ROOMS[room["code"]]
 
     async def release(code, pid, ws) -> None:
         async with COOP_LOCK:
@@ -476,14 +560,12 @@ def setup_coop(app, connect, user_by_session, create_run, playable) -> None:
                     # Away: the fight waits GRACE_S for this seat to come back.
                     run["away"][pid] = time.time() + GRACE_S
                     await _broadcast(room, {"type": "away", "run_id": run["run_id"], "seat": seat_index, "grace": GRACE_S})
-                    asyncio.ensure_future(expire(code, pid, run["run_id"]))
+                    later(expire(code, pid, run["run_id"]))
                     await _broadcast(room)
                     return
                 run["over"] = True
                 await _broadcast(room, {"type": "end", "run_id": run["run_id"], "reason": "left"})
-            if not room["sockets"]:
-                COOP_ROOMS.pop(code, None)
-                return
+            rest_if_empty(room)
             await _broadcast(room)
 
     async def expire(code, pid, run_id) -> None:
@@ -498,9 +580,7 @@ def setup_coop(app, connect, user_by_session, create_run, playable) -> None:
                 return
             run["over"] = True
             await _broadcast(room, {"type": "end", "run_id": run_id, "reason": "left"})
-            if not room["sockets"]:
-                COOP_ROOMS.pop(code, None)
-                return
+            rest_if_empty(room)
             await _broadcast(room)
 
 
@@ -567,6 +647,9 @@ def _resume_text(room: dict, run: dict, pid) -> str:
         "type": "resume", "run": run["public"], "stage": run["stage"],
         "started": len(run["ready"]) == len(run["slots"]), "outcome": run.get("outcome"),
         "finished": pid in run["finishes"],
+        # Who else the fight is waiting for, so this page does not count them as stalled.
+        "away": [_sim_seat(room, run, p) for p in run["away"] if p != pid],
+        "hidden": [_sim_seat(room, run, p) for p in run["hidden"] if p != pid and p not in run["away"]],
     })
     chunks = ",".join(f"[{stage},{seat},{start},{text}]"
                       for stage, seats in sorted(run["log"].items())

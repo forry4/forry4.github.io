@@ -12,6 +12,7 @@ WHAT THIS OWNS. The rule that a socket must PROVE it owns the player id in its p
 that seat or receive that seat's view. `authed` turns true only through:
   * `create`          the creator mints the seat;
   * `join`            a brand-new seat, or your own with a matching account session;
+                      (for both of these, an account's id also needs that account's session)
   * `reconnect`       the seat's own room token;
   * `auth_reconnect`  an account session, or a server-issued token (`consume_token`).
 Nothing is registered in `room["sockets"]` before that, because `broadcast` sends each
@@ -27,14 +28,20 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Any, Awaitable, Callable
 
 from fastapi import WebSocketDisconnect
 
+from core import auth as _auth
 from core import rooms as _rooms
+
+LOG = logging.getLogger("core.seats")
 
 Room = dict[str, Any]
 
+
+ACCOUNT_SEAT = "That player is signed in. Refresh the page, or sign in again, to take this seat."
 
 # Every game's SeatServer by the key its page stores room tokens under
 # (`<key>_token_<ROOM>...` in localStorage). core/seat_claims.py reaches the games here.
@@ -144,7 +151,9 @@ class SeatServer:
                 action = msg.get("action")
                 if not isinstance(action, str):
                     action = None                # unhashable values reach the lookups below
-                if action == "create":
+                if action == "beat":             # the page asking whether we are still here
+                    await _rooms.send_json(websocket, {"type": "beat"})
+                elif action == "create":
                     if not await _rooms.reject_room_create(websocket):
                         authed = await self.create(websocket, room_id, pid, msg) or authed
                 elif action in self._handshakes:
@@ -166,14 +175,18 @@ class SeatServer:
         room = self.rooms.get(room_id)
         if not room:
             return
+        out = []
         for pid, ws in list(room.get("sockets", {}).items()):
             try:
-                await ws.send_text(json.dumps({"type": mtype, "room": self._view(room_id, pid)}))
+                out.append((ws, json.dumps({"type": mtype, "room": self._view(room_id, pid)})))
             except Exception:
-                pass
+                LOG.exception("could not build %s's view of %s", pid, room_id)
+        await _rooms.fan_out(out)
 
     # ── the four ways into a seat: each returns True once the socket owns it ──
     async def create(self, ws, room_id: str, pid: str, msg: dict) -> bool:
+        if await self._borrowed_id(pid, await self._session_user(msg)):
+            return await self._refuse(ws, ACCOUNT_SEAT)
         async with self._locked_room(room_id) as existing:
             if existing:
                 return await self._refuse(ws, "room already exists")
@@ -187,7 +200,8 @@ class SeatServer:
         return True
 
     async def join(self, ws, room_id: str, pid: str, msg: dict) -> bool:
-        user = await self._session_user(msg)     # a DB read, so before the lock
+        user = await self._session_user(msg)     # DB reads, so before the lock
+        borrowed = await self._borrowed_id(pid, user)
         async with self._locked_room(room_id) as room:
             if not room:
                 return await self._refuse(ws, self._no_room)
@@ -198,6 +212,8 @@ class SeatServer:
                 if pid in _rooms.state_bot_ids(room) or not _rooms.seat_proof_matches(
                         room, pid, session_uid=(user or {}).get("id")):
                     return await self._refuse(ws, "seat already taken — reconnect to rejoin")
+            elif borrowed:
+                return await self._refuse(ws, ACCOUNT_SEAT)
             else:
                 full = self._can_join(room)
                 if full:
@@ -290,12 +306,21 @@ class SeatServer:
         token = msg.get("session_token")
         return await asyncio.to_thread(self._user_of, token) if token else None
 
+    async def _borrowed_id(self, pid: str, user: dict | None) -> bool:
+        """Is `pid` an account's id, claimed without that account's session? Every pid is
+        shown to the whole table, so without this anyone could take a new seat as somebody
+        else: a loss on their profile, a game in their list (2026-12-24)."""
+        if user and str(user.get("id")) == pid:
+            return False
+        return await asyncio.to_thread(_auth.is_account, pid)
+
     async def _refuse(self, ws, message: str) -> bool:
         await _rooms.send_json(ws, {"type": "error", "message": message})
         return False
 
     async def _welcome(self, ws, mtype: str, room_id: str, pid: str) -> None:
         await _rooms.send_json(ws, {"type": mtype, "room_id": room_id,
+                                    "beat": True,    # we answer `beat` (shared/heartbeat.js)
                                     "room": self._view(room_id, pid)})
 
     async def _welcome_back(self, ws, room_id: str, pid: str) -> bool:

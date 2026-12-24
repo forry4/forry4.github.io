@@ -380,6 +380,15 @@ drops to ephemeral local sqlite and the site stays up — so `/health` reports `
   seat / join-with-a-matching-`session_token` / reconnect-with-the-room-token / auth_reconnect; every
   mutating action is gated on it. Frontends send `session_token` on join. Tests: each game's
   `tests/test_ws_auth.py`.
+- **AN ACCOUNT'S ID NEEDS THAT ACCOUNT'S SESSION ON A NEW SEAT TOO (2026-12-24).** `create` and a
+  first `join` took any pid, and every pid is shown to the table, so anyone could sit down as
+  somebody else and leave a loss on their profile. `SeatServer._borrowed_id` refuses it;
+  `useGameSocket` puts the session on every create and join.
+- **SIZE LIMITS (2026-12-24)**: `core/limits.py` caps a request body (1 MB, more for the uploads in
+  `LARGER`) and the Dockerfile's `--ws-max-size` a socket message (256 KB). One 150 MB sign-in had
+  taken the server to 357 MB. A new upload route over 1 MB needs a row there.
+- **A per-IP limit uses `core.rooms.client_ip(request)`, never `request.client.host`**, which behind
+  a proxy can be one address for everybody.
 - **NEVER register a socket in `room["sockets"]` before that handshake.** Spender used to, at connect
   time, and `broadcast_room` rebuilds state PER RECIPIENT keyed on the socket's pid — so merely opening
   a socket claiming a victim's pid and sending NOTHING returned that seat's blind reserves AND its
@@ -967,6 +976,11 @@ covers the logic; each game's wiring is one line).
   for a game with nothing special there. A game never builds its own socket;
   `shared/tests/test_auto_reconnect.py` refuses one, and `socketDrops` in `screens` cuts every game's
   connection and waits for it to come back. Boss Rush co-op is the exception (its own lockstep protocol).
+- **A connection can die without closing** (Wi-Fi to cellular, sleep), and the page then showed a
+  live table for good. `shared/heartbeat.js` sends `{"action":"beat"}` every 15 s and treats 8 s of
+  silence as a drop. It starts only when the welcome says `beat: true`, so either half may deploy first.
+- **A broadcast goes through `core.rooms.fan_out`**: every seat at once, and a socket that has not
+  taken a message in 5 s is closed. One at a time, one stalled player held up the table.
 - **Stale-socket disconnect guard**: the WS `finally` only removes a socket / deletes a room if
   `r["sockets"].get(pid) is websocket` (the exact object for this handler) — prevents a reconnect race
   (WS1→WS2) from deleting the live room.

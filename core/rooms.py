@@ -326,6 +326,28 @@ async def send_json(ws, payload: dict) -> None:
     await ws.send_text(json.dumps(payload))
 
 
+# How long one player's connection may hold up a message before it is closed. A socket
+# that has stopped reading blocks `send_text` until uvicorn's own ping gives up (~40 s).
+SEND_TIMEOUT_S = 5
+
+
+async def _send_or_close(ws, text: str) -> None:
+    try:
+        await asyncio.wait_for(ws.send_text(text), SEND_TIMEOUT_S)
+    except TimeoutError:
+        try:
+            await asyncio.wait_for(ws.close(code=1011), 1)    # its page reconnects by itself
+        except Exception:
+            pass
+    except Exception:
+        pass                    # already closed: its own handler cleans up
+
+
+async def fan_out(messages) -> None:
+    """Send `(socket, text)` pairs at once, so one slow player never delays the others."""
+    await asyncio.gather(*(_send_or_close(ws, text) for ws, text in messages))
+
+
 def move_of(msg: dict) -> dict:
     """The `move` object of a `{"action": "move", "move": {...}}` message, or `{}`.
 

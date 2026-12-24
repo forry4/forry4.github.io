@@ -120,3 +120,30 @@ def test_junk_on_the_wire_is_answered_and_the_socket_survives():
         await _server({}, [], []).serve(ws, "r", "p")
         assert ws.replies() == ["bad message"] * 4 + ["unknown action"] * 4
     asyncio.run(go())
+
+
+def test_the_server_answers_a_beat_before_and_after_a_seat():
+    async def go():
+        ws = _WS({"action": "beat"}, {"action": "create"}, {"action": "beat"})
+        await _server({}, [], []).serve(ws, "r", "p")
+        assert ws.replies()[0] == "beat" and ws.replies()[-1] == "beat"
+        assert next(m for m in ws.sent if m["type"] == "created")["beat"] is True
+    asyncio.run(go())
+
+
+def test_a_player_whose_connection_stalled_holds_up_nobody(monkeypatch):
+    monkeypatch.setattr(_rooms, "SEND_TIMEOUT_S", 0.2)
+    rooms = {}
+
+    async def go():
+        srv = _server(rooms, [], [])
+        stuck, fine = _WS(), _WS()
+        assert await srv.create(stuck, "R", "a", {}) and await srv.join(fine, "R", "b", {})
+        stuck.send_text = lambda text: asyncio.Event().wait()
+        before = len(fine.sent)
+        sending = asyncio.create_task(srv.broadcast("R"))
+        await asyncio.sleep(0.05)
+        assert len(fine.sent) == before + 1, "the second player waited for the first"
+        await asyncio.wait_for(sending, 2)
+        assert stuck.closed == 1011
+    asyncio.run(go())

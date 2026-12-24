@@ -309,11 +309,13 @@ async def broadcast_room(room_id: str) -> None:
     room = ROOMS.get(room_id)
     if not room:
         return
+    out = []
     for pid, ws in list(room.get("sockets", {}).items()):
         try:
-            await ws.send_text(json.dumps({"type": "room_update", "room": mk_room_state(room_id, pid)}))
+            out.append((ws, json.dumps({"type": "room_update", "room": mk_room_state(room_id, pid)})))
         except Exception:
-            pass
+            LOG.exception("could not build %s's view of %s", pid, room_id)
+    await _rooms.fan_out(out)
 
 
 async def broadcast_narration(room_id: str, text: str, key: str) -> None:
@@ -321,11 +323,7 @@ async def broadcast_narration(room_id: str, text: str, key: str) -> None:
     if not room:
         return
     data = json.dumps({"type": "narrate", "text": text, "key": key})
-    for ws in list(room.get("sockets", {}).values()):
-        try:
-            await ws.send_text(data)
-        except Exception:
-            pass
+    await _rooms.fan_out([(ws, data) for ws in list(room.get("sockets", {}).values())])
 
 
 # ── Night conductor ───────────────────────────────────────────────────────────

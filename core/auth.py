@@ -174,6 +174,17 @@ def _add_session(conn, user_id: str, token: str, now: int | None = None) -> None
         conn.execute("DELETE FROM user_sessions WHERE token_hash=?", (r[0],))
 
 
+def is_account(user_id: str) -> bool:
+    """Is this player id a registered account's (rather than a guest's)?"""
+    conn = get_db_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT 1 FROM users WHERE id=?", (user_id,))
+        return cur.fetchone() is not None
+    finally:
+        conn.close()
+
+
 def get_user_by_session(token: str) -> dict | None:
     if not token:
         return None

@@ -443,6 +443,7 @@ async def broadcast_room(room_id: str, msg: dict[str, Any]) -> None:
     # other seats'. Non-"room" messages fan out flat.
     room_state = msg.get("room") if isinstance(msg.get("room"), dict) else None
     flat = json.dumps(msg) if room_state is None else None
+    out = []
     for pid, ws in list(room.get("sockets", {}).items()):
         if room_state is not None:
             tok = meta.get(pid, {}).get("token")
@@ -451,10 +452,8 @@ async def broadcast_room(room_id: str, msg: dict[str, Any]) -> None:
             data = json.dumps(m)
         else:
             data = flat
-        try:
-            await ws.send_text(data)
-        except Exception:
-            pass
+        out.append((ws, data))
+    await _rooms.fan_out(out)
 
 
 def mk_room_state(room_id: str, viewer_pid: str | None = None) -> dict[str, Any]:

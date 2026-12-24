@@ -4,6 +4,7 @@ import asyncio
 import json
 import sqlite3
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -463,3 +464,134 @@ def recv_within(ws, kind, seconds):
         if msg["type"] == kind:
             return msg
     raise AssertionError(f"no {kind}")
+
+
+def rejoin(server, code, pid, **extra):
+    token = coop.COOP_ROOMS[code]["meta"][pid]["token"]
+    ws = server.open(f"/bossrush/coop/{code}/{pid}")
+    ws.send_json({"action": "join", "name": "Guest1001", "build": "b1", "token": token, **extra})
+    return ws
+
+
+def test_an_empty_room_waits_for_its_host_then_goes(server, monkeypatch):
+    """The host's phone drops the socket while they send the invite from another app."""
+    host = server.open("/bossrush/coop/EMPTY1/host-1")
+    host.send_json({"action": "create", "name": "Guest1001", "build": "b1"})
+    recv(host, "seat")
+    host.close()
+    back = rejoin(server, "EMPTY1", "host-1")
+    assert recv(back, "seat")["seat"] == 0
+    monkeypatch.setattr(coop, "EMPTY_ROOM_S", 0.6)
+    back.close()
+    assert "EMPTY1" in coop.COOP_ROOMS
+    wait_until(lambda: "EMPTY1" not in coop.COOP_ROOMS)
+
+
+def test_the_host_leaving_closes_the_room_at_once(server):
+    host, guest = seated(server, "LEFT01")
+    host.send_json({"action": "leave"})
+    assert "host closed" in recv(guest, "closed")["message"] and "LEFT01" not in coop.COOP_ROOMS
+
+
+def test_creating_again_with_the_same_key_reenters_the_room(server):
+    """The room was made but the answer was lost: the page only knows to ask again."""
+    ask = {"action": "create", "name": "Guest1001", "build": "b1", "create_key": "k" * 20}
+    first = server.open("/bossrush/coop/AGAIN1/host-1")
+    first.send_json(ask)
+    token = recv(first, "seat")["token"]
+    second = server.open("/bossrush/coop/AGAIN1/host-1")
+    second.send_json(ask)
+    assert recv(second, "seat")["token"] == token
+    for pid, key in (("host-1", "x" * 20), ("host-1", None), ("other", "k" * 20)):
+        ws = server.open(f"/bossrush/coop/AGAIN1/{pid}")
+        ws.send_json({**ask, "create_key": key})
+        assert "already exists" in recv(ws, "error")["message"], (pid, key)
+
+
+def test_a_silent_fighter_is_away_before_the_others_give_up(server, monkeypatch):
+    monkeypatch.setattr(coop, "SILENT_S", 1.0)
+    host, guest, run = started_run(server, "QUIET1")
+    guest.send_json({"action": "hidden", "run_id": run["run_id"], "hidden": True})
+    recv(host, "hidden")
+
+    def told_away(seconds):
+        """Keep the host talking and read what it hears."""
+        for _ in range(int(seconds / 0.2)):
+            host.send_json({"action": "ping"})
+            while (msg := host.receive_json())["type"] != "pong":
+                if msg["type"] == "away":
+                    return msg["seat"]
+            time.sleep(0.2)
+    assert told_away(1.8) is None, "a hidden tab's timers are slow: it is let off"
+    guest.send_json({"action": "hidden", "run_id": run["run_id"], "hidden": False})
+    assert told_away(4) == 1
+    assert recv(rejoin(server, "QUIET1", "guest-2"), "seat")["resume"] is True
+
+
+def test_a_rejoining_seat_is_told_who_else_is_missing(server):
+    host, guest, third = trio(server, "THREE1")
+    guest.send_json({"action": "hidden", "run_id": third.run["run_id"], "hidden": True})
+    recv(host, "hidden")
+    third.close()
+    recv(host, "away")
+    host.close()
+    resume = recv(rejoin(server, "THREE1", "host-1"), "resume")
+    assert resume["away"] == [2] and resume["hidden"] == [1]
+
+
+def trio(server, code):
+    host, guest = seated(server, code)
+    third = server.open(f"/bossrush/coop/{code}/third-3")
+    third.send_json({"action": "join", "name": "Guest1003", "build": "b1"})
+    recv(third, "seat")
+    third.send_json({"action": "pick", "character": "ranger"})
+    wait_until(lambda: "third-3" in coop.COOP_ROOMS[code]["chars"])
+    host.send_json({"action": "start"})
+    third.run = recv(third, "run")["run"]
+    return host, guest, third
+
+
+def wait_until(done, seconds=5):
+    for _ in range(int(seconds / 0.02)):
+        if done():
+            return
+        time.sleep(0.02)
+    raise AssertionError("it never happened")
+
+
+def test_joining_mid_fight_is_told_to_try_again(server):
+    host, _, run = started_run(server, "LATER1")
+    late = server.open("/bossrush/coop/LATER1/late-3")
+    late.send_json({"action": "join", "name": "Guest1003", "build": "b1"})
+    assert recv(late, "error")["retry"] is True
+    host.send_json({"action": "end", "run_id": run["run_id"]})
+    recv(host, "end")
+    late.send_json({"action": "join", "name": "Guest1003", "build": "b1"})
+    assert recv(late, "seat")["seat"] == 2
+
+
+def test_a_slow_run_write_holds_up_no_other_room(server, monkeypatch):
+    """Every room shares one lock, and it used to be held through this write."""
+    writing, go = threading.Event(), threading.Event()
+    real = _Conn.commit
+
+    def slow(self):
+        writing.set()
+        go.wait(5)
+        return real(self)
+    host, guest = seated(server, "SLOWDB")
+    monkeypatch.setattr(_Conn, "commit", slow)
+    host.send_json({"action": "start"})
+    assert writing.wait(5)
+    try:
+        other = server.open("/bossrush/coop/OTHER1/zed")
+        other.send_json({"action": "create", "name": "Guest1009", "build": "b1"})
+        assert recv_within(other, "seat", 1)["seat"] == 0
+        late = server.open("/bossrush/coop/SLOWDB/late-3")      # nobody sits down half way through
+        late.send_json({"action": "join", "name": "Guest1003", "build": "b1"})
+        assert recv_within(late, "error", 1)["retry"] is True
+        guest.close()                                            # and this one leaves
+    finally:
+        go.set()
+    assert "not connected" in recv(host, "error")["message"]
+    assert coop.COOP_ROOMS["SLOWDB"]["run"] is None and coop.COOP_ROOMS["SLOWDB"]["opening"] is False

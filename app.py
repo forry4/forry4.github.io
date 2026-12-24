@@ -27,6 +27,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from core.db import get_db_conn
 from core.auth import get_user_by_session
 from core.config import cors_allowed_origins
+from core.limits import BodyLimitMiddleware
 from core.monitor import ErrorAlertMiddleware, register_gauge, setup_site_health
 from core.results import setup_profile
 from core.seat_claims import setup_seat_claims
@@ -73,6 +74,9 @@ class SecurityHeadersMiddleware:
 
 
 app = FastAPI(title="Forrest Games API")
+
+# Innermost, so a refused body still carries the CORS headers the page needs to read it.
+app.add_middleware(BodyLimitMiddleware)
 
 # CORS: pinned to the known frontend origins (not "*"). Auth is token-based (no
 # cookies), so credentials stay off. Only the headers/methods the frontend uses

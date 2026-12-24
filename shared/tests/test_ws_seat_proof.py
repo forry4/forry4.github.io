@@ -191,3 +191,30 @@ def test_a_non_object_move_is_refused_not_raised(game, quiet):
                     json.dumps({"action": "move", "move": "x"}),
                     json.dumps({"action": "move", "move": 7})])
     asyncio.run(mod.ws_room_player(ws, "SEATS", "human"))          # must not raise
+
+
+# ── an account's id needs that account's session, on a NEW seat too ──────────
+@pytest.mark.parametrize("game", sorted(HANDLER_GAMES))
+def test_an_account_id_takes_a_new_seat_only_with_its_session(game, quiet, monkeypatch):
+    """Every pid is shown to the table, so a stranger could sit down as somebody else: a
+    loss on their profile and a game in their list (2026-12-24)."""
+    mod = quiet(HANDLER_GAMES[game])
+    monkeypatch.setattr("core.auth.is_account", lambda pid: pid.startswith("acct"))
+    monkeypatch.setattr(mod, "get_user_by_session",
+                        lambda t: {"id": t.removeprefix("s-"), "name": "N"} if t else None)
+
+    async def go():
+        for payload in ({}, {"session_token": None}, {"session_token": "s-acct-mallory"}):
+            ws = _WS()
+            assert not await mod._handle_create(ws, "SPOOF", "acct-victim", {"name": "V", **payload}), (game, payload)
+            assert ws.types() == ["error"] and "SPOOF" not in mod.ROOMS, (game, payload)
+        assert await mod._handle_create(_WS(), "SPOOF", "guest1", {"name": "G"}), f"{game}: a guest was refused"
+        for payload in ({}, {"session_token": "s-acct-mallory"}):
+            ws = _WS()
+            assert not await mod._handle_join(ws, "SPOOF", "acct-victim", {"name": "V", **payload}), (game, payload)
+            assert "acct-victim" not in mod.ROOMS["SPOOF"]["players"], game
+        assert await mod._handle_join(_WS(), "SPOOF", "acct-victim",
+                                      {"name": "V", "session_token": "s-acct-victim"}), game
+        assert await mod._handle_create(_WS(), "OWN", "acct-victim",
+                                        {"name": "V", "session_token": "s-acct-victim"}), game
+    asyncio.run(go())

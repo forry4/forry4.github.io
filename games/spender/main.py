@@ -421,20 +421,11 @@ async def broadcast_room(room_id: str, msg: dict[str, Any]):
     if "room" in msg:
         # Per-recipient: rebuild the room state for each viewer so an opponent's blind
         # deck-reserves are redacted (hidden info). Other message keys are preserved.
-        for pid, ws in sockets:
-            m = dict(msg)
-            m["room"] = mk_room_state(room_id, viewer_pid=pid)
-            try:
-                await ws.send_text(json.dumps(m))
-            except Exception:
-                pass
+        await _rooms.fan_out([(ws, json.dumps({**msg, "room": mk_room_state(room_id, viewer_pid=pid)}))
+                              for pid, ws in sockets])
         return
     data = json.dumps(msg)
-    for _pid, ws in sockets:
-        try:
-            await ws.send_text(data)
-        except Exception:
-            pass
+    await _rooms.fan_out([(ws, data) for _pid, ws in sockets])
 
 
 def _redact_blind_reserves(game: dict | None, viewer_pid: str | None) -> dict | None:

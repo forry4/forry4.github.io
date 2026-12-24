@@ -60,5 +60,7 @@ RUN python -m compileall -q -j 0 -x '/(site-packages|test|tests|idle_test)/' \
 RUN python -m pytest games/spender/tests/test_h3_valuation.py games/spender/tests/test_vsearch.py -q
 
 EXPOSE 8000
+# --ws-max-size: the largest socket message, in bytes. uvicorn's default is 16 MB, and one of
+# those from a stranger is several hundred MB once parsed (core/limits.py does HTTP bodies).
 # Shell form so ${PORT} is expanded at runtime; fall back to 8000 locally.
-CMD ["sh", "-c", "uvicorn games.spender.app:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "uvicorn games.spender.app:app --host 0.0.0.0 --port ${PORT:-8000} --ws-max-size 262144"]

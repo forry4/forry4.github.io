@@ -306,6 +306,7 @@ def test_the_open_list_publishes_who_is_seated_so_a_row_can_say_return(tmp_path,
     monkeypatch.setattr(core_db, "_USE_TURSO", False, raising=False)
     monkeypatch.setattr(m, "maybe_cleanup_games", lambda *_a, **_k: None)
     conn = m._db()
+    core_db.init_core_schema(conn)          # taking a seat looks the id up in `users`
     conn.cursor().execute(f"""CREATE TABLE IF NOT EXISTS {m.TABLE} (
         id TEXT PRIMARY KEY, status TEXT,
         player1_id TEXT, player1_name TEXT, player2_id TEXT, player2_name TEXT,

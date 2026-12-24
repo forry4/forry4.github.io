@@ -10,6 +10,7 @@
  * over a fight that keeps going. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openSocket } from "../shared/backend.js";
+import { checkOnReturn, createHeartbeat } from "../shared/heartbeat.js";
 import { WaitingRoom } from "../shared/lobby.jsx";
 import { useAutoReconnect } from "../shared/useAutoReconnect.js";
 import { CHARACTERS } from "./loadouts.js";
@@ -29,7 +30,8 @@ import { createHearing, playSound, primeSound } from "./sound.js";
 
 const WS_RAW = import.meta.env.VITE_WS_URL || "ws://localhost:8000/ws";
 const WS_BASE = WS_RAW.replace(/\/ws$/, "");
-const BUILD_ID = typeof __BUILD_ID__ === "string" ? __BUILD_ID__ : "dev";
+// The app, not the commit: a deploy that changed no code must not split a party.
+const BUILD_ID = typeof __APP_ID__ === "string" ? __APP_ID__ : "dev";
 const STEP_MS = 1000 / TPS;
 const PROTOCOL = 4;
 const STALL_LIMIT_MS = 15000;
@@ -39,6 +41,8 @@ const CREATE_KEY = (code) => `bossrush.coop.create.${code}`;
 const TOKEN_KEY = (code) => `bossrush.coop.token.${code}`;
 // A refusal that retrying cannot fix: the room is gone or full, or the seat is someone else's.
 const FATAL = /closed|full|not yours|taken|held by another|expired/i;
+const PING_MS = 1500, DEAD_MS = 5000;   // the teammates only wait 15 s for a stalled seat
+const RETRY_JOIN_MS = 5000;
 const HIDDEN_TICK_MS = 250;   // a hidden tab has no animation frames: a timer keeps its inputs flowing
 
 async function postRun(path) {
@@ -64,7 +68,7 @@ export function newRoomCode() {
 	return Array.from({ length: 6 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ"[Math.floor(Math.random() * 24)]).join("");
 }
 /* The menu opens a new room by marking it to be CREATED, then going to its URL. */
-export function markRoomToCreate(code) { store.set(CREATE_KEY(code), "1", sessionStorage); }
+export function markRoomToCreate(code) { store.set(CREATE_KEY(code), crypto.randomUUID?.() || `${Math.random()}${Math.random()}`.slice(0, 40), sessionStorage); }
 
 export function CoopRoom({ code, authUser, sets, onLeave }) {
 	const myId = String(authUser?.id || "");
@@ -91,11 +95,38 @@ export function CoopRoom({ code, authUser, sets, onLeave }) {
 	}
 	const pings = useRef({ sent: new Map(), got: [] });
 
+	// The seat's socket is over, whether it closed or only went silent.
+	const dropped = useCallback(() => {
+		setConnected(false);
+		for (const fn of listeners.current.get("disconnect") || []) fn();
+	}, []);
+	const beat = useRef(null);
+	beat.current ??= createHeartbeat({
+		every: PING_MS, patience: DEAD_MS,
+		send: () => {
+			const t = performance.now(), { sent } = pings.current;
+			if (sent.size >= 8) sent.clear();
+			sent.set(t, t);
+			net.current.send({ action: "ping", t });
+		},
+		onDead: () => {
+			const ws = wsRef.current;
+			wsRef.current = null;
+			try { ws?.close(); } catch { /* closed */ }
+			dropped();
+		},
+	});
+	useEffect(() => {
+		const off = checkOnReturn(beat.current);
+		return () => { off(); beat.current.stop(); };
+	}, []);
+
 	const failRoom = useCallback((message) => {
 		setFatal(message);
 		wsRef.current?.close();
 	}, []);
 	const onMessage = useCallback((msg) => {
+		beat.current.heard();
 		for (const fn of listeners.current.get(msg.type) || []) fn(msg);
 		if (msg.type === "room") setRoom(msg.room);
 		else if (msg.type === "seat") {
@@ -105,6 +136,8 @@ export function CoopRoom({ code, authUser, sets, onLeave }) {
 			}
 			setSeat(msg.seat);
 			setConnected(true);
+			pings.current = { sent: new Map(), got: [] };
+			beat.current.start();       // its round trips also size the prediction window
 			// Back in the room with no fight to rejoin: whatever was on screen has ended.
 			if (!msg.resume) for (const fn of listeners.current.get("lost") || []) fn();
 			store.set(TOKEN_KEY(code), msg.token);
@@ -132,19 +165,23 @@ export function CoopRoom({ code, authUser, sets, onLeave }) {
 		else if (msg.type === "error") {
 			if (FATAL.test(msg.message || "")) failRoom(msg.message);
 			else setToast(msg.message || "Something went wrong.");
+			// The room is in a fight: ask again on a new socket until it is over.
+			const ws = wsRef.current;
+			if (msg.retry) setTimeout(() => { if (wsRef.current === ws) ws?.close(); }, RETRY_JOIN_MS);
 		}
 	}, [code, failRoom]);
 	const onMessageRef = useRef(onMessage);
 	onMessageRef.current = onMessage;
 
 	const connect = useCallback(() => {
+		beat.current.stop();
 		try { wsRef.current?.close(); } catch { /* closed */ }
 		const ws = openSocket(`${WS_BASE}/bossrush/coop/${encodeURIComponent(code)}/${encodeURIComponent(myId)}`);
 		wsRef.current = ws;
 		ws.onopen = () => {
 			if (wsRef.current !== ws) return;
-			const create = store.get(CREATE_KEY(code), sessionStorage) === "1";
-			ws.send(JSON.stringify({ action: create ? "create" : "join", name: authUser?.name || "Guest",
+			const create = store.get(CREATE_KEY(code), sessionStorage);
+			ws.send(JSON.stringify({ action: create ? "create" : "join", create_key: create || undefined, name: authUser?.name || "Guest",
 				session_token: authUser?.guest ? null : authUser?.session_token || null,
 				token: store.get(TOKEN_KEY(code)) || null, build: BUILD_ID, protocol: PROTOCOL }));
 		};
@@ -156,29 +193,14 @@ export function CoopRoom({ code, authUser, sets, onLeave }) {
 		};
 		ws.onclose = () => {
 			if (wsRef.current !== ws) return;
-			setConnected(false);
-			for (const fn of listeners.current.get("disconnect") || []) fn();
+			beat.current.stop();
+			dropped();
 		};
-	}, [code, myId, authUser]);
+	}, [code, myId, authUser, dropped]);
 	const socketReady = useCallback(() => wsRef.current?.readyState ?? 3, []);
 	useAutoReconnect({ enabled: !fatal, connected, connect, socketReady });
 	// The hook opens the first socket too (it attempts at once while not connected).
 	useEffect(() => () => { const ws = wsRef.current; wsRef.current = null; try { ws?.close(); } catch { /* closed */ } }, []);
-
-	// The server sizes the prediction window from both players' round trips.
-	useEffect(() => {
-		if (seat == null || !connected) return undefined;
-		pings.current = { sent: new Map(), got: [] };
-		const ping = () => {
-			const t = performance.now(), { sent } = pings.current;
-			if (sent.size >= 8) { wsRef.current?.close(); return; }
-			sent.set(t, t);
-			net.current.send({ action: "ping", t });
-		};
-		const timer = setInterval(ping, 1500);
-		ping();
-		return () => clearInterval(timer);
-	}, [seat, connected]);
 
 	const leave = () => { net.current.send({ action: "leave" }); store.drop(TOKEN_KEY(code)); onLeave(); };
 	const start = useCallback(() => {
@@ -272,7 +294,7 @@ function CoopRun({ run, seat, net, connected, resume, toast, onBack, onAgain }) 
 	const [filmNote, setFilmNote] = useState("");
 	const [watching, setWatching] = useState(false);
 	const [news, setNews] = useState(ENTER_TOGETHER);
-	const [waiting, setWaiting] = useState(true);
+	const [waiting, setWaiting] = useState(!resume?.started);
 	const [holdingR, setHoldingR] = useState(false);
 	const [saveDelayed, setSaveDelayed] = useState(false);
 	const host = seat === 0;
@@ -285,7 +307,8 @@ function CoopRun({ run, seat, net, connected, resume, toast, onBack, onAgain }) 
 	const recording = useRef(null);
 	if (!recording.current) recording.current = restored?.recording || newRecording(run.characters[0], run.characters.slice(1), run.names);
 	// Who the fight is waiting on: seat -> "away" (dropped) or "hidden" (switched tabs).
-	const [away, setAway] = useState({});
+	const [away, setAway] = useState(() => Object.fromEntries([
+		...(resume?.hidden || []).map((s) => [s, "hidden"]), ...(resume?.away || []).map((s) => [s, "away"])]));
 	const awayRef = useRef(away);
 	awayRef.current = away;
 	// Our own socket dropped: the fight on screen freezes until the room rejoins it.
@@ -565,6 +588,9 @@ function CoopEncounter({ stage, dungeon, run, seat, final, net, onEvent, carried
 			const fromSeat = m.seat ?? prediction.peerSeats[0];
 			lock.remote(m.from, m.rows, (tick, row) => prediction.receive(tick, row, fromSeat), fromSeat);
 			if (Array.isArray(m.fp) && lock.theirPrint(m.fp[0], m.fp[1]) && !ended) { ended = true; onEvent("desync"); }
+			// A browser slows a hidden tab's timers to one a second, but not its messages, so
+			// a teammate's rows keep our own coming and the fight at full speed.
+			if (document.hidden) advance(performance.now());
 		});
 		const offRepair = net.on("need_input", (m) => {
 			if (!forStage(m) || quit.current) return;
@@ -685,14 +711,13 @@ function CoopEncounter({ stage, dungeon, run, seat, final, net, onEvent, carried
 					}
 				}
 				if (atLimit && !said && now - stalledSince > 400) { said = true; onEvent("stall", true); }
-				if (!atLimit && said) { said = false; onEvent("stall", false); }
+				if (said && (!atLimit || lock.next !== before)) { said = false; onEvent("stall", false); }
 				if (now - stalledSince > STALL_LIMIT_MS) onEvent("timeout");
 			} else {
 				stalledSince = null;
 				if (said) { said = false; onEvent("stall", false); }
 			}
-			const msg = lock.flush();
-			if (msg && !quit.current) {
+			for (let msg; !quit.current && (msg = lock.flush());) {   // a hidden tab may owe several batches
 				send({ action: "in", ...msg, ...(fp ? { fp } : {}) });
 				fp = null;
 			}
@@ -756,6 +781,10 @@ function CoopEncounter({ stage, dungeon, run, seat, final, net, onEvent, carried
 			replaying = true;
 			while (!ended && lock.ready(lock.next)) confirm();
 			replaying = false;
+			// The others ran on until they had to wait for us: make up some of it (`acc` is
+			// capped), or they would stay at the edge of their prediction, waiting on every hiccup.
+			const ahead = Math.min(...prediction.peerSeats.map((s) => resume.rows[s]?.length || 0)) - sampled;
+			if (started && ahead > 0) acc = ahead * STEP_MS;
 			if (replaySeal !== null) onEvent("entry", (lock.next - replaySeal) * STEP_MS);
 		}
 		let hiddenSaid = false;
@@ -765,6 +794,7 @@ function CoopEncounter({ stage, dungeon, run, seat, final, net, onEvent, carried
 			send({ action: "hidden", hidden: hiddenSaid });
 		};
 		document.addEventListener("visibilitychange", onVisibility);
+		onVisibility();                     // a fight that opens in a hidden tab says so too
 		const backgroundTimer = setInterval(() => { if (document.hidden) advance(performance.now()); }, HIDDEN_TICK_MS);
 		raf = requestAnimationFrame(frame);
 

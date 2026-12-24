@@ -70,3 +70,12 @@ def test_the_focus_nudge_does_not_trust_a_stale_connected_flag():
     body = m.group(1)
     assert "|| connected ||" not in body and "|| connected)" not in body, body
     assert "readyRef.current()" in body, body
+
+
+def test_a_connection_that_died_without_closing_is_noticed():
+    """The timing is webapp/test/unit/heartbeat.test.mjs; this holds both sockets to using it."""
+    for path in (SOCKET, ROOT / "bossrush" / "Coop.jsx"):
+        src = path.read_text(encoding="utf-8")
+        for part in ("createHeartbeat({", "checkOnReturn(beat.current)", "beat.current.heard()",
+                     "beat.current.start()", "beat.current.stop()"):
+            assert part in src, f"{path.name}: {part}"

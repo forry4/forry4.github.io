@@ -62,7 +62,20 @@ comes back for the next boss on the recovery margin.
   browser that cannot prove its seat is told to ask for that, `SEAT_HELD`).
 - **A hidden tab keeps the fight moving.** It has no animation frames, so a timer
   (`HIDDEN_TICK_MS`) keeps confirming and sending its rows, with neutral input (the hero
-  stands still). The others are told (`hidden`) and wait without timing out.
+  stands still). The others are told (`hidden`) and wait without timing out. A browser slows
+  a hidden tab's timers to one a second, which alone ran the fight at 16 ticks/s, so a
+  teammate's rows arriving drive it too (2026-12-24). `bossRushCoopRejoin` fakes that slowing.
+- **A dead network does not close its socket (2026-12-24).** The page pings every 1.5 s and
+  replaces a socket silent for 5 s (`shared/heartbeat.js`); the server makes a fighter silent
+  for `SILENT_S` away (`watch`). Both must stay inside the others' 15 s `STALL_LIMIT_MS`:
+  uvicorn's own ping takes up to 40 s, so the grace period used to go unused.
+- **A room outlives its last connection by `EMPTY_ROOM_S` (10 min).** A host's phone drops the
+  socket while they send the invite. The host's Leave still closes it at once. `create`
+  carries a `create_key`, so a page whose answer was lost re-enters the room it made.
+- **Joining mid-fight answers `retry: true`** and the page asks again every 5 s.
+- **`open_run` runs outside `COOP_LOCK`** (`room["opening"]`): the lock is every room's, and it
+  used to be held through the run's database writes. The seats are checked again after it.
+- **"Same build" compares `__APP_ID__`**, not the commit: a data refresh must not split a party.
 - **Sends never wait.** Every socket has its own outbound queue and writer task
   (`_open_outbox`), so neither the room lock nor the input relay waits on a slow or
   half-dead connection (a 3 s send timeout under the one lock used to hold up every room).

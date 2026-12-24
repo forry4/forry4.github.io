@@ -548,7 +548,23 @@ export async function bossRushCoopRejoin(log) {
 	let holdGuest = false;                  // refuse the guest's reconnects (its network is "down")
 	const open = async (id) => {
 		const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-		await ctx.addInitScript((id) => localStorage.setItem("spender_user", JSON.stringify({ id, name: "Guest", guest: true })), id);
+		await ctx.addInitScript((id) => {
+			localStorage.setItem("spender_user", JSON.stringify({ id, name: "Guest", guest: true }));
+			// While `document.hidden` is faked, do what a browser does to a hidden tab: no
+			// animation frames, and timers at most once a second.
+			const frame = window.requestAnimationFrame.bind(window), every = window.setInterval.bind(window), held = [];
+			window.requestAnimationFrame = (fn) => frame((t) => { if (document.hidden) held.push(fn); else fn(t); });
+			window.setInterval = (fn, ms, ...args) => {
+				let last = 0;
+				return every(() => {
+					const now = performance.now();
+					if (document.hidden && now - last < 990) return;
+					last = now;
+					fn(...args);
+				}, ms);
+			};
+			document.addEventListener("visibilitychange", () => { if (!document.hidden) held.splice(0).forEach((fn) => window.requestAnimationFrame(fn)); });
+		}, id);
 		const page = await ctx.newPage();
 		page.errors = [];
 		page.on("pageerror", (error) => page.errors.push(error.message));
@@ -607,6 +623,7 @@ export async function bossRushCoopRejoin(log) {
 		await p.waitForFunction((t0) => Number(document.querySelector("canvas")?.dataset.tick) > t0 + 30, t0, { timeout: 10_000 })
 			.catch(() => { throw new Error(`${what}: the fight did not move on from tick ${t0}`); });
 	};
+	const pace = async (ms) => { const t0 = await tickOf(host); await host.waitForTimeout(ms); return ((await tickOf(host)) - t0) / ms * 1000; };
 	try {
 		await host.goto(`http://localhost:${PORT}/bossrush`);
 		await host.getByRole("button", { name: "Co-op", exact: true }).first().click();
@@ -632,6 +649,10 @@ export async function bossRushCoopRejoin(log) {
 		if (await guest.getByText(/could not wait|Run ended/).count()) throw new Error("The guest's fight ended instead of rejoining");
 		await moving(guest, "after the guest rejoined");
 		await moving(host, "the host, after the guest rejoined");
+		for (const p of both) {
+			const line = await p.locator(".br-run-portal").innerText();
+			if (/Waiting|Reconnecting/.test(line)) throw new Error(`The fight is moving again but the page still says "${line}"`);
+		}
 		await fight(30_000, () => host.getByText(/Boss defeated/).count());
 		await takePortal();
 		await onBoss(2);
@@ -641,7 +662,8 @@ export async function bossRushCoopRejoin(log) {
 		await guest.locator(".br-stage").filter({ hasText: "Boss 2 / 3" }).waitFor({ timeout: 20_000 })
 			.catch(() => { throw new Error("After a reload the guest did not rejoin the fight on boss 2"); });
 		await moving(guest, "after the guest reloaded");
-		// 3. The guest switches away: the host is told why the fight waits.
+		// 3. The guest switches away: the host is told, and the fight keeps its speed.
+		const visible = await pace(2000);
 		await guest.evaluate(() => {
 			Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
 			document.dispatchEvent(new Event("visibilitychange"));
@@ -649,6 +671,8 @@ export async function bossRushCoopRejoin(log) {
 		await host.getByText(/switched away/).waitFor({ timeout: 10_000 })
 			.catch(() => { throw new Error("The host was not told the guest switched away"); });
 		await moving(host, "while the guest's tab was hidden");
+		const hidden = await pace(3000);        // 16 ticks a second against 60 when only the timer drove it
+		if (hidden < visible * 0.6) throw new Error(`With the guest's tab hidden the fight ran at ${hidden.toFixed(1)} ticks/s, against ${visible.toFixed(1)}`);
 		await guest.evaluate(() => {
 			Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
 			document.dispatchEvent(new Event("visibilitychange"));

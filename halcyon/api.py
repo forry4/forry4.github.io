@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from core import alerts
 from core.ratelimit import SlidingWindowLimiter
+from core.rooms import client_ip
 from halcyon import content as C
 from halcyon import dungeon as D
 from halcyon import store as S
@@ -159,7 +160,7 @@ def setup_halcyon(app, get_db_conn, get_user_by_session, token_resolver=None) ->
 
     @app.post("/halcyon/guest")
     def halcyon_guest(request: Request):
-        ip = request.client.host if request.client else "unknown"
+        ip = client_ip(request)
         if _guests_hour.exceeded(ip):
             alerts.alert("halcyon-guests", f"{ip} is minting Halcyon guest rosters past the limit.",
                          key=f"halcyon-guests:{ip}")

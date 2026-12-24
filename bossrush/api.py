@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 from bossrush.dungeon import BOSSES, BOSS_SETS, DEFAULT_BOSS_SET, arena
 from core.auth import is_admin_id, is_site_owner
 from core.ratelimit import SlidingWindowLimiter
+from core.rooms import client_ip
 
 RUN_TTL = 2 * 60 * 60
 BOARD_SIZE = 5          # the board is a top five, everyone's or your own (owner, 2026-11-21)
@@ -300,7 +301,7 @@ def setup_boss_rush(app, connect, user_by_session, token_resolver) -> None:
             raise HTTPException(404, "Run not found.")
         if not data or len(data) > FILM_MAX_BYTES:
             raise HTTPException(413, "This replay is too large to keep.")
-        ip = request.client.host if request.client else "unknown"
+        ip = client_ip(request)
         if _film_uploads.exceeded(ip):
             raise HTTPException(429, "Too many replays. Try again later.")
         with closing(connect()) as conn:
@@ -380,7 +381,7 @@ def setup_boss_rush(app, connect, user_by_session, token_resolver) -> None:
             raise HTTPException(409, "This boss set is still in development.")
         if body.first is not None and body.first not in bosses:
             raise HTTPException(422, "That boss is not in this set.")
-        ip = request.client.host if request.client else "unknown"
+        ip = client_ip(request)
         if _starts.exceeded(ip):
             raise HTTPException(429, "Too many starts. Try again in a minute.")
         _starts.record(ip)
